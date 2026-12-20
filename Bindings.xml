@@ -5,4 +5,7 @@
     <Binding name="GONKASTUI_RADIAL" runOnUp="true" category="ADDONS">
         GonkastUI_Radial(keystate)
     </Binding>
+    <Binding name="GONKASTUI_PEEK" runOnUp="true" category="ADDONS">
+        GonkastUI_Peek(keystate)
+    </Binding>
 </Bindings>

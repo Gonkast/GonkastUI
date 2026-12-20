@@ -710,18 +710,23 @@ local function BuildExplorer(self, page, cw)
     local half = math.floor((cw - 40) / 2)
     local left = Column(page, 0, top.y, half)
     local right = Column(page, half + 40, top.y, half)
-    MoldingV(page, half + 14, top.y, top.y + 348)
+    local y0 = top.y
     local function Head(col, label) ColumnHead(page, col, label) end
     Head(left, "What hides")
     for _, it in ipairs({ { "bars", "Action bars" }, { "player", ns.Canvas.Layout() == "split" and "Your frame and target" or "Your frame" }, { "pet", "Pet frame" },
                           { "buffs", "Buffs and debuffs" }, { "tracker", "Quest tracker" },
-                          { "chat", "Chat (returns on new messages)" } }) do
+                          { "chat", "Chat (returns on new messages)" }, { "minimap", "Minimap and menu" } }) do
         left.Add(Check(self, page, it[2], function() return p.parts[it[1]] end,
             function(v) p.parts[it[1]] = v; m:Reapply() end), 4)
     end
+    left.y = left.y + 10
+    Head(left, "While flying")
+    left.Add(Check(self, page, "Stay hidden, even with a target", function() return p.flying ~= false end,
+        function(v) p.flying = v; m:Reapply() end), 4)
     Head(right, "What brings it back")
     for _, it in ipairs({ { "combat", "Entering combat" }, { "target", "A target you can attack" }, { "mouseover", "Mouse over a hidden part" },
-                          { "dungeons", "Being in a dungeon or raid" } }) do
+                          { "dungeons", "Being in a dungeon or raid" }, { "casting", "Casting a spell" },
+                          { "power", "Power not full" } }) do
         right.Add(Check(self, page, it[2], function() return p[it[1]] ~= false end, function(v) p[it[1]] = v; m:Reapply() end), 4)
     end
     right.y = right.y + 6
@@ -734,6 +739,7 @@ local function BuildExplorer(self, page, cw)
     right.Add(Slider(self, page, "Opacity when hidden", 0, 0.8, 0.05,
         function() return p.hiddenAlpha end, function(v) p.hiddenAlpha = v end,
         function(v) return math.floor(v * 100 + 0.5) .. "%" end))
+    MoldingV(page, half + 14, y0, math.max(left.y, right.y))
 end
 
 local function BuildGeneral(self, page, cw)

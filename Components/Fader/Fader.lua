@@ -8,8 +8,8 @@ M.defaults = { profile = {
     hiddenAlpha = 0,
     hold = 0.5,
     lowHealth = 0.9,
-    combat = true, target = true, mouseover = true, dungeons = true,
-    parts = { bars = true, player = true, pet = true, buffs = true, tracker = false, chat = false },
+    combat = true, target = true, mouseover = true, dungeons = true, casting = true, power = true, flying = true,
+    parts = { bars = true, player = true, pet = true, buffs = true, tracker = false, chat = false, minimap = false },
 } }
 
 local API = ns.API
@@ -29,6 +29,14 @@ local CHAT_HOLD = 10
 local REACH = 14
 local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true }
 local TICK = 0.1
+
+local MAP = { GonkastUIMinimapGroup = true, GonkastUIMicroMenuGroup = true, GonkastUIXPWheelGroup = true }
+local MAP_REACH = 20
+local CAST_HOLD = 1
+local REST_EMPTY = { [1] = true, [6] = true, [8] = true, [11] = true, [13] = true, [17] = true, [18] = true }
+local CAST_ON = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = true, UNIT_SPELLCAST_EMPOWER_START = true }
+local CAST_OFF = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_EMPOWER_STOP = true,
+                   UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_FAILED = true }
 
 local KEEP = {
     GonkastUIMinimapGroup = true, GonkastUIMicroMenuGroup = true, GonkastUIXPWheelGroup = true,
@@ -78,6 +86,13 @@ local function Hovered(parts)
             if Over(_G[n]) then return true end
         end
     end
+    if parts.minimap then
+        if Over(_G.Minimap, MAP_REACH) then return true end
+        local micro = ns:GetModule("MicroMenu", true)
+        for _, b in ipairs(micro and micro.buttons or {}) do
+            if Over(b) then return true end
+        end
+    end
     if layout == "plates" and (parts.player or parts.buffs) then
         local hud = ns:GetModule("PlateHUD", true)
         if hud and Over(hud.auraHot) then return true end
@@ -92,6 +107,18 @@ end
 
 local function InCombat() return InCombatLockdown() or UnitAffectingCombat("player") end
 
+local function PowerAway()
+    if InCombatLockdown() then return false end
+    local ok, kind = pcall(UnitPowerType, "player")
+    if not (ok and Safe(kind)) then return false end
+    local cur, max = UnitPower("player", kind), UnitPowerMax("player", kind)
+    if not (Safe(cur) and Safe(max)) or max <= 0 then return false end
+    if REST_EMPTY[kind] then return cur > 0 end
+    return cur < max
+end
+
+local function Flying() return IsFlying and IsFlying() or false end
+
 local function InDungeon()
     local _, kind = IsInInstance()
     return kind == "party" or kind == "raid"
@@ -101,11 +128,16 @@ local function Wanted(self)
     if self.forced ~= nil then return self.forced end
     local p = self.db.profile
     if not p.explorer then return true end
+    if self.peek then return true end
     if p.combat ~= false and InCombat() then return true end
-    if p.dungeons and InDungeon() then return true end
-    if p.target and UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") then return true end
+    if not (p.flying ~= false and Flying()) then
+        if p.dungeons and InDungeon() then return true end
+        if p.target and UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") then return true end
+    end
     if Vehicle() or GetCursorInfo() then return true end
     if _G.SpellFlyout and _G.SpellFlyout:IsShown() then return true end
+    if p.casting ~= false and (self.casting or GetTime() - (self.castPulse or 0) < CAST_HOLD) then return true end
+    if p.power ~= false and PowerAway() then return true end
     if p.lowHealth > 0 and LowHealth(p.lowHealth) then return true end
     return p.mouseover and Hovered(p.parts) or false
 end
@@ -133,6 +165,7 @@ local function Apply(self, a)
         if n then
             local mine = split and SPLIT[n]
             local ctx = parts[mine and "player" or CONTEXT[n] or ""] and a or 1
+            if MAP[n] then ctx = parts.minimap and a or 1 end
             g:SetAlpha(ctx * ((KEEP[n] and not mine) and 1 or d))
         end
     end
@@ -237,7 +270,13 @@ M.OnEnable = function(self)
                          "INSTANCE_CHAT_LEADER", "GUILD", "OFFICER" }) do
         pcall(f.RegisterEvent, f, "CHAT_MSG_" .. e)
     end
+    for e in pairs(CAST_ON) do pcall(f.RegisterUnitEvent, f, e, "player") end
+    for e in pairs(CAST_OFF) do pcall(f.RegisterUnitEvent, f, e, "player") end
+    pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "player")
     f:SetScript("OnEvent", function(_, event, arg)
+        if CAST_ON[event] then self.casting = true return end
+        if CAST_OFF[event] then self.casting = false return end
+        if event == "UNIT_SPELLCAST_SUCCEEDED" then self.castPulse = GetTime() return end
         if event:find("^CHAT_MSG_") then self.chatUntil = GetTime() + CHAT_HOLD return end
         if event == "PLAYER_ENTERING_WORLD" then wipe(self.open) return end
         if event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then self.open["pim" .. tostring(arg)] = true return end
@@ -253,6 +292,17 @@ M.OnEnable = function(self)
 end
 
 M.SetForced = function(self, v) self.forced = v end
+
+M.Peek = function(self, on)
+    self.peek = on and true or nil
+    if on then self.lastWanted = GetTime() end
+end
+
+BINDING_NAME_GONKASTUI_PEEK = "Show the Interface (hold)"
+function GonkastUI_Peek(keystate)
+    local m = ns:GetModule("Fader", true)
+    if m and m.IsEnabled and m:IsEnabled() then m:Peek(keystate == "down") end
+end
 
 M.Reapply = function(self)
     if self.alpha then Apply(self, self.alpha) end

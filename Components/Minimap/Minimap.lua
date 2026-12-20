@@ -117,14 +117,19 @@ local EYE_BOX = { w = 42, h = 42 }
 local function PlaceEye(self)
     local b = self.eye
     if not b or self.placingEye then return end
-    if InCombatLockdown() then self.pendingEye = true return end
+    if InCombatLockdown() and b:IsProtected() then self.pendingEye = true return end
     self.pendingEye = false
     self.placingEye = true
-    if b:GetParent() ~= self.deco then b:SetParent(self.deco) end
-    b:SetFrameLevel(self.deco:GetFrameLevel() + 10)
-    local ring = C.Get("minimap-ring") or { x = 1644, y = 742 }
-    EYE_BOX.x, EYE_BOX.y = ring.x + 165, ring.y + 21
-    C.Place(b, nil, self.deco, EYE_BOX)
+    pcall(function()
+        if b:GetParent() ~= self.deco then b:SetParent(self.deco) end
+        b:SetFrameLevel(self.deco:GetFrameLevel() + 10)
+        local ring = C.Get("minimap-ring") or { x = 1644, y = 742 }
+        local SetScale, Clear, SetPoint = b.SetScaleBase or b.SetScale, b.ClearAllPointsBase or b.ClearAllPoints, b.SetPointBase or b.SetPoint
+        SetScale(b, 1)
+        Clear(b)
+        SetPoint(b, "TOPLEFT", self.deco, "TOPLEFT", ring.x + 165, -(ring.y + 21))
+        b:SetSize(EYE_BOX.w, EYE_BOX.h)
+    end)
     self.placingEye = false
 end
 
@@ -150,6 +155,8 @@ local function SetupEye(self)
     hooksecurefunc(b, "SetParent", function() PlaceEye(self) end)
     hooksecurefunc(b, "SetPoint", function() PlaceEye(self) end)
     hooksecurefunc(b, "SetSize", function() PlaceEye(self) end)
+    hooksecurefunc(b, "SetScale", function() PlaceEye(self) end)
+    b:HookScript("OnShow", function() PlaceEye(self) end)
     PlaceEye(self)
     C.Shadow(b, tex, key)
 end

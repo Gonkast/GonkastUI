@@ -5,6 +5,7 @@
 ## Version: 0.1.0
 ## Category: User Interface
 ## IconTexture: Interface\AddOns\GonkastUI\Media\addon_icon.tga
+## OptionalDeps: Plumber, CombatMode
 ## SavedVariables: GonkastUIDB, GonkastUIChatDB
 
 Libs\Libs.xml
@@ -41,6 +42,7 @@ Layouts\Data\Tracker.lua
 Layouts\Data\Auras.lua
 Layouts\Data\MicroMenu.lua
 
+Components\ActionCombat\ActionCombat.lua
 Components\UnitFrames\UnitFrames.lua
 Components\NamePlates\NamePlates.lua
 Components\ActionBars\ActionBars.lua
@@ -51,6 +53,7 @@ Components\Tracker\Tracker.lua
 Components\Chat\Chat.lua
 Components\Chat\Glass\Glass.xml
 Components\Auras\Auras.lua
+Components\GroupAlerts\GroupAlerts.lua
 Components\Bags\Bags.lua
 Components\MicroMenu\MicroMenu.lua
 Components\Minimap\Minimap.lua

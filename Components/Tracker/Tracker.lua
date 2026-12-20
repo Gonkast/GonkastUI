@@ -29,6 +29,9 @@ local ZONE_GAP = 16
 local MORE_H = 18
 local CHAT_GAP = 14
 local INSTANCE_LINES = 11
+local BOSS_H, BOSS_HEAD_H, BOSS_GAP = 25, 27, 10
+local BOSS_ICON, BOSS_FONT = 42, 14
+local ENCOUNTER_CRITERION = 165
 local READY_TEXT = QUEST_WATCH_QUEST_READY or "Ready for turn-in"
 local NOOP = {}
 
@@ -123,6 +126,13 @@ local function AddObjective(e, ob)
     if not ob.done and not e.next then e.next = ob end
 end
 
+local function BossName(c, ob)
+    if ob.max ~= 1 or ob.pct or ob.ends then return end
+    local name = ob.text:match("^(.-)%s+[Dd]efeated%.?$")
+    if name and name ~= "" then return name end
+    return Num(c.criteriaType) == ENCOUNTER_CRITERION and ob.text or nil
+end
+
 local function AddCriterion(e, c)
     local text = type(c) == "table" and Str(c.description)
     if not text then return end
@@ -136,6 +146,7 @@ local function AddCriterion(e, c)
     if long and gone and long > 0 and gone <= long and not ob.done and not ob.failed then
         ob.ends = GetTime() + long - gone
     end
+    ob.boss = BossName(c, ob)
     AddObjective(e, ob)
 end
 
@@ -227,6 +238,10 @@ local function Scenario()
             e.sub = ("Stage %d/%d"):format(stage, stages) .. (own and "  " .. own or "")
         else
             e.sub = own
+        end
+        if not e.sub and GetInstanceInfo then
+            local _, place, _, difficulty = GetInstanceInfo()
+            if place == "party" or place == "raid" then e.sub = Str(difficulty) end
         end
         e.desc = desc
     end
@@ -641,6 +656,19 @@ local function Build(self)
         h.bar:SetPoint("TOPLEFT")
         h.bar:SetHeight(pe.h)
         h.barWidth = pe.w
+        h.notches = {}
+        for i = 1, INSTANCE_LINES - 1 do
+            local back = track:CreateTexture(nil, "OVERLAY", nil, 1)
+            back:SetColorTexture(0, 0, 0, 0.85)
+            local line = track:CreateTexture(nil, "OVERLAY", nil, 2)
+            line:SetColorTexture(0.93, 0.76, 0.42, 1)
+            OnPixel(track, function(px)
+                line:SetSize(px, pe.h + 4 * px)
+                back:SetSize(px * 3, pe.h + 6 * px)
+            end)
+            back:SetPoint("CENTER", line, "CENTER", 0, 0)
+            h.notches[i] = { line = line, back = back }
+        end
     end
     local title = C.Get("tracker-title")
     h.title = Text(holder, "tracker-title", 0, "title", title and (right - title.x))
@@ -678,6 +706,43 @@ local function Build(self)
             c:SetJustifyH("RIGHT")
             c:SetPoint("TOPRIGHT", goals, "TOPLEFT", right, -y)
             h.lines[i] = { text = l, count = c }
+        end
+        local bosses = CreateFrame("Frame", nil, goals)
+        bosses:SetSize(1, 1)
+        h.bosses = bosses
+        local zone = C.Get("tracker-zone1")
+        local small = zone and zone.font or C.TEXT.small
+        local left = icon and icon.x + icon.w / 2 or fl.x - 24
+        local head = bosses:CreateFontString(nil, "OVERLAY")
+        C.StyleText(head, small)
+        C.Paint(head, "title")
+        head:SetPoint("LEFT", bosses, "TOPLEFT", fl.x, -BOSS_HEAD_H / 2)
+        head:SetText("BOSSES")
+        h.bossCount = bosses:CreateFontString(nil, "OVERLAY")
+        C.StyleText(h.bossCount, fl.font)
+        C.Paint(h.bossCount, "title")
+        h.bossCount:SetJustifyH("RIGHT")
+        h.bossCount:SetPoint("RIGHT", bosses, "TOPLEFT", right, -BOSS_HEAD_H / 2)
+        local rule = GoldLine(bosses)
+        rule:SetPoint("LEFT", head, "RIGHT", 10, 0)
+        rule:SetPoint("RIGHT", bosses, "TOPLEFT", right - 40, -BOSS_HEAD_H / 2)
+        h.bossRows = {}
+        for i = 1, INSTANCE_LINES do
+            local y = BOSS_HEAD_H + (i - 0.5) * BOSS_H
+            local r = { skull = bosses:CreateTexture(nil, "ARTWORK", nil, 3) }
+            r.skull:SetTexture(API.GetMedia("Icons\\Emblems\\boss"))
+            r.skull:SetSize(BOSS_ICON, BOSS_ICON)
+            r.skull:SetPoint("CENTER", bosses, "TOPLEFT", left, -y)
+            r.state = bosses:CreateFontString(nil, "OVERLAY")
+            C.StyleText(r.state, small)
+            r.state:SetJustifyH("RIGHT")
+            r.state:SetPoint("RIGHT", bosses, "TOPLEFT", right, -y)
+            r.name = bosses:CreateFontString(nil, "OVERLAY")
+            C.StyleText(r.name, BOSS_FONT)
+            r.name:SetWordWrap(false)
+            r.name:SetJustifyH("LEFT")
+            r.name:SetPoint("LEFT", bosses, "TOPLEFT", fl.x, -y)
+            h.bossRows[i] = r
         end
     end
 
@@ -829,6 +894,37 @@ local function RunClocks(self, on)
     if on then TickClocks(self) end
 end
 
+local function ShowBosses(self, list, most)
+    local h = self.header
+    if not h.bosses then return 0 end
+    local dead, n = 0, 0
+    for _, ob in ipairs(list) do if ob.done then dead = dead + 1 end end
+    local spare = #list - most
+    for _, ob in ipairs(list) do
+        if n >= most then break end
+        if ob.done and spare > 0 then
+            spare = spare - 1
+        else
+            n = n + 1
+            local r = h.bossRows[n]
+            r.state:SetText(ob.done and "Defeated" or "")
+            Green(r.state)
+            r.name:SetText(ob.boss)
+            r.name:SetWidth(self.goalsWidth - CountRoom(r.state))
+            C.Paint(r.name, ob.done and "done" or "text")
+            r.skull:SetDesaturated(ob.done)
+            r.skull:SetAlpha(ob.done and 0.4 or 1)
+        end
+    end
+    for i, r in ipairs(h.bossRows) do
+        r.skull:SetShown(i <= n); r.name:SetShown(i <= n); r.state:SetShown(i <= n)
+    end
+    h.bossCount:SetText(dead .. "/" .. #list)
+    if dead == #list then Green(h.bossCount) else C.Paint(h.bossCount, "title") end
+    h.bosses:SetShown(n > 0)
+    return n
+end
+
 local function Update(self)
     self.queued = false
     if self.paused then return end
@@ -858,6 +954,7 @@ local function Update(self)
     local lines = h.lines or {}
     local most = math.min(#lines, focus.scenario and INSTANCE_LINES or MAX_FOCUS_LINES)
     local clocks = false
+    local bosses = {}
     local function line(text, count, color, clock)
         n = n + 1
         local l = lines[n]
@@ -876,8 +973,12 @@ local function Update(self)
     if focus.ready then
         line(focus.doneText or READY_TEXT, nil, "text")
     else
-        local spare = #focus.objectives - (most - n)
+        local goals = {}
         for _, ob in ipairs(focus.objectives) do
+            if ob.boss and h.bosses then bosses[#bosses + 1] = ob else goals[#goals + 1] = ob end
+        end
+        local spare = #goals - (most - n)
+        for _, ob in ipairs(goals) do
             if n >= most then break end
             if ob.done and spare > 0 then
                 spare = spare - 1
@@ -893,19 +994,21 @@ local function Update(self)
         if i > n then l.clock = nil end
     end
     RunClocks(self, clocks)
+    local fighting = ShowBosses(self, bosses, math.max(1, most - n))
+    local ruled = n > 0 or fighting == 0
     local bottom = self.flowTop or 0
     if h.desc then
         local text = Summary(focus)
         h.desc:SetText(text or "")
         h.desc:SetShown(text ~= nil)
         h.desc:SetTextColor(DESC_COLOR[1], DESC_COLOR[2], DESC_COLOR[3])
-        h.descLine:SetShown(text ~= nil); h.descBack:SetShown(text ~= nil)
+        h.descLine:SetShown(text ~= nil and ruled); h.descBack:SetShown(text ~= nil and ruled)
         if text then
             local ok, dh = pcall(h.desc.GetStringHeight, h.desc)
             bottom = bottom + (ok and API.IsSafeNumber(dh) and dh > 0 and dh or 28) + DESC_GAP
             h.descLine:ClearAllPoints()
             h.descLine:SetPoint("TOPLEFT", self.holder, "TOPLEFT", C.Get("tracker-focus-desc").x, -bottom)
-            bottom = bottom + DESC_GAP - 3
+            bottom = bottom + (ruled and DESC_GAP - 3 or 0)
         end
     end
     if self.goals then
@@ -913,6 +1016,12 @@ local function Update(self)
         self.goals:SetPoint("TOPLEFT", self.holder, "TOPLEFT", 0, -bottom)
     end
     bottom = bottom + n * OBJ_LINE_H
+    if fighting > 0 then
+        local top = n > 0 and n * OBJ_LINE_H + BOSS_GAP or 0
+        h.bosses:ClearAllPoints()
+        h.bosses:SetPoint("TOPLEFT", self.goals, "TOPLEFT", 0, -top)
+        bottom = bottom + (n > 0 and BOSS_GAP or 0) + BOSS_HEAD_H + fighting * BOSS_H
+    end
     local shift = self.list and bottom + LIST_GAP - self.list.top or 0
     self.shift = shift
     self.body:ClearAllPoints()
@@ -922,6 +1031,13 @@ local function Update(self)
         h.bar:SetShown(frac > 0)
         if h.percent then h.percent:SetText(math.floor(frac * 100 + 0.5) .. "%") end
         h.bar:SetWidth(math.max(1, h.barWidth * frac))
+        local parts = #bosses > 0 and focus.need or 0
+        for i, t in ipairs(h.notches) do
+            local on = i < parts and parts <= #h.notches + 1
+            t.line:SetShown(on)
+            t.back:SetShown(on)
+            if on then t.line:SetPoint("CENTER", h.bar, "LEFT", h.barWidth * i / parts, 0) end
+        end
         local c = focus.ready and TINT.ready or TINT.norm
         h.bar:SetGradient("VERTICAL", CreateColor(c[1] * 0.8, c[2] * 0.7, c[3] * 0.6, 1), CreateColor(c[1], c[2], c[3], 1))
     end

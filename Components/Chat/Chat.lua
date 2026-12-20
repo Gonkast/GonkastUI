@@ -19,15 +19,21 @@ local CORNER = {
     frameWidth = 520,
     frameHeight = 300,
 }
+local PLATES = {
+    positionAnchor = { point = "BOTTOMLEFT", xOfs = 48, yOfs = 300 },
+    frameWidth = 520,
+    frameHeight = 220,
+}
+local PLATES_GAP = 22
 local OWNER_GLOBAL = { whispersInTabs = true }
 local MINIMAL = {
     chatBackgroundOpacity = 0,
     tabBarOpacity = 0,
     editBoxBackgroundOpacity = 0.35,
-    messageLinePadding = 0.2,
+    messageLinePadding = 0.05,
     tabFontSize = 13,
     tabBarHeight = 26,
-    messageLeading = 1,
+    messageLeading = 0,
 }
 
 local LSM_PREFIX = "GonkastUI "
@@ -142,8 +148,32 @@ local function Align(self)
         p.alignedX = at.xOfs
     end
 end
+local function ClearPlate(self)
+    local Core = Engine()
+    local at, p = Core and Core.db and Core.db.profile.positionAnchor, self.db.profile
+    if not at then return end
+    if C.Layout() ~= "plates" then
+        if p.lifted and p.lifted.to == at.yOfs then at.yOfs = p.lifted.from end
+        p.lifted, p.plateCleared = nil, nil
+        return
+    end
+    local hud = ns:GetModule("PlateHUD", true)
+    if p.plateCleared or not (hud and hud.ClearBelow) then return end
+    p.plateCleared = true
+    local point = at.point or ""
+    if not point:find("BOTTOM") or point:find("RIGHT") then return end
+    local s = C.Root():GetScale()
+    local right = (at.xOfs + Core.db.profile.frameWidth) / s
+    local need = math.floor((hud.ClearBelow(right) + PLATES_GAP) * s + 0.5)
+    if at.yOfs < need then
+        p.lifted = { from = at.yOfs, to = need }
+        at.yOfs = need
+    end
+end
+
 local function Realign(self)
     Align(self)
+    ClearPlate(self)
     local Core, Constants = Engine()
     local ui = Core:GetModule("UIManager", true)
     local eb = ui and ui.editBox
@@ -239,7 +269,7 @@ M.PostInitialize = function(self)
     for k, v in pairs(MINIMAL) do Core.defaults.profile[k] = v end
     for k, v in pairs(OWNER_DEFAULTS) do Core.defaults.profile[k] = v end
     if C.Layout() ~= "corners" then
-        for k, v in pairs(CORNER) do Core.defaults.profile[k] = v end
+        for k, v in pairs(C.Layout() == "plates" and PLATES or CORNER) do Core.defaults.profile[k] = v end
     end
     Core.defaults.global = Core.defaults.global or {}
     for k, v in pairs(OWNER_GLOBAL) do Core.defaults.global[k] = v end

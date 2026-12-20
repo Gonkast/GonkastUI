@@ -1,0 +1,260 @@
+local _, ns = ...
+
+local M = ns:NewModule("GroupAlerts")
+M.label = "Group alerts (marks, ready check, resurrection, summon, boss debuffs, loss of control)"
+M.standDowns = { "MyCustomFrames" }
+M.defaults = { profile = {} }
+
+local C = ns.Canvas
+local API = ns.API
+
+local RAID_ICONS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
+local READY = {
+    ready = "Interface\\RaidFrame\\ReadyCheck-Ready",
+    notready = "Interface\\RaidFrame\\ReadyCheck-NotReady",
+    waiting = "Interface\\RaidFrame\\ReadyCheck-Waiting",
+}
+local READY_HOLD = 8
+local PARTY = { mark = { 14, -6, 24 }, status = 34, auras = { 26, 2, -6, -4 } }
+local RAID = { mark = { 3, -5, 15 }, status = 22, auras = { 16, 1, -18, -4 } }
+local OWN = { x = 960, y = 300, size = 46, gap = 8, n = 3 }
+
+local units = {}
+local retry = {}
+local checking, hold = false, 0
+
+local function Uf() return ns:GetModule("UnitFrames", true) end
+
+local function PaintMark(u)
+    local t = u.mark
+    local ok, idx = pcall(GetRaidTargetIndex, u.unit)
+    if ok and API.IsSafeNumber(idx) then
+        SetRaidTargetIconTexture(t, idx)
+        t:Show()
+    elseif ok and issecretvalue and issecretvalue(idx) and t.SetSpriteSheetCell then
+        t:SetShown(pcall(t.SetSpriteSheetCell, t, idx, 4, 4))
+    else
+        t:Hide()
+    end
+end
+
+local function ReadyState(u)
+    if not checking then return end
+    if checking == "done" then return u.answer == "waiting" and "notready" or u.answer end
+    local ok, s = pcall(GetReadyCheckStatus, u.unit)
+    u.answer = ok and API.IsSafeString(s) and s or nil
+    return u.answer
+end
+
+local function Summon(unit)
+    local S, K = C_IncomingSummon, Enum and Enum.SummonStatus
+    if not (S and K and API.SafeBool(S.HasIncomingSummon, unit)) then return end
+    local ok, s = pcall(S.IncomingSummonStatus, unit)
+    if not (ok and API.IsSafeNumber(s)) then return end
+    return s == K.Pending and "RaidFrame-Icon-SummonPending" or s == K.Accepted and "RaidFrame-Icon-SummonAccepted"
+        or s == K.Declined and "RaidFrame-Icon-SummonDeclined" or nil
+end
+
+local function ShowStatus(u, state, atlas)
+    local t = u.status
+    if state then
+        t:SetTexture(READY[state])
+        t:SetTexCoord(0, 1, 0, 1)
+    elseif atlas then
+        t:SetAtlas(atlas)
+    end
+    t:SetShown((state or atlas) and true or false)
+    u.statusShade:SetShown(t:IsShown())
+end
+
+local function PaintStatus(u)
+    local state = ReadyState(u)
+    if state and READY[state] then return ShowStatus(u, state) end
+    ShowStatus(u, nil, Summon(u.unit)
+        or (UnitHasIncomingResurrection and API.SafeBool(UnitHasIncomingResurrection, u.unit) and "RaidFrame-Icon-Rez") or nil)
+end
+
+local function AddAnchor(slot, unit)
+    local A = C_UnitAuras
+    if not (A and A.AddPrivateAuraAnchor) or (slot.unit == unit and slot.id) then return end
+    if slot.id then pcall(A.RemovePrivateAuraAnchor, slot.id) end
+    slot.id, slot.unit = nil, unit
+    if not unit then retry[slot] = nil return end
+    local size = slot.size
+    local ok, id = pcall(A.AddPrivateAuraAnchor, {
+        unitToken = unit, auraIndex = slot.index, parent = slot.frame, isContainer = false,
+        showCooldownFrame = true, showCooldownEdge = false, showCountdownNumbers = slot.numbers or false, showDispelIcon = false,
+        iconInfo = {
+            iconAnchor = { point = "CENTER", relativeTo = slot.frame, relativePoint = "CENTER", offsetX = 0, offsetY = 0 },
+            iconWidth = size, iconHeight = size, borderScale = size / 30,
+        },
+    })
+    slot.id = ok and id or nil
+    retry[slot] = not slot.id or nil
+end
+
+local function Slot(parent, index, size, numbers)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(size, size)
+    return { frame = f, index = index, size = size, numbers = numbers }
+end
+
+local function Attach(u, look)
+    if u.mark then return end
+    local top = CreateFrame("Frame", nil, u.button)
+    top:SetAllPoints(u.button)
+    top:SetFrameLevel(u.button:GetFrameLevel() + 14)
+    local mx, my, ms = look.mark[1], look.mark[2], look.mark[3]
+    u.mark = top:CreateTexture(nil, "OVERLAY", nil, 3)
+    u.mark:SetTexture(RAID_ICONS)
+    u.mark:SetSize(ms, ms)
+    u.mark:SetPoint("TOPLEFT", top, "TOPLEFT", mx, -my)
+    u.mark:Hide()
+    local bar = u.health.bar or u.button
+    u.statusShade = top:CreateTexture(nil, "OVERLAY", nil, 1)
+    C.ApplyTexture(u.statusShade, "fx/row_glow")
+    u.statusShade:SetVertexColor(0, 0, 0, 0.75)
+    u.statusShade:SetSize(look.status * 2.2, look.status * 1.3)
+    u.statusShade:SetPoint("CENTER", bar, "CENTER", 0, 0)
+    u.statusShade:Hide()
+    u.status = top:CreateTexture(nil, "OVERLAY", nil, 4)
+    u.status:SetSize(look.status, look.status)
+    u.status:SetPoint("CENTER", bar, "CENTER", 0, 0)
+    u.status:Hide()
+    u.private = {}
+    local size, n, ax, ay = look.auras[1], look.auras[2], look.auras[3], look.auras[4]
+    for i = 1, n do
+        local s = Slot(top, i, size)
+        s.frame:SetPoint("TOPRIGHT", top, "TOPRIGHT", ax - (i - 1) * (size + 3), -ay)
+        u.private[i] = s
+    end
+end
+
+local function Member(u)
+    if not u.mark then return end
+    for _, s in ipairs(u.private) do AddAnchor(s, u.unit) end
+    if not (u.unit and UnitExists(u.unit)) then
+        u.mark:Hide()
+        ShowStatus(u)
+        return
+    end
+    PaintMark(u)
+    PaintStatus(u)
+end
+
+local function Each(fn)
+    for _, u in ipairs(units) do
+        if u.unit and u.button:IsVisible() and UnitExists(u.unit) then fn(u) end
+    end
+end
+
+local function OwnDebuffs(self)
+    if not (C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor) then return end
+    local g = C.Group("BossDebuffGroup", "TOP", "MEDIUM")
+    local w = OWN.n * OWN.size + (OWN.n - 1) * OWN.gap
+    local holder = CreateFrame("Frame", "GonkastUIBossDebuffs", g)
+    C.Place(holder, nil, g, { x = OWN.x - w / 2, y = OWN.y, w = w, h = OWN.size })
+    self.own = {}
+    for i = 1, OWN.n do
+        local s = Slot(holder, i, OWN.size, true)
+        local side = i % 2 == 0 and -1 or 1
+        s.frame:SetPoint("CENTER", holder, "CENTER", side * math.floor(i / 2) * (OWN.size + OWN.gap), 0)
+        AddAnchor(s, "player")
+        self.own[i] = s
+    end
+end
+
+local function SkinControl()
+    local f = _G.LossOfControlFrame
+    if not (f and f.Icon and f.AbilityName) then return end
+    for _, k in ipairs({ "RedLineTop", "RedLineBottom" }) do
+        if f[k] then f[k]:SetAlpha(0) end
+    end
+    if f.blackBg then
+        C.ApplyTexture(f.blackBg, "fx/row_glow")
+        f.blackBg:SetVertexColor(0, 0, 0, 0.8)
+        f.blackBg:ClearAllPoints()
+        f.blackBg:SetPoint("CENTER", f, "CENTER", 0, 0)
+        f.blackBg:SetSize(400, 96)
+    end
+    f.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local key = "skin/04_square_frame"
+    local _, _, _, _, _, t = C.Texture(key)
+    local r = t and t.rect or { x = 0.18, y = 0.18, w = 0.63, h = 0.64 }
+    local over = CreateFrame("Frame", nil, f)
+    over:SetPoint("TOPLEFT", f.Icon, "TOPLEFT", 0, 0)
+    over:SetPoint("BOTTOMRIGHT", f.Icon, "BOTTOMRIGHT", 0, 0)
+    over:SetFrameLevel(f:GetFrameLevel() + 4)
+    local size = 48
+    local edge = over:CreateTexture(nil, "ARTWORK")
+    C.ApplyTexture(edge, key)
+    edge:SetSize(size / r.w, size / r.h)
+    edge:SetPoint("TOPLEFT", over, "TOPLEFT", -r.x / r.w * size, r.y / r.h * size)
+    local out = r.x / r.w * size + 2
+    local function Clear()
+        local point, _, _, x, y = f.Icon:GetPoint(1)
+        if point == "CENTER" and API.IsSafeNumber(x) and API.IsSafeNumber(y) then f.Icon:SetPoint("CENTER", x - out, y) end
+    end
+    if f.SetUpDisplay then hooksecurefunc(f, "SetUpDisplay", Clear) end
+    if f:IsShown() then Clear() end
+    C.StyleText(f.AbilityName, 19)
+    f.AbilityName:SetTextColor(1, 0.42, 0.34)
+    local left = f.TimeLeft
+    if left and left.NumberText and left.SecondsText then
+        C.StyleText(left.NumberText, 16)
+        C.StyleText(left.SecondsText, 16)
+        C.Paint(left.NumberText, "title")
+        C.Paint(left.SecondsText, "text")
+    end
+end
+
+M.Sample = function(u, i, small)
+    Attach(u, small and RAID or PARTY)
+    local mark = ({ 8, nil, nil, 1 })[i]
+    if mark then SetRaidTargetIconTexture(u.mark, mark) end
+    u.mark:SetShown(mark ~= nil)
+    if i == 4 then ShowStatus(u, nil, "RaidFrame-Icon-Rez") else ShowStatus(u, ({ "ready", "waiting", "notready" })[i]) end
+end
+
+M.OnEnable = function(self)
+    local uf = Uf()
+    if uf and uf:IsEnabled() then
+        for _, u in pairs(uf.party or {}) do Attach(u, PARTY); units[#units + 1] = u end
+        for _, u in ipairs(uf.raid or {}) do Attach(u, RAID); units[#units + 1] = u end
+        uf.OnMember = function(u)
+            if not u.mark and u.seals then Attach(u, RAID); units[#units + 1] = u end
+            Member(u)
+        end
+        for _, u in ipairs(units) do Member(u) end
+    end
+    OwnDebuffs(self)
+    SkinControl()
+
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "RAID_TARGET_UPDATE", "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED",
+                         "INCOMING_RESURRECT_CHANGED", "INCOMING_SUMMON_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "RAID_TARGET_UPDATE" then
+            Each(PaintMark)
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            local list = retry
+            retry = {}
+            for s in pairs(list) do AddAnchor(s, s.unit) end
+        else
+            if event == "READY_CHECK" then
+                checking, hold = "on", hold + 1
+            elseif event == "READY_CHECK_FINISHED" and checking then
+                checking, hold = "done", hold + 1
+                local mine = hold
+                C_Timer.After(READY_HOLD, function()
+                    if hold ~= mine then return end
+                    checking = false
+                    Each(PaintStatus)
+                end)
+            end
+            Each(PaintStatus)
+        end
+    end)
+end

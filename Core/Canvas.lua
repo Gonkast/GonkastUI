@@ -255,6 +255,8 @@ C.PIECES = {
     bars = { groups = { "ActionBarGroup" } },
     pet = { groups = { "PetGroup" }, with = "bars" },
     extra = { groups = { "ExtraAbilityGroup" } },
+    dismount = { groups = { "DismountGroup" } },
+    bossdebuffs = { groups = { "BossDebuffGroup" } },
     party = { groups = { "PartyGroup", "PartyAurasGroup" } },
     raid = { groups = { "RaidGroup", "TestRaidGroup" } },
     arena = { groups = { "ArenaGroup", "TestArenaGroup" } },

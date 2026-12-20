@@ -15,6 +15,7 @@ local IT_X, IT_BOTTOM = 837, 915
 local CAST_Y = 893
 
 local ZOOM, FEET, TRAVEL, SIDE = 7, 0.25, 0.65, 0.15
+local FAR_SIDE, SHORTEST, SHOULDER = 2.2, 0.55, 1.2
 local SMOOTH = 10
 local RACE = {
     Gnome = 0.55, Mechagnome = 0.55, Goblin = 0.62, Vulpera = 0.62, Dwarf = 0.78, DarkIronDwarf = 0.78,
@@ -24,6 +25,12 @@ local RACE = {
 }
 local FORM = { [1] = 0.7, [3] = 0.8, [4] = 0.7, [5] = 0.9, [16] = 0.65, [27] = 0.8, [29] = 0.8 }
 local MOUNTED = 1.35
+
+local function ActionCombat()
+    local ac = ns:GetModule("ActionCombat", true)
+    return ac and ac.Active() or false
+end
+local function UnitFrames() return ns:GetModule("UnitFrames", true) end
 
 local tall, shoulder = 1, 0
 local function ReadBody()
@@ -38,19 +45,40 @@ local function ReadShoulder()
     shoulder = tonumber(get and get("test_cameraOverShoulder")) or 0
 end
 
+local function Floor()
+    local bar, uf = C.Get("action-1"), UnitFrames()
+    return 1080 - (bar and bar.y or 944) + (C.BarMode() == "stacked" and 8 or 0)
+        + (CAST_Y - ME_TOP) * (uf and uf.PLATE_K or 1) + 44 * CAST_K
+end
+
+local function Travel(near, body, side, h, floor)
+    local y = FEET * body * (near >= 1 and near or 1 - TRAVEL * (1 - near))
+    return -SIDE * side * math.min(near, FAR_SIDE) * h, math.min(y * h, h / 2 - floor)
+end
+
+M.ClearBelow = function(right)
+    local root, uf, p = C.Root(), UnitFrames(), C.Get("player-portrait")
+    local w, h, k, floor = root:GetWidth(), root:GetHeight(), uf and uf.PLATE_K or 1, Floor()
+    local edge = ((p and p.x or 895) - ME_X) * k
+    local need = floor
+    ReadShoulder()
+    local side = math.max(SHOULDER, shoulder)
+    for i = 1, 45 do
+        local x, y = Travel(i * 0.05, SHORTEST, side, h, floor)
+        if w / 2 + x + edge < right then need = math.max(need, h / 2 - y) end
+    end
+    return need
+end
+
 local function Spot(self)
-    local root = C.Root()
-    local h = root:GetHeight()
+    local h = C.Root():GetHeight()
     local ok, zoom = pcall(GetCameraZoom)
     zoom = ok and API.IsSafeNumber(zoom) and math.max(zoom, 0.5) or ZOOM
     local near = ZOOM / zoom
-    local y = FEET * tall * (near >= 1 and near or 1 - TRAVEL * (1 - near))
-    local x = -SIDE * shoulder * math.min(near, 2.2)
-    return x * h, math.min(y * h, h / 2 - self.floor)
+    return Travel(near, tall, shoulder, h, self.floor)
 end
 
 local K = 1
-local function UnitFrames() return ns:GetModule("UnitFrames", true) end
 
 local function PlaceCast(name, pre, owner)
     local g, e = _G["GonkastUI" .. name], C.Get(pre)
@@ -129,11 +157,16 @@ local function BuildMenu()
     b:SetAttribute("unit", "target")
     b:SetAttribute("*type2", "togglemenu")
     if RegisterAttributeDriver then RegisterAttributeDriver(b, "unit", "[@target,exists] target; player") end
-    SetOverrideBindingClick(b, false, "ALT-BUTTON2", "GonkastUITargetMenu", "RightButton")
+    if not ActionCombat() then SetOverrideBindingClick(b, false, "ALT-BUTTON2", "GonkastUITargetMenu", "RightButton") end
 end
 
 local hovers, hoverMenu = {}, nil
-local function Release() if hoverMenu and not InCombatLockdown() then ClearOverrideBindings(hoverMenu) end end
+local caught = false
+local function Release()
+    if not hoverMenu or InCombatLockdown() then return end
+    caught = false
+    ClearOverrideBindings(hoverMenu)
+end
 local function Catch(on)
     for _, h in ipairs(hovers) do
         h:EnableMouse(on)
@@ -145,7 +178,8 @@ local function Hover(owner, unit)
     h:SetAllPoints(owner)
     h:SetFrameLevel(owner:GetFrameLevel() + 20)
     h:SetScript("OnEnter", function()
-        if InCombatLockdown() or not hoverMenu then return end
+        if InCombatLockdown() or not hoverMenu or (ActionCombat() and IsMouselooking()) then return end
+        caught = true
         hoverMenu:SetAttribute("unit", unit)
         SetOverrideBindingClick(hoverMenu, true, "BUTTON2", "GonkastUIHoverMenu", "RightButton")
     end)
@@ -198,6 +232,63 @@ local function UpdateMarks(self, uf)
     end
 end
 
+local GAP, CLOSE, SETTLE = 36, 10, 0.4
+local INSET, RADIAL, BEHIND = "nameplateBottomInset", "nameplateTargetRadialPosition", "nameplateTargetBehindMaxDistance"
+
+local function ReadCVar(name)
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    local ok, v = pcall(get, name)
+    return ok and v or nil
+end
+
+local function WriteCVar(name, val)
+    local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+    local saved = ns.db.global.plateCVars or {}
+    ns.db.global.plateCVars = saved
+    local cur = ReadCVar(name)
+    if cur == nil then return end
+    if saved[name] == nil then saved[name] = cur end
+    if cur ~= val then pcall(set, name, val) end
+end
+
+local function ReturnCVars()
+    local saved = ns.db.global.plateCVars
+    if not saved or InCombatLockdown() then return end
+    local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+    for name, val in pairs(saved) do pcall(set, name, val) end
+    ns.db.global.plateCVars = nil
+end
+
+local function WantInset(self)
+    local saved = ns.db.global.plateCVars
+    local first = saved and saved[INSET] or ReadCVar(INSET)
+    local base = tonumber(first)
+    if not base then return end
+    local ok, zoom = pcall(GetCameraZoom)
+    if not (ok and API.IsSafeNumber(zoom)) or zoom > CLOSE then return first end
+    local h = C.Root():GetHeight()
+    local need = (h / 2 - self.y - (self.player.moveY or 0) + GAP) / h
+    need = math.ceil(math.max(0, math.min(0.5, need)) * 50) / 50
+    local unit = base > 1 and 100 or 1
+    if need * unit <= base then return first end
+    return string.format("%.2f", need * unit)
+end
+
+local function Separate(self, el)
+    if InCombatLockdown() then return end
+    local want = WantInset(self)
+    if want ~= self.inset then
+        self.inset, self.insetWait = want, SETTLE
+    elseif self.insetWait then
+        self.insetWait = self.insetWait - el
+        if self.insetWait > 0 then return end
+        self.insetWait = nil
+        if want then WriteCVar(INSET, want) end
+        WriteCVar(RADIAL, "0")
+        WriteCVar(BEHIND, "0")
+    end
+end
+
 M.Check = function(self, again)
     local uf = UnitFrames()
     if not (self.built and uf and uf.target) then return end
@@ -236,6 +327,7 @@ M.Check = function(self, again)
 end
 
 M.OnEnable = function(self)
+    if C.Layout() ~= "plates" then ReturnCVars() end
     if C.Layout() ~= "plates" or self.built then return end
     local uf = UnitFrames()
     local pg, tg = _G.GonkastUIPlayerGroup, _G.GonkastUICornerTargetGroup
@@ -244,9 +336,7 @@ M.OnEnable = function(self)
     K = uf.PLATE_K
     self.player, self.target = pg, tg
 
-    local bar = C.Get("action-1")
-    self.floor = 1080 - (bar and bar.y or 944) + (C.BarMode() == "stacked" and 8 or 0)
-        + (CAST_Y - ME_TOP) * K + 44 * CAST_K
+    self.floor = Floor()
 
     pg:SetScale(K)
     tg:SetScale(K)
@@ -278,11 +368,12 @@ M.OnEnable = function(self)
     self.events = ev
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED",
                          "NAME_PLATE_UNIT_BEHIND_CAMERA_CHANGED", "RAID_TARGET_UPDATE", "PLAYER_MOUNT_DISPLAY_CHANGED",
-                         "UPDATE_SHAPESHIFT_FORM" }) do
+                         "UPDATE_SHAPESHIFT_FORM", "PLAYER_LOGOUT" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     ev:SetScript("OnEvent", function(_, event)
-        if event == "RAID_TARGET_UPDATE" then UpdateMarks(self, uf)
+        if event == "PLAYER_LOGOUT" then ReturnCVars()
+        elseif event == "RAID_TARGET_UPDATE" then UpdateMarks(self, uf)
         elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" then ReadBody()
         else
             if event == "PLAYER_ENTERING_WORLD" then
@@ -296,8 +387,10 @@ M.OnEnable = function(self)
     ev:SetScript("OnUpdate", function(_, el)
         acc = acc + el
         if acc >= 0.1 then
+            Separate(self, acc)
             acc = 0
             ReadShoulder()
+            if caught and ActionCombat() and IsMouselooking() then Release() end
             self:Check()
         end
         local x, y = Spot(self)

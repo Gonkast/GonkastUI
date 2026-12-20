@@ -769,6 +769,11 @@ local function BuildGeneral(self, page, cw)
             function(v)
                 if cam:IsEnabled() and cam.SetOn then cam:SetOn(v) else cam.db.profile.on = v end
             end))
+        if ns:IsAddOnEnabled("DialogueUI") then
+            col.Add(Toggle(self, page, "Conversation camera (DialogueUI)",
+                function() return cam.db.profile.talk ~= false end,
+                function(v) cam:SetTalk(v) end))
+        end
     end
 end
 
@@ -898,7 +903,7 @@ local BUILDERS = {
     end),
     actionbars = ModulePage({ "ActionBars", "MicroMenu", "GameMenu", "Bags" }),
     tooltips = ModulePage({ "Tooltip" }),
-    minimap = ModulePage({ "Minimap", "StatusBars", "Tracker", "MirrorTimers" }),
+    minimap = ModulePage({ "Minimap", "StatusBars", "Tracker", "MirrorTimers", "GroupAlerts" }),
     profiles = function(self, page, cw)
         local hdr = SectionHeader(page, "PROFILE")
         hdr:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)

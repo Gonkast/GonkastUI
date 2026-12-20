@@ -36,6 +36,24 @@ The controller bar is `/gui bars pad` ("Controller" in Options): two crosses sho
 
 To see the GonkastUI bars, disable the "ConsolePort: Action Bar" addon: if it is enabled, ours stands down.
 
+## Loot window (Plumber)
+
+GonkastUI has no loot window of its own: install Plumber (by Peterodox and Raenore) and keep its Loot Window enabled. Without Plumber you get Blizzard's.
+
+## Conversations (DialogueUI)
+
+While a DialogueUI window is open, the camera moves in, tilts towards the NPC and frames the scene in the free side of the screen, then returns to where it was. It steps aside while mounted, in first person, and when DialogueUI's own Camera Movement is on. Turn it off in the options, under Camera.
+
+## Action Combat Mode
+
+Works with Action Combat Mode (the `CombatMode` addon) with nothing to set up:
+
+- It drives the shoulder camera, the dynamic pitch and the target focus; GonkastUI leaves them alone.
+- The cursor is released while the bags, the options or Edit Mode are open (they are added to its "Extra Windows").
+- In the `plates` layout, Alt + right-click stays with Action Combat Mode; the menus still open by right-clicking the frames with the cursor free, out of combat.
+
+`/gui off ActionCombat` turns this off.
+
 ## Credits
 
 GonkastUI would not exist without the work of other authors. Thank you all.
@@ -56,7 +74,7 @@ GonkastUI would not exist without the work of other authors. Thank you all.
 | DynamicCam | mpstark and LudiusMaximus | The dynamic camera |
 | Sorted | Daft Vader | The idea of the list bag, without its code or artwork |
 | Platynator, Plater and EllesmereUI | Their authors | Nameplate and cast bar techniques |
-| Combat Mode | Its author | The method that makes your frame follow your character |
+| Action Combat Mode | justice7ca and sampconrad | The method that makes your frame follow your character |
 | [ConsolePort](https://github.com/seblindfors/ConsolePort) | Sebastian Lindfors | The controller bar uses its public API |
 
 ### Libraries

@@ -1173,6 +1173,7 @@ UpdatePartyMember = function(u)
     local unit = u.unit
     UpdatePartyThreat(u)
     UpdateSelect(u)
+    if M.OnMember then M.OnMember(u) end
     if not UnitExists(unit) then return end
     if u.name then
         local ok, name = pcall(UnitName, unit)
@@ -1452,6 +1453,7 @@ local function SetRaidUnit(u, unit)
         UpdatePartyMember(u)
     end
     if u.auras then u.auras.Set(unit) end
+    if not unit and M.OnMember then M.OnMember(u) end
 end
 
 local function RaidButton(b)

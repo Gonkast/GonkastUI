@@ -46,6 +46,8 @@ local PIECES = {
         local ab = Mod("ActionBars")
         return { ab and ab.extraAnchor or nil }
     end },
+    { key = "dismount", label = "Dismount button", frames = Named("GonkastUIDismount") },
+    { key = "bossdebuffs", label = "Boss debuffs on you", frames = Named("GonkastUIBossDebuffs") },
     { key = "party", label = "Party", frames = Named("GonkastUIPartyFrame1", "GonkastUIPartyFrame2", "GonkastUIPartyFrame3", "GonkastUIPartyFrame4") },
     { key = "raid", label = "Raid", box = function()
         local uf = Mod("UnitFrames")

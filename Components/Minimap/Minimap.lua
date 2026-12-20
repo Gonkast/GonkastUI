@@ -161,6 +161,39 @@ local function SetupEye(self)
     C.Shadow(b, tex, key)
 end
 
+local function SetupMail(self)
+    if not HasNewMail or self.mail then return end
+    local ring = C.Get("minimap-ring") or { x = 1644, y = 742, w = 228, h = 228 }
+    local size = 36
+    local b = CreateFrame("Frame", "GonkastUIMail", self.deco)
+    C.Place(b, nil, self.deco, { x = ring.x + ring.w * 0.972 - size / 2, y = ring.y + ring.h / 2 - size / 2, w = size, h = size })
+    b:SetFrameLevel(self.deco:GetFrameLevel() + 10)
+    b:EnableMouse(true)
+    local key = "skin/06_circular_medallion"
+    local back = b:CreateTexture(nil, "ARTWORK")
+    back:SetAllPoints(b)
+    C.ApplyTexture(back, key)
+    C.Shadow(b, back, key)
+    local icon = b:CreateTexture(nil, "OVERLAY")
+    icon:SetAtlas("ui-hud-minimap-mail-up")
+    icon:SetSize(size * 0.56, size * 0.42)
+    icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b:SetScript("OnEnter", function(f)
+        GameTooltip:SetOwner(f, "ANCHOR_LEFT")
+        local who = { GetLatestThreeSenders() }
+        GameTooltip:SetText(#who > 0 and HAVE_MAIL_FROM or HAVE_MAIL or "You have mail", 1, 1, 1)
+        for _, name in ipairs(who) do pcall(GameTooltip.AddLine, GameTooltip, name) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    local function Check() b:SetShown(HasNewMail() and true or false) end
+    b:RegisterEvent("UPDATE_PENDING_MAIL")
+    b:RegisterEvent("PLAYER_ENTERING_WORLD")
+    b:SetScript("OnEvent", Check)
+    Check()
+    self.mail = b
+end
+
 M.OnEnable = function(self)
     if not Minimap then return end
     self.mapBox = MapBox()
@@ -234,6 +267,7 @@ M.OnEnable = function(self)
     UpdateZone(self)
     UpdateStats(self)
     SetupEye(self)
+    SetupMail(self)
     C.OnRestyle(function() UpdateZone(self) end)
     C_Timer.NewTicker(1, function() UpdateStats(self) end)
 

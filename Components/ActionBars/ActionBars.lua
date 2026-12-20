@@ -580,6 +580,76 @@ local function SetupExtra(self)
     PlaceExtra(self)
 end
 
+local DISMOUNT_BOX = { x = 590, y = 934, w = 52, h = 52 }
+
+local function DismountInfo()
+    if UnitOnTaxi and UnitOnTaxi("player") then return TAXI_CANCEL or "Request stop", TAXI_CANCEL_DESCRIPTION, true end
+    if IsMounted and IsMounted() then
+        return BINDING_NAME_DISMOUNT or "Dismount", IsFlying and IsFlying() and "You are flying: you will fall." or nil
+    end
+    return LEAVE_VEHICLE or "Leave vehicle", nil, true
+end
+
+local function BuildDismount(self)
+    if self.dismount then return end
+    if C.BarMode() ~= "stacked" then DISMOUNT_BOX.y = 946 end
+    local holder = CreateFrame("Frame", "GonkastUIDismount", C.Group("DismountGroup", "BOTTOM", "MEDIUM"))
+    C.Place(holder, nil, holder:GetParent(), DISMOUNT_BOX)
+    holder.canvasX, holder.canvasY = DISMOUNT_BOX.x, DISMOUNT_BOX.y
+    local b = CreateFrame("Button", "GonkastUIDismountButton", holder, "SecureActionButtonTemplate")
+    b:SetAllPoints(holder)
+    b:SetAttribute("type", "macro")
+    b:SetAttribute("macrotext", "/leavevehicle [canexitvehicle]\n/dismount [mounted]")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    local ib = IconBox(DISMOUNT_BOX, EXTRA_FRAME)
+    local inner = { x = ib.x - DISMOUNT_BOX.x, y = ib.y - DISMOUNT_BOX.y, w = ib.w, h = ib.h }
+    local bg = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    C.Place(bg, nil, b, inner)
+    bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
+    local shoe = b:CreateTexture(nil, "BORDER")
+    C.ApplyTexture(shoe, "micromenu/09_horseshoe")
+    shoe:SetSize(inner.w * 0.9, inner.h * 0.9)
+    shoe:SetPoint("CENTER", bg, "CENTER", 0, 0)
+    local exit = b:CreateTexture(nil, "BORDER")
+    exit:SetTexture(EXIT_BUTTON.texture)
+    exit:SetTexCoord(0.14, 0.86, 0.14, 0.86)
+    exit:SetAllPoints(bg)
+    local frame = b:CreateTexture(nil, "ARTWORK")
+    frame:SetAllPoints(b)
+    C.ApplyTexture(frame, EXTRA_FRAME)
+    C.Shadow(b, frame, EXTRA_FRAME)
+    C.InnerShadow(b, frame, EXTRA_FRAME, "ARTWORK", -1)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(bg)
+    hl:SetColorTexture(1, 0.85, 0.5, 0.22)
+    hl:SetBlendMode("ADD")
+    local function Look()
+        local _, _, leaving = DismountInfo()
+        shoe:SetShown(not leaving)
+        exit:SetShown(leaving and true or false)
+    end
+    b:SetScript("OnEnter", function(f)
+        local title, text = DismountInfo()
+        GameTooltip:SetOwner(f, "ANCHOR_RIGHT")
+        GameTooltip:SetText(title, 1, 1, 1)
+        if text then GameTooltip:AddLine(text, 1, 0.82, 0, true) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:HookScript("OnShow", Look)
+    b:SetScript("PostClick", function(_, _, down)
+        if not down and UnitOnTaxi and UnitOnTaxi("player") and TaxiRequestEarlyLanding then TaxiRequestEarlyLanding() end
+    end)
+    for _, e in ipairs({ "PLAYER_MOUNT_DISPLAY_CHANGED", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE",
+                         "VEHICLE_UPDATE", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED" }) do
+        pcall(b.RegisterEvent, b, e)
+    end
+    b:SetScript("OnEvent", Look)
+    Look()
+    RegisterStateDriver(b, "visibility", "[petbattle] hide; [canexitvehicle][mounted] show; hide")
+    self.dismount = b
+end
+
 local function BuildPaged(self, g)
     local names = { "actionbar-page-up", "actionbar-page-down", "actionbar-page-medallion", "actionbar-hint" }
     for i = 1, NUM do names[#names + 1] = "action-" .. i end
@@ -1044,6 +1114,7 @@ M.OnEnable = function(self)
     HideBlizzard()
     BuildPetBar(self, g)
     SetupExtra(self)
+    BuildDismount(self)
     if ns.Pad then
         for _, b in ipairs(self.buttons) do ns.Pad.OwnKeys(b) end
         for _, b in ipairs(self.petButtons or {}) do ns.Pad.OwnKeys(b) end

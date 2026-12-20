@@ -106,6 +106,8 @@ local function BuildParty(self, uf)
             u.name:SetText(d.name)
             uf.SetSeal(u.role, uf.ROLE_SEAL[d.role])
             uf.SetSeal(u.leader, d.leader and "roles/role_leader" or nil)
+            local ga = ns:GetModule("GroupAlerts", true)
+            if ga and ga:IsEnabled() then ga.Sample(u, i) end
             if u.power then
                 local c = uf.POWER_COLOR[d.power or ""] or uf.partyMana
                 C.SetFillColor(u.power, c[1], c[2], c[3])

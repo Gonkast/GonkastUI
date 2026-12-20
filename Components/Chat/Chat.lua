@@ -24,10 +24,10 @@ local MINIMAL = {
     chatBackgroundOpacity = 0,
     tabBarOpacity = 0,
     editBoxBackgroundOpacity = 0.35,
-    messageLinePadding = 0.4,
+    messageLinePadding = 0.2,
     tabFontSize = 13,
     tabBarHeight = 26,
-    messageLeading = 2,
+    messageLeading = 1,
 }
 
 local LSM_PREFIX = "GonkastUI "

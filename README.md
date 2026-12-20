@@ -38,8 +38,38 @@ Para ver las barras de GonkastUI, apaga el addon «ConsolePort: Action Bar»: si
 
 ## Créditos
 
-- Arquitectura (módulos AceAddon, `ns` protegido, Layouts/Data, detección de Forever, prueba de snippets, API de secretos): AzeriteUI5 JuNNeZ Edition, de Lars Norberg y JuNNeZ, usada con permiso de su autor. `Core/Private.lua` parte de su código: MIT, (c) 2026 Lars Norberg y Jonas "JuNNeZ" Andersen.
-- Chat: motor de Glass Forever, de Mitchel Cabuloy y Nelson Abrantes (MIT, `Components/Chat/Glass/LICENSE`).
-- Librerías Ace3, CallbackHandler y LibStub: sus autores, cada una con su licencia en la cabecera.
-- Iconos: MyCustomFrames.
-- Insignias de combate, élite, raro y jefe (`Media/Icons/Emblems`): arte de AzeriteUI, de Daniel Troconis y Lars Norberg (GoldpawsStuff), con permiso de sus autores. No forman parte de ninguna licencia abierta.
+GonkastUI no existiría sin el trabajo de otros autores. Gracias a todos.
+
+### Addons en los que se basa
+
+| Addon | Autores | Qué hay aquí de él |
+|---|---|---|
+| AzeriteUI y AzeriteUI5 JuNNeZ Edition | Daniel Troconis (Daniel Troko), Lars Norberg (GoldpawsStuff) y JuNNeZ | Arquitectura de módulos, espacio de nombres protegido, detección de Forever, varias técnicas del HUD y las insignias de combate, élite, raro y jefe (`Media/Icons/Emblems`). Usado con permiso de sus autores. `Core/Private.lua` parte de su código: MIT, (c) 2026 Lars Norberg y Jonas "JuNNeZ" Andersen. El arte no forma parte de ninguna licencia abierta |
+| [Glass](https://github.com/mixxorz/Glass) y Glass Forever | Mitchel Cabuloy (mixxorz) y Nelson Abrantes (Rethz) | El motor del chat, adaptado. MIT: `Components/Chat/Glass/LICENSE` |
+| [Bartender4](https://www.wowace.com/projects/bartender4/) | Hendrik "nevcairiel" Leppkes | Barras de acción: cambio de página por forma o vehículo, barra de mascota, botón extra y cómo ocultar las barras de Blizzard |
+| MyCustomFrames | Gonkast | El addon anterior: valores secretos, nameplates, barras de lanzamiento, rueda de experiencia e iconos |
+
+### Ideas y técnicas
+
+| Addon | Autores | Qué |
+|---|---|---|
+| DynamicCam | mpstark y LudiusMaximus | La cámara dinámica |
+| Sorted | Daft Vader | La idea de la bolsa en lista, sin su código ni su arte |
+| Platynator, Plater y EllesmereUI | Sus autores | Técnicas de nameplates y de la barra de lanzamiento |
+| Combat Mode | Su autor | El método para que tu marco siga al personaje |
+| [ConsolePort](https://github.com/seblindfors/ConsolePort) | Sebastian Lindfors | La barra para mando usa su API pública |
+
+### Librerías
+
+| Librería | Autores |
+|---|---|
+| Ace3 y CallbackHandler | Equipo de Ace3 |
+| LibStub | Kaelten, Cladhaire, ckknight, Mikk, Ammo, Nevcairiel y joshborke |
+| LibActionButton y LibButtonGlow | Hendrik "nevcairiel" Leppkes |
+| LibSharedMedia | Elkano |
+| AceGUI-3.0-SharedMediaWidgets | Yssaril |
+| LibEditMode | Adrian L Lange (p3lim) |
+| LibEasing | Sobre las ecuaciones de Robert Penner y el trabajo de EmmanuelOga |
+| lodash.wow | Daniel Moghimi y Mitchel Cabuloy |
+
+Cada librería conserva su licencia en su carpeta o en su cabecera.

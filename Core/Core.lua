@@ -1,0 +1,379 @@
+local Addon, ns = ...
+
+ns = LibStub("AceAddon-3.0"):NewAddon(ns, Addon, "AceEvent-3.0", "AceConsole-3.0", "AceTimer-3.0")
+ns.callbacks = LibStub("CallbackHandler-1.0"):New(ns, nil, nil, false)
+ns.Hider = CreateFrame("Frame"); ns.Hider:Hide()
+ns.Noop = function() end
+
+_G[Addon] = ns
+
+ns.SETTINGS_VERSION = 1
+
+local type = type
+local tostring = tostring
+local select = select
+
+local defaults = {
+    global = {
+        version = -1,
+        secureSnippets = nil,
+    },
+    profile = {
+        font = { style = "outline", face = "friz", size = 0, palette = "parchment", alpha = 1 },
+        hudScale = 0.8,
+        shadowAlpha = 1,
+        shadowSize = 4,
+        innerShadow = true,
+        skin = "walnut",
+        layout = "classic",
+        barMode = "paged",
+        moves = {},
+    },
+}
+
+local GetAddOnCharacter = function()
+    local guid = UnitGUID and UnitGUID("player")
+    if type(guid) == "string" and guid ~= "" and not (issecretvalue and issecretvalue(guid)) then
+        return guid
+    end
+    return UnitName("player")
+end
+
+ns.IsAddOnEnabled = function(self, name)
+    if C_AddOns and C_AddOns.GetAddOnEnableState then
+        local ok, state = pcall(C_AddOns.GetAddOnEnableState, name, GetAddOnCharacter())
+        if ok and type(state) == "number" then return state > 0 end
+    end
+    local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+    return (type(isLoaded) == "function" and isLoaded(name)) and true or false
+end
+
+ns.GetAddOnTitle = function(self, name)
+    local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local title = type(getMeta) == "function" and getMeta(name, "Title")
+    return title or name
+end
+
+local CheckSecureSnippets = function(self)
+    local build = tostring(select(2, GetBuildInfo()))
+    local cached = self.db.global.secureSnippets
+
+    if self.IsForever and (tonumber(build) or 0) < self.FOREVER_FIRST_SNIPPET_BUILD then
+        self.HasSecureSnippets = false
+        return
+    end
+    if type(cached) == "table" and cached.build == build and type(cached.available) == "boolean" then
+        self.HasSecureSnippets = cached.available
+        return
+    end
+    if InCombatLockdown() then
+        self.HasSecureSnippets = true
+        return
+    end
+    local available = self.ProbeSecureSnippets() and true or false
+    self.db.global.secureSnippets = { build = build, available = available }
+    self.HasSecureSnippets = available
+end
+
+ns.OnInitialize = function(self)
+    self.db = LibStub("AceDB-3.0"):New("GonkastUIDB", defaults, true)
+
+    self.IsFreshInstall = (self.db.global.version == -1)
+    if self.db.global.version < ns.SETTINGS_VERSION then
+        if not self.IsFreshInstall then
+            self.db:ResetDB("Default")
+            self:Print("Settings reset: the GonkastUIDB structure changed.")
+        end
+        self.db.global.version = ns.SETTINGS_VERSION
+    end
+
+    CheckSecureSnippets(self)
+
+    self.db.RegisterCallback(self, "OnProfileChanged", "RefreshConfig")
+    self.db.RegisterCallback(self, "OnProfileCopied", "RefreshConfig")
+    self.db.RegisterCallback(self, "OnProfileReset", "RefreshConfig")
+
+    self:RegisterChatCommand("gui", "SlashCommand")
+    self:RegisterChatCommand("gonkastui", "SlashCommand")
+end
+
+ns.OnEnable = function(self)
+    for _, module in ipairs(self.orderedModules or {}) do
+        if module.db then module:SetEnabledState((module:ShouldRun()) and true or false) end
+    end
+end
+
+ns.RefreshConfig = function(self)
+    self.Canvas.ApplyMoves()
+    for _, module in self:IterateModules() do
+        if module:IsEnabled() and module.Refresh then
+            module:Refresh()
+        end
+    end
+    self.callbacks:Fire("GonkastUI_ConfigChanged")
+end
+
+local FindModule = function(self, name)
+    if type(name) ~= "string" or name == "" then return end
+    name = name:lower()
+    for moduleName, module in self:IterateModules() do
+        if moduleName:lower() == name then return module end
+    end
+end
+
+local PrintHelp = function(self)
+    self:Print("Commands:")
+    print("  /gui  (or /gui options) - open the options panel (layout, text, modules...)")
+    print("  /gui edit - Edit Mode: drag the pieces of the HUD | /gui edit reset")
+    print("  /gui status - state of each module")
+    print("  /gui on <module>  /  /gui off <module>  - turn on/off (needs /reload)")
+    print("  /gui force <module>  - ignore/respect 'stands down for another addon'")
+    print("  /gui micro  - list the micro menu buttons this client has")
+    print("  /gui reset  - reset the current profile settings (needs /reload)")
+    print("  /gui scale <60-120>  - size of the whole HUD, in %")
+    print("  /gui font  - text: /gui font <style|font|color|bigger|smaller|default|30-100>")
+    print("  /gui cvars <text>  - list game CVars whose name contains <text> (default: friendly)")
+    print("  /gui allies  - friendly nameplates: /gui allies name | bar (no argument toggles)")
+    print("  /gui camera  - dynamic centered camera: /gui camera on | off (no argument toggles)")
+    print("  /gui bags    - open/close the bags | /gui bags scale <0.6-1.4> | /gui bags reset (position)")
+    print("  /gui test party | boss | raid | arena | off  - show made-up units to check the interface")
+    print("  /gui explorer  - Explorer Mode: on | off | show (visible until /reload) | auto")
+end
+
+local PrintStatus = function(self)
+    local snippets = self.HasSecureSnippets and "yes" or "NO"
+    local client = self.IsForever and "Forever" or (self.IsRetailContent and "Retail" or "other")
+    self:Print(string.format("client %s (toc %d), secure snippets: %s", client, self.TocVersion or 0, snippets))
+    for _, module in ipairs(self.orderedModules or {}) do
+        local state = module:IsEnabled() and "|cff60c43eon|r" or "|cff999999off|r"
+        print(string.format("  %s: %s - %s", module:GetName(), state, module:GetStatusReason()))
+    end
+end
+
+ns.FontCommand = function(self, arg)
+    local C = self.Canvas
+    local f = self.db.profile.font
+    arg = type(arg) == "string" and arg:lower() or ""
+    local changed = true
+    if C.FontStyles[arg] then f.style = arg
+    elseif C.Palettes[arg] then f.palette = arg
+    elseif arg == "palette" or arg == "p" then
+        local order, cur = C.PaletteOrder, C.FontSettings().palette
+        for i, k in ipairs(order) do
+            if k == cur then f.palette = order[i % #order + 1] break end
+        end
+    elseif C.FontFaces[arg] then f.face = arg
+    elseif arg == "bigger" or arg == "+" then f.size = math.min(4, (f.size or 0) + 1)
+    elseif arg == "smaller" or arg == "-" then f.size = math.max(-2, (f.size or 0) - 1)
+    elseif arg == "default" then f.size = C.FontDefaults.size
+    elseif arg:match("^%d+%%?$") then
+        f.alpha = math.min(100, math.max(60, tonumber(arg:match("%d+")))) / 100
+    elseif arg == "next" or arg == "s" then
+        local order, cur = C.FontStyleOrder, C.FontSettings().style
+        for i, k in ipairs(order) do
+            if k == cur then f.style = order[i % #order + 1] break end
+        end
+    else
+        changed = false
+    end
+    if changed then C.RestyleAll() end
+
+    local set = C.FontSettings()
+    self:Print(string.format("text: style |cfff06018%s|r, font |cfff06018%s|r, color |cfff06018%s|r, size %+d, opacity %d%%",
+        set.style, set.face, set.palette, set.size, math.floor(set.alpha * 100 + 0.5)))
+    if not changed then
+        print("  Styles:")
+        for _, k in ipairs(C.FontStyleOrder) do print("    /gui font " .. k .. "  - " .. C.FontStyles[k].name) end
+        print("  Fonts:")
+        for _, k in ipairs(C.FontFaceOrder) do print("    /gui font " .. k .. "  - " .. C.FontFaces[k].name) end
+        print("  Colors:")
+        for _, k in ipairs(C.PaletteOrder) do print("    /gui font " .. k .. "  - " .. C.Palettes[k].name) end
+        print("  Size: /gui font bigger | smaller | default.  Opacity: /gui font 90 (60 to 100).")
+        print("  Cycle: /gui font s (styles), /gui font p (colors)")
+    end
+end
+
+ns.SlashCommand = function(self, input)
+    local cmd, arg = self:GetArgs(input or "", 2)
+    cmd = type(cmd) == "string" and cmd:lower() or ""
+    if not (self.GetConfig("Canvas") and self.GetConfig("OptionsArt")) then
+        self:Print("GonkastUI was updated while the game was open. Close the game completely and start it again.")
+        return
+    end
+
+    if cmd == "" or cmd == "options" or cmd == "config" then
+        local m = self:GetModule("Options", true)
+        if m and m.Toggle then m:Toggle(arg and arg:lower() or nil) else PrintStatus(self) end
+    elseif cmd == "edit" or cmd == "move" then
+        local m = self:GetModule("EditMode", true)
+        if not m then self:Print("Edit Mode is new. Close the game completely and start it again.")
+        elseif arg and arg:lower() == "reset" then m:ResetAll()
+        else m:Toggle() end
+    elseif cmd == "status" then
+        PrintStatus(self)
+    elseif cmd == "on" or cmd == "off" or cmd == "force" then
+        local module = FindModule(self, arg)
+        if not module then
+            self:Print("Unknown module: " .. tostring(arg) .. ". Use /gui status to see the names.")
+            return
+        end
+        local profile = module.db.profile
+        if cmd == "force" then
+            profile.ignoreStandDown = not profile.ignoreStandDown
+            self:Print(module:GetName() .. ": ignore other addons = " .. tostring(profile.ignoreStandDown) .. ". Do /reload.")
+        else
+            profile.enabled = (cmd == "on")
+            self:Print(module:GetName() .. (profile.enabled and " on" or " off") .. ". Do /reload.")
+        end
+    elseif cmd == "explorer" or cmd == "fade" then
+        local m = self:GetModule("Fader", true)
+        local want = arg and arg:lower() or ""
+        if not (m and m:IsEnabled()) then
+            self:Print("Explorer Mode is not running. Turn it on with /gui on Fader and /reload.")
+        elseif want == "on" or want == "off" then
+            m:SetForced(nil)
+            m:SetExplorer(want == "on")
+            self:Print("Explorer Mode: " .. want .. ".")
+        elseif want == "show" then
+            m:SetForced(true)
+            self:Print("Explorer Mode: everything visible (until /gui explorer auto or /reload).")
+        else
+            m:SetForced(nil)
+            self:Print("Explorer Mode: auto. Choose what hides and what brings it back in /gui.")
+        end
+    elseif cmd == "cvars" then
+        local want = (arg and arg:lower()) or "friendly"
+        local list = (C_Console and C_Console.GetAllCommands and C_Console.GetAllCommands())
+            or (ConsoleGetAllCommands and ConsoleGetAllCommands()) or {}
+        local n = 0
+        for _, info in ipairs(list) do
+            local name = info.command
+            if type(name) == "string" and name:lower():find(want, 1, true) then
+                local ok, v = pcall(GetCVar, name)
+                if ok and v ~= nil then
+                    print("  " .. name .. " = " .. tostring(v))
+                    n = n + 1
+                end
+            end
+        end
+        self:Print(n .. " CVars contain '" .. want .. "'.")
+    elseif cmd == "scale" then
+        local C, n = self.Canvas, tonumber((input or ""):match("(%d+)"))
+        if n then C.SetHudScale(n / 100) end
+        self:Print(("HUD scale: %d%%.  Change it with /gui scale 60-120."):format(C.HudScale() * 100 + 0.5))
+    elseif cmd == "skin" then
+        local C = self.Canvas
+        if C.SkinName(arg) then
+            self.db.profile.skin = arg
+            self:Print("Skin: " .. C.SkinName(arg) .. ". Type /reload to apply.")
+        else
+            local names = {}
+            for i, s in ipairs(C.Skins) do names[i] = s[1] end
+            self:Print("Skin: " .. (C.SkinName(self.db.profile.skin) or C.Skins[1][2]) .. ". Use /gui skin " .. table.concat(names, "|"))
+        end
+    elseif cmd == "layout" then
+        if arg == "classic" or arg == "split" or arg == "corners" or arg == "plates" then
+            self.db.profile.layout = arg
+            self:Print("HUD layout: " .. arg .. ". Type /reload to apply.")
+        else
+            self:Print("HUD layout: " .. (self.db.profile.layout or "classic") .. ". Use /gui layout classic|split|corners|plates")
+        end
+    elseif cmd == "bars" then
+        if arg == "pad" and not _G.ConsolePort then
+            self:Print("Action bars: the controller layout needs ConsolePort.")
+        elseif arg == "paged" or arg == "stacked" or arg == "pad" then
+            self.db.profile.barMode = arg
+            self:Print("Action bars: " .. arg .. ". Type /reload to apply.")
+        else
+            self:Print("Action bars: " .. (self.db.profile.barMode or "paged") .. ". Use /gui bars paged|stacked|pad")
+        end
+    elseif cmd == "mouse" then
+        local foci = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() }
+        local f = foci and foci[1]
+        if not f then self:Print("Nothing under the mouse.") return end
+        local chain, n = {}, 0
+        while f and n < 6 do
+            chain[#chain + 1] = (f.GetName and f:GetName()) or ("<" .. (f.GetObjectType and f:GetObjectType() or "?") .. ">")
+            f = f.GetParent and f:GetParent()
+            n = n + 1
+        end
+        self:Print("Under the mouse: " .. table.concat(chain, " < "))
+    elseif cmd == "castfill" then
+        local m = self:GetModule("CastBar", true)
+        if m and arg == "test" and m.Test then
+            m:Test()
+        elseif m and m.db and (arg == "on" or arg == "off") then
+            m.db.profile.castStyle = arg == "on" and "health" or "bar"
+            if not m:IsEnabled() then
+                m.db.profile.enabled = true
+                self:Print("The cast bar module was off: type /reload to turn it on.")
+            end
+            if m:IsEnabled() then m:SetStyle(m.db.profile.castStyle) end
+            self:Print("Cast over health bars: " .. arg .. ".")
+        else
+            self:Print("Cast over health bars: " .. ((m and m.db and m.db.profile.castStyle == "health") and "on" or "off") .. ". Use /gui castfill on|off")
+        end
+    elseif cmd == "combo" then
+        local m = self:GetModule("UnitFrames", true)
+        if m and m.db and (arg == "gems" or arg == "classic") then
+            m.db.profile.comboStyle = arg
+            self:Print("Combo points: " .. arg .. ". Type /reload to apply.")
+        else
+            self:Print("Combo points: " .. ((m and m.db and m.db.profile.comboStyle) or "gems") .. ". Use /gui combo gems|classic")
+        end
+    elseif cmd == "camera" then
+        local m = self:GetModule("Camera", true)
+        local want = arg and arg:lower() or ""
+        if not (m and m:IsEnabled() and m.SetOn) then
+            self:Print("Camera module is off (DynamicCam makes it stand down).")
+        else
+            local on
+            if want == "on" then on = true
+            elseif want == "off" then on = false
+            else on = not m.db.profile.on end
+            m:SetOn(on)
+            self:Print("Dynamic camera: " .. (on and "on (centered, dynamic pitch)" or "off (your previous camera settings restored)") .. ".")
+        end
+    elseif cmd == "bags" or cmd == "bag" then
+        local m = self:GetModule("Bags", true)
+        local sub, val = (input or ""):match("^%s*%S+%s*(%S*)%s*(%S*)")
+        sub = (sub or ""):lower()
+        if not (m and m:IsEnabled()) then
+            self:Print("Bags: " .. (m and m:GetStatusReason() or "not loaded") .. ".")
+        elseif sub == "scale" and tonumber(val) then
+            m:SetScale(math.min(1.4, math.max(0.6, tonumber(val))))
+            self:Print(("Bags scale: %.2f."):format(m.db.profile.scale))
+        elseif sub == "reset" then
+            m:ResetPosition()
+        else
+            m:Toggle()
+        end
+    elseif cmd == "allies" then
+        local m = self:GetModule("NamePlates", true)
+        local want = arg and arg:lower() or ""
+        if not (m and m:IsEnabled() and m.SetNameOnly) then
+            self:Print("Nameplates module is off.")
+        else
+            local on
+            if want == "name" then on = true
+            elseif want == "bar" then on = false
+            else on = not m.db.profile.friendlyNameOnly end
+            m:SetNameOnly(on)
+            self:Print("Friendly nameplates: " .. (on and "name only (class color)" or "full bar") .. ".")
+        end
+    elseif cmd == "font" or cmd == "color" then
+        self:FontCommand(arg)
+    elseif cmd == "micro" then
+        local m = self:GetModule("MicroMenu", true)
+        if m and m.Report and m:IsEnabled() then m:Report() else self:Print("The micro menu module is off.") end
+    elseif cmd == "test" then
+        local m = self:GetModule("TestMode", true)
+        if m and m:IsEnabled() then m:SetScene(arg and arg:lower() or (m.scene and "off" or "party"))
+        else self:Print("The test mode module is off.") end
+    elseif cmd == "reset" then
+        self.db:ResetProfile()
+        self:Print("Profile reset. Do /reload.")
+    else
+        PrintHelp(self)
+    end
+end

@@ -1,0 +1,170 @@
+local Addon, ns = ...
+
+local B = {}
+ns.Blizzard = B
+
+local hooked = {}
+local queue = {}
+local waiting = false
+
+local function HookAlpha(frame)
+    if hooked[frame] or not frame.SetAlpha then return end
+    hooked[frame] = true
+    hooksecurefunc(frame, "SetAlpha", function(self, a)
+        if self.__gonkHidden and a and a > 0 then self:SetAlpha(0) end
+    end)
+    if frame.Show then
+        hooksecurefunc(frame, "Show", function(self)
+            if self.__gonkHidden then self:SetAlpha(0) end
+        end)
+    end
+end
+
+local function UnitFrame(frame)
+    if not frame then return end
+    frame.__gonkHidden = true
+    pcall(RegisterStateDriver, frame, "visibility", "hide")
+    frame:SetAlpha(0)
+    HookAlpha(frame)
+end
+
+local function CastBar(frame)
+    if not frame then return end
+    frame.__gonkHidden = true
+    pcall(function()
+        frame:UnregisterAllEvents()
+        frame:Hide()
+        RegisterStateDriver(frame, "visibility", "hide")
+    end)
+    if not hooked[frame] then
+        hooked[frame] = true
+        pcall(hooksecurefunc, frame, "Show", function(self) self:Hide() end)
+    end
+end
+
+local function Alpha(frame)
+    if not frame then return end
+    frame.__gonkHidden = true
+    frame:SetAlpha(0)
+    if frame.EnableMouse and not InCombatLockdown() then pcall(frame.EnableMouse, frame, false) end
+    HookAlpha(frame)
+end
+
+B.How = { unit = UnitFrame, cast = CastBar, alpha = Alpha }
+
+local function Run()
+    waiting = false
+    if InCombatLockdown() then
+        waiting = true
+        for _, item in ipairs(queue) do
+            local frame = item[1]
+            if type(frame) == "string" then frame = _G[frame] end
+            if type(frame) == "table" then pcall(Alpha, frame) end
+        end
+        return
+    end
+    for i = #queue, 1, -1 do
+        local item = table.remove(queue, i)
+        local frame = item[1]
+        if type(frame) == "string" then frame = _G[frame] end
+        if type(frame) == "table" then
+            local ok, err = pcall(B.How[item[2]], frame)
+            if not ok and ns.Print then
+                ns:Print("Couldn't hide " .. tostring(item[1]) .. ": " .. tostring(err))
+            end
+        end
+    end
+end
+
+local watcher = CreateFrame("Frame")
+watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+watcher:SetScript("OnEvent", function() if waiting or #queue > 0 then Run() end end)
+
+B.Hide = function(frame, how)
+    queue[#queue + 1] = { frame, how or "unit" }
+    if UnitAffectingCombat("player") then Run() else C_Timer.After(0, Run) end
+end
+
+local EDGE = 12
+local HIGH = { DIALOG = true, FULLSCREEN = true, FULLSCREEN_DIALOG = true, TOOLTIP = true }
+
+local function Shift(region, dx, dy)
+    local p, rel, rp, x, y = region:GetPoint(1)
+    if not p then return end
+    region:ClearAllPoints()
+    region:SetPoint(p, rel, rp, (x or 0) + dx, (y or 0) + dy)
+end
+
+local function FitTip(tip)
+    if not tip:IsShown() then return end
+    if not HIGH[tip:GetFrameStrata()] then tip:SetFrameStrata("DIALOG") end
+    local l, b, w, h = tip:GetRect()
+    if not (l and w) then return end
+    local k = UIParent:GetEffectiveScale() / tip:GetEffectiveScale()
+    local sw, sh = UIParent:GetWidth() * k, UIParent:GetHeight() * k
+    local dx = math.max(EDGE - l, math.min(0, sw - EDGE - l - w))
+    local dy = math.max(EDGE - b, math.min(0, sh - EDGE - b - h))
+    if math.abs(dx) < 0.5 and math.abs(dy) < 0.5 then return end
+    Shift(tip, dx, dy)
+    local arrow = tip.Arrow
+    local ax, ay
+    if arrow and arrow:IsShown() then ax, ay = arrow:GetCenter() end
+    if not (ax and ay) then return end
+    l, b = l + dx, b + dy
+    if ay <= b or ay >= b + h then
+        Shift(arrow, math.max(l + 24, math.min(l + w - 24, ax - dx)) - ax, 0)
+    elseif ax <= l or ax >= l + w then
+        Shift(arrow, 0, math.max(b + 24, math.min(b + h - 24, ay - dy)) - ay)
+    end
+end
+
+local fitting
+local function FitTips()
+    if fitting then return end
+    fitting = true
+    C_Timer.After(0.05, function()
+        fitting = nil
+        for tip in _G.HelpTip.framePool:EnumerateActive() do
+            if tip.AnchorAndRotate and not tip.__gonkFit then
+                tip.__gonkFit = true
+                hooksecurefunc(tip, "AnchorAndRotate", FitTips)
+            end
+            pcall(FitTip, tip)
+        end
+    end)
+end
+
+local tips = CreateFrame("Frame")
+tips:RegisterEvent("PLAYER_ENTERING_WORLD")
+tips:RegisterEvent("UI_SCALE_CHANGED")
+tips:RegisterEvent("DISPLAY_SIZE_CHANGED")
+tips:SetScript("OnEvent", function(self)
+    local HT = _G.HelpTip
+    if not (type(HT) == "table" and HT.Show and HT.framePool and HT.framePool.EnumerateActive) then return end
+    if not self.hooked then
+        self.hooked = true
+        hooksecurefunc(HT, "Show", FitTips)
+    end
+    FitTips()
+end)
+
+local blocked, MAX_BLOCKED = {}, 20
+local log = CreateFrame("Frame")
+for _, e in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do pcall(log.RegisterEvent, log, e) end
+log:RegisterEvent("PLAYER_LOGIN")
+log:SetScript("OnEvent", function(_, event, addon, func)
+    if event ~= "PLAYER_LOGIN" then
+        local key = tostring(addon) .. ": " .. tostring(func)
+        local e = blocked[key]
+        if e then
+            e.n = e.n + 1
+        elseif #blocked < MAX_BLOCKED then
+            e = { n = 1, what = key, event = event, at = date("%Y-%m-%d %H:%M:%S"), combat = InCombatLockdown() and true or false }
+            local forced = type(addon) == "string" and addon:find("TaintForced", 1, true)
+            if (addon == Addon or forced) and debugstack then e.stack = debugstack(3) end
+            blocked[key] = e
+            blocked[#blocked + 1] = key
+        end
+    end
+    if #blocked > 0 and ns.db then ns.db.global.blocked = blocked end
+end)

@@ -1,0 +1,631 @@
+local _, ns = ...
+
+local M = ns:NewModule("NamePlates")
+M.label = "Nameplates"
+M.standDowns = { "MyCustomFrames", "Plater", "Platynator", "EllesmereUINameplates", "Kui_Nameplates", "TidyPlates_ThreatPlates" }
+M.defaults = { profile = { friendlyNameOnly = true, auras = true, aurasTargetOnly = true, threat = true } }
+
+local C = ns.Canvas
+local API = ns.API
+local pcall = pcall
+
+local NEUTRAL = { 0.55, 0.47, 0.14 }
+local plates = {}
+local box, health
+
+local offscreen = CreateFrame("Frame", nil, UIParent)
+offscreen:Hide()
+local storedParents = setmetatable({}, { __mode = "k" })
+local hookedUF = setmetatable({}, { __mode = "k" })
+
+local function ShowOnlyName(uf, show)
+    if not (uf and TextureLoadingGroupMixin) then return end
+    local fn = show and TextureLoadingGroupMixin.AddTexture or TextureLoadingGroupMixin.RemoveTexture
+    pcall(fn, { textures = uf }, "showOnlyName")
+    local hb = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
+    if hb then pcall(fn, { textures = hb }, "showOnlyName") end
+    local cb = uf.castBar or (uf.CastBarsContainer and uf.CastBarsContainer.castBar)
+    if cb then
+        pcall(fn, { textures = cb }, "showOnlyName")
+        pcall(fn, { textures = cb }, "widgetsOnly")
+    end
+end
+
+local function HideBlizzard(nameplate)
+    local uf = nameplate.UnitFrame
+    if not uf then return end
+    uf.__gonkForcing = true
+    pcall(uf.SetAlpha, uf, 0)
+    uf.__gonkForcing = false
+    for i = 1, uf:GetNumChildren() do
+        local child = select(i, uf:GetChildren())
+        if child and child ~= uf.SoftTargetFrame and not child:IsForbidden() and not child:IsProtected() then
+            if not storedParents[child] then storedParents[child] = uf end
+            child:SetParent(offscreen)
+        end
+    end
+    if uf.castBar then pcall(uf.castBar.UnregisterAllEvents, uf.castBar) end
+    ShowOnlyName(uf, true)
+    if not hookedUF[uf] then
+        hookedUF[uf] = true
+        hooksecurefunc(uf, "SetAlpha", function(self, a)
+            if self.__gonkForcing or not a or a == 0 then return end
+            local np = self:GetParent()
+            local u = np and (np.namePlateUnitToken or np.unitToken)
+            if not (u and plates[u]) then return end
+            self.__gonkForcing = true
+            self:SetAlpha(0)
+            self.__gonkForcing = false
+        end)
+    end
+end
+
+local function RestoreBlizzard(nameplate)
+    local uf = nameplate and nameplate.UnitFrame
+    if not uf then return end
+    pcall(uf.SetAlpha, uf, 1)
+    ShowOnlyName(uf, false)
+    for child, parent in pairs(storedParents) do
+        if parent == uf and child:GetParent() == offscreen then
+            pcall(child.SetParent, child, parent)
+            storedParents[child] = nil
+        end
+    end
+end
+
+local function IsObject(unit)
+    local okG, guid = pcall(UnitGUID, unit)
+    if okG and API.IsSafeString(guid) then return guid:match("^GameObject%-") ~= nil end
+    local okT, ctype = pcall(UnitCreatureType, unit)
+    local okR, reaction = pcall(UnitReaction, "player", unit)
+    return okT and ctype == nil and okR and reaction == nil
+end
+
+local function Build(nameplate)
+    local f = CreateFrame("Frame", nil, nameplate)
+    f:SetIgnoreParentScale(true)
+    f:SetSize(box.w, box.h)
+    f.canvasX, f.canvasY = box.x, box.y
+    local dx = (health.x + health.w / 2) - (box.x + box.w / 2)
+    local dy = (health.y + health.h / 2) - (box.y + box.h / 2)
+    f:SetPoint("CENTER", nameplate, "CENTER", -dx, dy)
+    f.health = C.Bar(f, "nameplate-health")
+    local fe = C.Get("nameplate-health-frame")
+    f.outline = f.health.frameTex and fe and C.Select(f.health, f.health.frameTex, fe.tex)
+        or C.Image(f, "nameplate-selected (outline)", "BACKGROUND", 0, true)
+    if f.health.frameTex and fe then f.threat = C.Threat(f.health, f.health.frameTex, fe.tex) end
+    f.name = C.Text(f, "nameplate-name")
+    local ne = C.Get("nameplate-name")
+    f.nameOnlyText = f:CreateFontString(nil, "OVERLAY")
+    C.StyleText(f.nameOnlyText, ne and ne.font or 12)
+    f.nameOnlyText:SetWordWrap(false)
+    f.nameOnlyText:SetJustifyH("CENTER")
+    f.nameOnlyText:SetPoint("CENTER", f, "CENTER", dx, -dy)
+    f.nameOnlyText:Hide()
+    f.faction = C.Image(f, "nameplate-faction", "ARTWORK")
+    f.marker = C.Image(f, "nameplate-marker", "ARTWORK")
+    local me = C.Get("nameplate-marker")
+    local he = C.Get("nameplate-health-frame")
+    local ck, cgap = 52, 7
+    f.class = f:CreateTexture(nil, "ARTWORK", nil, 2)
+    f.classBox = { x = he.x + he.w + cgap - ck * 0.2, y = he.y + he.h / 2 - ck / 2, w = ck, h = ck }
+    f.class:Hide()
+    f.raid = f:CreateTexture(nil, "OVERLAY")
+    C.Place(f.raid, nil, f, { x = me.x + me.w / 2 - 9, y = me.y + me.h / 2 - 9, w = 18, h = 18 })
+    f.raid:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+    f.raid:Hide()
+    f.hostile = C.Tint("nameplate-health-fill") or { 0.53, 0.13, 0.1 }
+    f.friendly = C.Tint("player-health-left-fill") or { 0.27, 0.46, 0.16 }
+    nameplate.__gonk = f
+    return f
+end
+
+local function SetShownWithShadow(tex, shown)
+    if not tex then return end
+    tex:SetShown(shown)
+    if tex.shadow then tex.shadow:SetShown(shown) end
+end
+
+local function UpdateHealth(f)
+    API.SetHealthBar(f.health.bar, f.unit)
+    if f.health.text then API.SetHealthText(f.health.text, f.unit, "percent") end
+end
+
+local function UpdateColor(f)
+    local unit, c = f.unit, f.hostile
+    if API.SafeBool(UnitIsPlayer, unit) then
+        if not API.SafeBool(UnitCanAttack, "player", unit) then
+            c = C.ClassFill(unit) or f.friendly
+        end
+    else
+        local okR, reaction = pcall(UnitReaction, unit, "player")
+        if okR and API.IsSafeNumber(reaction) then
+            c = reaction >= 5 and f.friendly or reaction == 4 and NEUTRAL or f.hostile
+        end
+    end
+    C.SetFillColor(f.health.bar, c[1], c[2], c[3])
+end
+
+local LEVEL_FALLBACK = "ffd24d"
+local LEVEL_SKULL = "ff2020"
+
+local function LevelColor(level)
+    if API.IsSafeString(level) then return LEVEL_SKULL end
+    if not API.IsSafeNumber(level) or type(GetCreatureDifficultyColor) ~= "function" then return LEVEL_FALLBACK end
+    local ok, c = pcall(GetCreatureDifficultyColor, level)
+    if not (ok and type(c) == "table" and c.r) then return LEVEL_FALLBACK end
+    return ("%02x%02x%02x"):format(math.floor(c.r * 255 + 0.5), math.floor(c.g * 255 + 0.5), math.floor(c.b * 255 + 0.5))
+end
+
+local function UpdateName(f)
+    local unit, fs = f.unit, f.name
+    local okN, name = pcall(UnitName, unit)
+    local okL, level = pcall(UnitLevel, unit)
+    if okL and API.IsSafeNumber(level) and level < 0 then level = "??" end
+    local color = okL and LevelColor(level) or LEVEL_FALLBACK
+    if not (okN and okL and pcall(fs.SetFormattedText, fs, "%s  |cff%s%s|r", name, color, level)) and okN then
+        pcall(fs.SetText, fs, name)
+    end
+end
+
+local function UpdateFaction(f)
+    local ok, faction = pcall(UnitFactionGroup, f.unit)
+    faction = ok and API.IsSafeString(faction) and faction
+    local key = faction == "Alliance" and "badges/icon_badges_alliance" or faction == "Horde" and "badges/icon_badges_horde"
+    if key then C.ApplyTexture(f.faction, key) end
+    SetShownWithShadow(f.faction, key and true or false)
+end
+
+local function UpdateClass(f)
+    local ok, cls = pcall(UnitClassification, f.unit)
+    cls = ok and API.IsSafeString(cls) and cls or nil
+    if f.nameOnly or f.raid:IsShown() then cls = nil end
+    C.ClassEmblem(f.class, cls, f.classBox)
+end
+
+local function UpdateRaid(f)
+    local ok, idx = pcall(GetRaidTargetIndex, f.unit)
+    if ok and API.IsSafeNumber(idx) then
+        SetRaidTargetIconTexture(f.raid, idx)
+        f.raid:Show()
+        SetShownWithShadow(f.marker, false)
+    else
+        f.raid:Hide()
+        SetShownWithShadow(f.marker, false)
+    end
+end
+
+local aurasOn, aurasTargetOnly, aurasBroken = true, true, false
+local covered
+
+local function UpdateAuras(f)
+    local want = aurasOn and not aurasBroken and f ~= covered and f.unit and not f.nameOnly
+        and (f.isTarget or not aurasTargetOnly) and API.SafeBool(UnitCanAttack, "player", f.unit) and true or false
+    if want == (f.aurasShown or false) then return end
+    if want and not f.auras then
+        local au = ns:GetModule("Auras", true)
+        local ok, p = xpcall(function() return au and au.CreatePlate(f) end, geterrorhandler())
+        if not (ok and p) then aurasBroken = true return end
+        f.auras = p
+    end
+    f.aurasShown = want
+    f.auras.Set(want and f.unit or nil)
+end
+
+local threatOn, fighting, grouped = true, false, false
+local isTank, otherTank = false, false
+
+local function RoleOf(unit)
+    local ok, role = pcall(UnitGroupRolesAssigned, unit)
+    return ok and API.IsSafeString(role) and role or nil
+end
+
+local function ReadRoles()
+    grouped = IsInGroup() and true or false
+    local role = RoleOf("player")
+    if not role or role == "NONE" then
+        local spec = GetSpecialization and GetSpecialization()
+        role = spec and GetSpecializationRole and GetSpecializationRole(spec) or nil
+    end
+    isTank, otherTank = role == "TANK", false
+    if not (grouped and isTank) then return end
+    local raid = IsInRaid()
+    for i = 1, raid and 40 or 4 do
+        local u = (raid and "raid" or "party") .. i
+        if UnitExists(u) and RoleOf(u) == "TANK" and not API.SafeBool(UnitIsUnit, u, "player") then otherTank = true break end
+    end
+end
+
+local function UpdateThreat(f)
+    if not f.threat then return end
+    local on = false
+    if threatOn and fighting and grouped and f.unit and not f.nameOnly then
+        local ok, st = pcall(UnitThreatSituation, "player", f.unit)
+        if ok and API.IsSafeNumber(st) then
+            if not isTank then
+                on = st >= 2
+            elseif st < 2 then
+                local who = RoleOf(f.unit .. "target")
+                on = who ~= "TANK" and not (otherTank and (who == nil or who == "NONE"))
+            end
+        end
+    end
+    f.threat(on)
+end
+
+local function UpdateAllThreat()
+    for _, f in pairs(plates) do UpdateThreat(f) end
+end
+
+local UpdateQuiet
+
+local function UpdateTarget()
+    local tp = C_NamePlate.GetNamePlateForUnit("target", true)
+    for _, f in pairs(plates) do
+        f.isTarget = tp ~= nil and f:GetParent() == tp
+        f.outline:SetShown(f.isTarget)
+        UpdateQuiet(f)
+        UpdateAuras(f)
+    end
+end
+
+local FRIENDLY_NPC = { 0.45, 0.85, 0.35 }
+local nameOnlyOn = true
+
+local function IsNameOnly(f)
+    return nameOnlyOn and not API.SafeBool(UnitCanAttack, "player", f.unit)
+end
+
+local function ApplyMode(f)
+    local only = IsNameOnly(f)
+    if f.nameOnly == only then return only end
+    f.nameOnly = only
+    local holder = f.health
+    if holder then holder:SetShown(not only) end
+    if only then
+        SetShownWithShadow(f.faction, false)
+        SetShownWithShadow(f.marker, false)
+        f.outline:SetAlpha(0)
+    else
+        f.outline:SetAlpha(1)
+    end
+    f.name:SetShown(not only)
+    f.nameOnlyText:SetShown(only)
+    return only
+end
+
+local function UpdateNameOnly(f)
+    local unit, fs = f.unit, f.nameOnlyText
+    local okN, name = pcall(UnitName, unit)
+    if okN then pcall(fs.SetText, fs, name) end
+    if API.SafeBool(UnitIsPlayer, unit) and C.PaintClass(fs, unit) then return end
+    fs:SetTextColor(FRIENDLY_NPC[1], FRIENDLY_NPC[2], FRIENDLY_NPC[3])
+end
+
+UpdateQuiet = function(f)
+    if f == covered then
+        f:SetAlpha(0)
+    elseif f.nameOnly and not API.SafeBool(UnitIsPlayer, f.unit) then
+        local on = API.SafeBool(UnitIsUnit, f.unit, "target") or API.SafeBool(UnitIsUnit, f.unit, "softinteract")
+        f:SetAlpha(on and 1 or 0)
+    else
+        f:SetAlpha(1)
+    end
+end
+
+local function UpdateAll(f)
+    if ApplyMode(f) then
+        UpdateNameOnly(f)
+        UpdateRaid(f)
+        UpdateClass(f)
+        if f.raid:IsShown() then SetShownWithShadow(f.marker, false) end
+        UpdateQuiet(f)
+        UpdateAuras(f)
+        UpdateThreat(f)
+        return
+    end
+    UpdateQuiet(f)
+    UpdateHealth(f)
+    UpdateColor(f)
+    UpdateName(f)
+    UpdateFaction(f)
+    UpdateRaid(f)
+    UpdateClass(f)
+    UpdateAuras(f)
+    UpdateThreat(f)
+end
+
+local function Added(unit)
+    local nameplate = C_NamePlate.GetNamePlateForUnit(unit, true)
+    if not nameplate or nameplate:IsForbidden() or IsObject(unit) then return end
+    local f = nameplate.__gonk or Build(nameplate)
+    f.unit = unit
+    f.isTarget, f.aurasShown = false, false
+    f:SetScale(C.Root():GetEffectiveScale())
+    f:SetFrameLevel(nameplate:GetFrameLevel() + 1)
+    f:Show()
+    plates[unit] = f
+    UpdateAll(f)
+    HideBlizzard(nameplate)
+    UpdateTarget()
+end
+
+local function Removed(unit)
+    local f = plates[unit]
+    if not f then return end
+    plates[unit] = nil
+    local nameplate = C_NamePlate.GetNamePlateForUnit(unit, true)
+    if nameplate then RestoreBlizzard(nameplate) end
+    f.unit, f.isTarget = nil, false
+    UpdateAuras(f)
+    UpdateThreat(f)
+    f:Hide()
+end
+
+local NPC_IN_INSTANCE = ns.IsForever and "0" or "1"
+local PET_IN_INSTANCE = ns.IsForever and "0" or "1"
+local INSTANCE_CVARS = {
+    { { "nameplateShowFriendlyPlayers", "nameplateShowFriends" }, "1" },
+    { { "nameplateShowOnlyNameForFriendlyPlayerUnits" }, "1" },
+    { { "nameplateShowFriendlyNpcs", "nameplateShowFriendlyNPCs" }, NPC_IN_INSTANCE },
+    { { "nameplateShowFriendlyPlayerPets" }, PET_IN_INSTANCE },
+    { { "nameplateShowFriendlyPlayerTotems" }, PET_IN_INSTANCE },
+    { { "nameplateShowFriendlyPlayerGuardians" }, PET_IN_INSTANCE },
+    { { "nameplateShowFriendlyPlayerMinions" }, PET_IN_INSTANCE },
+    { { "nameplateShowFriendlyPets" }, PET_IN_INSTANCE },
+    { { "nameplateShowFriendlyTotems" }, PET_IN_INSTANCE },
+    { { "nameplateShowFriendlyGuardians" }, PET_IN_INSTANCE },
+    { { "nameplateShowFriendlyMinions" }, PET_IN_INSTANCE },
+    { { "ShowClassColorInFriendlyNameplate" }, "1" },
+}
+
+local function CVarName(names)
+    for _, n in ipairs(names) do
+        local ok, v = pcall(GetCVar, n)
+        if ok and v ~= nil then return n end
+    end
+end
+local INSTANCE_NAME_SIZE = 10
+
+local function InGroupInstance()
+    local ok, inInst, kind = pcall(IsInInstance)
+    return ok and inInst and (kind == "party" or kind == "raid" or kind == "scenario")
+end
+
+local function ApplyInstanceCVars(self)
+    local want = nameOnlyOn and InGroupInstance()
+    local g = ns.db.global
+    local saved = g.npInstanceCVars
+    if not want and saved == nil then return end
+    if want and saved then
+        local missing = false
+        for _, item in ipairs(INSTANCE_CVARS) do
+            local cv = CVarName(item[1])
+            if cv and (saved[cv] == nil or GetCVar(cv) ~= item[2]) then missing = true end
+        end
+        if not missing then return end
+    end
+    if InCombatLockdown() then self.cvarPending = true return end
+    self.cvarPending = false
+    if want then
+        local fresh = saved == nil
+        saved = saved or {}
+        for _, item in ipairs(INSTANCE_CVARS) do
+            local cv = CVarName(item[1])
+            if cv then
+                if saved[cv] == nil then saved[cv] = GetCVar(cv) end
+                if GetCVar(cv) ~= item[2] then pcall(SetCVar, cv, item[2]) end
+            end
+        end
+        g.npInstanceCVars = saved
+        if fresh and SystemFont_NamePlate and SystemFont_NamePlate.GetFont then
+            local file, height, flags = SystemFont_NamePlate:GetFont()
+            g.npInstanceFont = { file = file, height = height, flags = flags }
+            pcall(SystemFont_NamePlate.SetFont, SystemFont_NamePlate, C.FontPath(), INSTANCE_NAME_SIZE, flags or "")
+        end
+    else
+        for cv, v in pairs(saved) do pcall(SetCVar, cv, v) end
+        g.npInstanceCVars = nil
+        local f = g.npInstanceFont
+        if f and SystemFont_NamePlate and SystemFont_NamePlate.SetFont then
+            pcall(SystemFont_NamePlate.SetFont, SystemFont_NamePlate, f.file, f.height, f.flags or "")
+        end
+        g.npInstanceFont = nil
+    end
+end
+
+local NPC_CVAR = { "nameplateShowFriendlyNpcs", "nameplateShowFriendlyNPCs" }
+local function ApplyWorldNPCs(self)
+    if InGroupInstance() then return end
+    local cv = CVarName(NPC_CVAR)
+    if not cv then return end
+    local g = ns.db.global
+    if InCombatLockdown() then self.cvarPending = true return end
+    if nameOnlyOn then
+        if GetCVar(cv) ~= "1" then
+            if g.npFriendlyNpcBefore == nil then g.npFriendlyNpcBefore = GetCVar(cv) end
+            pcall(SetCVar, cv, "1")
+        end
+    elseif g.npFriendlyNpcBefore ~= nil then
+        pcall(SetCVar, cv, g.npFriendlyNpcBefore)
+        g.npFriendlyNpcBefore = nil
+    end
+end
+
+local function FriendlyNonPlayer(unit)
+    local okF, friend = pcall(UnitIsFriend, "player", unit)
+    if not (okF and friend == true) then return false end
+    local okP, isPlayer = pcall(UnitIsPlayer, unit)
+    return not (okP and isPlayer == true)
+end
+
+local function WantNativeNameOnly()
+    return not ns.IsForever and nameOnlyOn and InGroupInstance()
+end
+
+local function SetNativeNameOnly(uf, show)
+    local mix = TextureLoadingGroupMixin
+    if not (uf and mix) then return end
+    local fn = show and mix.AddTexture or mix.RemoveTexture
+    local function Flag(region, key)
+        if region then pcall(fn, { textures = region }, key) end
+    end
+    Flag(uf, "showOnlyName")
+    local hbc = uf.HealthBarsContainer
+    Flag(hbc and hbc.healthBar, "showOnlyName")
+    local cb = uf.castBar or (uf.CastBarsContainer and uf.CastBarsContainer.castBar)
+    Flag(cb, "showOnlyName")
+    Flag(cb, "widgetsOnly")
+end
+
+local nativeHooked, nativeApplied = false, false
+local function HookNativeNameOnly()
+    if nativeHooked or not NamePlateUnitFrameMixin then return end
+    nativeHooked = true
+    hooksecurefunc(NamePlateUnitFrameMixin, "UpdateNameClassColor", function(uf)
+        local unit = uf.unit
+        if unit and WantNativeNameOnly() and FriendlyNonPlayer(unit) then SetNativeNameOnly(uf, true) end
+    end)
+end
+
+local function SweepNativeNameOnly()
+    local want = WantNativeNameOnly()
+    if not want and not nativeApplied then return end
+    if want then HookNativeNameOnly() end
+    nativeApplied = want
+    if not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
+    for _, np in ipairs(C_NamePlate.GetNamePlates(true) or {}) do
+        local uf = np.UnitFrame
+        if uf and uf.unit and FriendlyNonPlayer(uf.unit) then SetNativeNameOnly(uf, want) end
+    end
+end
+
+M.Cover = function(self, f)
+    if covered == f then return end
+    local old = covered
+    covered = f
+    for _, p in ipairs({ old or false, f or false }) do
+        if p and p.unit then UpdateQuiet(p) UpdateAuras(p) end
+    end
+end
+
+M.SetNameOnly = function(self, on)
+    self.db.profile.friendlyNameOnly = on and true or false
+    nameOnlyOn = self.db.profile.friendlyNameOnly
+    for _, f in pairs(plates) do UpdateAll(f) end
+    ApplyInstanceCVars(self)
+    ApplyWorldNPCs(self)
+    SweepNativeNameOnly()
+end
+
+M.ApplyAuras = function(self)
+    local p = self.db.profile
+    aurasOn, aurasTargetOnly = p.auras ~= false, p.aurasTargetOnly ~= false
+    for _, f in pairs(plates) do UpdateAuras(f) end
+end
+
+M.SetThreat = function(self, on)
+    self.db.profile.threat = on and true or false
+    threatOn = self.db.profile.threat
+    UpdateAllThreat()
+end
+
+M.OnEnable = function(self)
+    C.OnRescale(function()
+        for _, f in pairs(plates) do f:SetScale(C.Root():GetEffectiveScale()) end
+    end)
+    if not C_NamePlate or not C_NamePlate.GetNamePlateForUnit then return end
+    nameOnlyOn = self.db.profile.friendlyNameOnly ~= false
+    self:ApplyAuras()
+    threatOn = self.db.profile.threat ~= false
+    local items = {}
+    for _, n in ipairs({ "nameplate-health", "nameplate-name", "nameplate-faction", "nameplate-marker",
+                         "nameplate-selected (outline)", "nameplate-aura-1", "nameplate-aura-3" }) do
+        items[#items + 1] = n
+    end
+    local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+    for _, n in ipairs(items) do
+        local e = C.Get(n)
+        if e then
+            x0, y0 = math.min(x0, e.x), math.min(y0, e.y)
+            x1, y1 = math.max(x1, e.x + (e.w or 0)), math.max(y1, e.y + (e.h or 0))
+        end
+    end
+    box = { x = x0, y = y0, w = x1 - x0, h = y1 - y0 }
+    health = C.Get("nameplate-health")
+    if not health then return end
+
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED",
+                         "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FACTION",
+                         "RAID_TARGET_UPDATE", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
+                         "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED" }) do
+        ev:RegisterEvent(e)
+    end
+    pcall(ev.RegisterEvent, ev, "PLAYER_SOFT_INTERACT_CHANGED")
+    ev:RegisterEvent("UNIT_SPELLCAST_START")
+    ev:RegisterEvent("UNIT_SPELLCAST_CHANNEL_START")
+    ev:SetScript("OnEvent", function(_, event, unit)
+        if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+            ApplyInstanceCVars(self); ApplyWorldNPCs(self)
+            SweepNativeNameOnly(); C_Timer.After(1, SweepNativeNameOnly)
+        elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
+            if unit and unit:match("^nameplate") and WantNativeNameOnly() and FriendlyNonPlayer(unit) then
+                local np = C_NamePlate.GetNamePlateForUnit(unit, true)
+                if np and np.UnitFrame then SetNativeNameOnly(np.UnitFrame, true) end
+            end
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            if self.cvarPending then ApplyInstanceCVars(self); ApplyWorldNPCs(self) end
+        elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then for _, f in pairs(plates) do UpdateQuiet(f) end
+        elseif event == "NAME_PLATE_UNIT_ADDED" then
+            Added(unit)
+            if WantNativeNameOnly() and unit and FriendlyNonPlayer(unit) then
+                HookNativeNameOnly()
+                local np = C_NamePlate.GetNamePlateForUnit(unit, true)
+                if np and np.UnitFrame then SetNativeNameOnly(np.UnitFrame, true) end
+            end
+        elseif event == "NAME_PLATE_UNIT_REMOVED" then Removed(unit)
+        elseif event == "PLAYER_TARGET_CHANGED" then UpdateTarget()
+        elseif event == "RAID_TARGET_UPDATE" then for _, f in pairs(plates) do UpdateRaid(f) UpdateClass(f) end
+        elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
+            C_Timer.After(0, function()
+                for _, f in pairs(plates) do f:SetScale(C.Root():GetEffectiveScale()) end
+            end)
+        else
+            local f = unit and plates[unit]
+            if not f then return end
+            if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+                if not f.nameOnly then UpdateHealth(f) end
+            elseif event == "UNIT_FACTION" then UpdateAll(f)
+            elseif f.nameOnly then UpdateNameOnly(f)
+            else UpdateName(f) end
+        end
+    end)
+    local tv = CreateFrame("Frame")
+    for _, e in ipairs({ "UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE", "PLAYER_REGEN_DISABLED",
+                         "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED",
+                         "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+        pcall(tv.RegisterEvent, tv, e)
+    end
+    tv:SetScript("OnEvent", function(_, event, unit)
+        if event == "UNIT_THREAT_LIST_UPDATE" then
+            local f = unit and plates[unit]
+            if f then UpdateThreat(f) end
+            return
+        elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
+            if unit ~= "player" then return end
+        elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+            fighting = event == "PLAYER_REGEN_DISABLED"
+        else
+            fighting = UnitAffectingCombat("player") and true or false
+            ReadRoles()
+        end
+        UpdateAllThreat()
+    end)
+    fighting = UnitAffectingCombat("player") and true or false
+    ReadRoles()
+    for _, np in ipairs(C_NamePlate.GetNamePlates(true) or {}) do
+        local u = np.namePlateUnitToken or np.unitToken
+        if u then Added(u) end
+    end
+end

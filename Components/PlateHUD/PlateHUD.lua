@@ -1,0 +1,326 @@
+local _, ns = ...
+
+local M = ns:NewModule("PlateHUD")
+M.label = "Nameplate layout (your frame follows you, the target's on its nameplate)"
+M.standDowns = { "MyCustomFrames" }
+M.defaults = { profile = {} }
+
+local C = ns.Canvas
+local API = ns.API
+local pcall = pcall
+
+local CAST_K = 0.8
+local ME_X, ME_TOP = 1083, 769
+local IT_X, IT_BOTTOM = 837, 915
+local CAST_Y = 893
+
+local ZOOM, FEET, TRAVEL, SIDE = 7, 0.25, 0.65, 0.15
+local SMOOTH = 10
+local RACE = {
+    Gnome = 0.55, Mechagnome = 0.55, Goblin = 0.62, Vulpera = 0.62, Dwarf = 0.78, DarkIronDwarf = 0.78,
+    EarthenDwarf = 0.78, Scourge = 0.95, Orc = 1.05, MagharOrc = 1.05, Pandaren = 1.1, NightElf = 1.12,
+    Nightborne = 1.12, Draenei = 1.15, LightforgedDraenei = 1.15, Worgen = 1.15, Troll = 1.15, Tauren = 1.15,
+    HighmountainTauren = 1.15, KulTiran = 1.2, Dracthyr = 1.2, ZandalariTroll = 1.25,
+}
+local FORM = { [1] = 0.7, [3] = 0.8, [4] = 0.7, [5] = 0.9, [16] = 0.65, [27] = 0.8, [29] = 0.8 }
+local MOUNTED = 1.35
+
+local tall, shoulder = 1, 0
+local function ReadBody()
+    local ok, _, race = pcall(UnitRace, "player")
+    tall = ok and API.IsSafeString(race) and RACE[race] or 1
+    local okF, form = pcall(GetShapeshiftFormID or function() end)
+    if okF and API.IsSafeNumber(form) and FORM[form] then tall = FORM[form] end
+    if IsMounted and IsMounted() then tall = tall + MOUNTED - 1 end
+end
+local function ReadShoulder()
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    shoulder = tonumber(get and get("test_cameraOverShoulder")) or 0
+end
+
+local function Spot(self)
+    local root = C.Root()
+    local h = root:GetHeight()
+    local ok, zoom = pcall(GetCameraZoom)
+    zoom = ok and API.IsSafeNumber(zoom) and math.max(zoom, 0.5) or ZOOM
+    local near = ZOOM / zoom
+    local y = FEET * tall * (near >= 1 and near or 1 - TRAVEL * (1 - near))
+    local x = -SIDE * shoulder * math.min(near, 2.2)
+    return x * h, math.min(y * h, h / 2 - self.floor)
+end
+
+local K = 1
+local function UnitFrames() return ns:GetModule("UnitFrames", true) end
+
+local function PlaceCast(name, pre, owner)
+    local g, e = _G["GonkastUI" .. name], C.Get(pre)
+    if not (g and e) then return end
+    g:SetScale(CAST_K)
+    return C.Attach(g, function()
+        local o, x, y = owner()
+        if not o then return end
+        local k = o:GetScale() / CAST_K
+        return "TOPLEFT", o, "TOPLEFT", x * k - (e.x + e.w / 2), -(y * k - e.y)
+    end)
+end
+
+local function Mark(uf, owner, x, y)
+    local tex = uf.ClassLayer(owner)
+    C.Place(tex, nil, nil, { x = x - 13, y = y - 13, w = 26, h = 26 })
+    tex:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+    return tex
+end
+
+local function BuildReserve(self, uf)
+    local e = C.Get("boss-1-health")
+    if not e then return end
+    local g = C.Group("TargetReserveGroup", "TOP")
+    local b = uf.Visual("GonkastUITargetReserve", g, "target", uf.Box({ "boss-1-health" }))
+    b:Hide()
+    local u = { button = b, unit = "target", group = g }
+    uf.BossPieces(u, "boss-1")
+    u.select = nil
+    u.mark = Mark(uf, b, e.x - 12, e.y + e.h / 2)
+    self.reserve = u
+    C.Attach(g, function()
+        local boss = uf.bossBar and uf.bossBar.frame
+        local y = 70 + (boss and boss:IsShown() and 78 or 0)
+        return "TOPLEFT", C.Root(), "TOP", -(e.x + e.w / 2), e.y - y
+    end)
+    b:SetScript("OnEvent", function() if b:IsShown() then uf.UpdateBoss(u) end end)
+    for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_FACTION" }) do
+        pcall(b.RegisterUnitEvent, b, ev, "target")
+    end
+end
+
+local function BuildAuras(self, uf)
+    local au = ns:GetModule("Auras", true)
+    if not (au and au:IsEnabled() and au.CreateStrips) then return end
+    local p = au.db.profile
+    local function Strips(...)
+        local ok, s = xpcall(au.CreateStrips, geterrorhandler(), ...)
+        return ok and s or nil
+    end
+    if p.showPlayerRow then
+        local s = Strips(uf.player.button, {
+            { set = "buffs", x = 1258, y = 800, side = "RIGHT", per = 3, size = 30, max = 3 },
+            { set = "debuffs", x = 1030, y = 800, side = "LEFT", per = 3, size = 30, max = 3 },
+        }, 1 / K)
+        if s then s.Set("player"); self.mine = s end
+    end
+    if p.showTarget then
+        self.auras = Strips(uf.target.button, {
+            { set = "harm", x = 665, y = 772, side = "LEFT", per = 6, size = 30 },
+            { set = "help", side = "LEFT", per = 6, size = 30 },
+        }, 1 / K)
+        local r, e = self.reserve, C.Get("boss-1-health")
+        if r then
+            r.auras = Strips(r.button, { { set = "harm", x = e.x + 14, y = e.y + e.h + 26, side = "LEFT", per = 6, size = 24, max = 2 } })
+        end
+    end
+end
+
+local function BuildMenu()
+    local b = CreateFrame("Button", "GonkastUITargetMenu", UIParent, "SecureUnitButtonTemplate")
+    b:SetSize(1, 1)
+    b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+    b:EnableMouse(false)
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("unit", "target")
+    b:SetAttribute("*type2", "togglemenu")
+    if RegisterAttributeDriver then RegisterAttributeDriver(b, "unit", "[@target,exists] target; player") end
+    SetOverrideBindingClick(b, false, "ALT-BUTTON2", "GonkastUITargetMenu", "RightButton")
+end
+
+local hovers, hoverMenu = {}, nil
+local function Release() if hoverMenu and not InCombatLockdown() then ClearOverrideBindings(hoverMenu) end end
+local function Catch(on)
+    for _, h in ipairs(hovers) do
+        h:EnableMouse(on)
+        if on then h:SetMouseClickEnabled(false) end
+    end
+end
+local function Hover(owner, unit)
+    local h = CreateFrame("Frame", nil, owner)
+    h:SetAllPoints(owner)
+    h:SetFrameLevel(owner:GetFrameLevel() + 20)
+    h:SetScript("OnEnter", function()
+        if InCombatLockdown() or not hoverMenu then return end
+        hoverMenu:SetAttribute("unit", unit)
+        SetOverrideBindingClick(hoverMenu, true, "BUTTON2", "GonkastUIHoverMenu", "RightButton")
+    end)
+    h:SetScript("OnLeave", Release)
+    h:SetScript("OnHide", Release)
+    hovers[#hovers + 1] = h
+end
+local function BuildHoverMenu()
+    local b = CreateFrame("Button", "GonkastUIHoverMenu", UIParent, "SecureUnitButtonTemplate")
+    b:SetSize(1, 1)
+    b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+    b:EnableMouse(false)
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("*type2", "togglemenu")
+    hoverMenu = b
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("PLAYER_REGEN_DISABLED")
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" then ClearOverrideBindings(b); Catch(false)
+        elseif event == "PLAYER_REGEN_ENABLED" then Catch(true) end
+    end)
+    Catch(true)
+end
+
+local function TargetPlate()
+    if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
+    local np = C_NamePlate.GetNamePlateForUnit("target", true)
+    if not np or np:IsForbidden() then return end
+    local f = np.__gonk
+    if not (f and f.unit) then return end
+    local behind = C_NamePlateManager and C_NamePlateManager.IsNamePlateUnitBehindCamera
+    if behind and API.SafeBool(behind, f.unit) then return end
+    return np, f
+end
+
+local function Testing()
+    local test, edit = ns:GetModule("TestMode", true), ns:GetModule("EditMode", true)
+    return (test and test.scene or edit and edit.active) and true or false
+end
+
+local function UpdateMarks(self, uf)
+    local ok, idx = pcall(GetRaidTargetIndex, "target")
+    idx = ok and API.IsSafeNumber(idx) and idx or nil
+    for _, tex in ipairs({ self.mark or false, self.reserve and self.reserve.mark or false }) do
+        if tex then
+            if idx then SetRaidTargetIconTexture(tex, idx) end
+            tex:SetShown(idx ~= nil)
+        end
+    end
+end
+
+M.Check = function(self, again)
+    local uf = UnitFrames()
+    if not (self.built and uf and uf.target) then return end
+    local np, f
+    local exists = UnitExists("target")
+    local mode = Testing() and "demo" or nil
+    if not mode and exists then
+        np, f = TargetPlate()
+        mode = np and "plate" or "reserve"
+        if mode == "reserve" then
+            local boss = uf.bossBar
+            if boss and boss.frame:IsShown() and boss.unit and API.SafeBool(UnitIsUnit, "target", boss.unit)
+                or API.SafeBool(UnitIsUnit, "target", "player") then mode = "none" end
+        end
+    end
+    local bossOn = uf.bossBar and uf.bossBar.frame:IsShown() or false
+    if not again and mode == self.mode and np == self.np and exists == self.exists and bossOn == self.bossOn then return end
+    self.mode, self.np, self.exists, self.bossOn = mode, np, exists, bossOn
+
+    local names = ns:GetModule("NamePlates", true)
+    if names and names.Cover then names:Cover(f) end
+    self.placeTarget()
+    uf.target.button:SetShown(exists and (mode == "plate" or mode == "demo"))
+    if self.auras then self.auras.Set(exists and (mode == "plate" or mode == "demo") and "target" or nil) end
+    local r = self.reserve
+    if r then
+        r.group.place()
+        r.button:SetShown(mode == "reserve")
+        if r.auras then r.auras.Set(mode == "reserve" and "target" or nil) end
+        if mode == "reserve" then uf.UpdateBoss(r) end
+    end
+    if self.placeTargetCast then self.placeTargetCast() end
+    UpdateMarks(self, uf)
+    local cb = ns:GetModule("CastBar", true)
+    if exists and cb and cb:IsEnabled() and cb.OverHealth() and not Testing() then cb:Refresh() end
+end
+
+M.OnEnable = function(self)
+    if C.Layout() ~= "plates" or self.built then return end
+    local uf = UnitFrames()
+    local pg, tg = _G.GonkastUIPlayerGroup, _G.GonkastUICornerTargetGroup
+    if not (uf and uf:IsEnabled() and uf.player and uf.target and pg and tg) then return end
+    self.built = true
+    K = uf.PLATE_K
+    self.player, self.target = pg, tg
+
+    local bar = C.Get("action-1")
+    self.floor = 1080 - (bar and bar.y or 944) + (C.BarMode() == "stacked" and 8 or 0)
+        + (CAST_Y - ME_TOP) * K + 44 * CAST_K
+
+    pg:SetScale(K)
+    tg:SetScale(K)
+    ReadBody(); ReadShoulder()
+    self.x, self.y = Spot(self)
+    local placeMe = C.Attach(pg, function()
+        return "TOPLEFT", C.Root(), "CENTER", self.x / K - ME_X, ME_TOP - self.y / K
+    end)
+    self.placeTarget = C.Attach(tg, function()
+        if self.np then return "TOPLEFT", self.np, "BOTTOM", -IT_X, IT_BOTTOM end
+        return "TOPLEFT", C.Root(), "CENTER", 150 / K - IT_X, 120 / K + IT_BOTTOM
+    end)
+    self.mark = Mark(uf, uf.target.button, 960, 768)
+    BuildReserve(self, uf)
+    BuildAuras(self, uf)
+    PlaceCast("PlayerCastGroup", "player-cast", function() return pg, 1130, CAST_Y end)
+    self.placeTargetCast = PlaceCast("TargetCastGroup", "target-cast", function()
+        local r, e = self.reserve, C.Get("boss-1-health")
+        if self.mode == "reserve" and r then return r.group, e.x + e.w / 2, e.y + e.h + 32 end
+        if self.mode == "none" then
+            local be = C.Get("target-boss-health")
+            if self.bossOn and be then return uf.bossBar.frame:GetParent(), be.x + be.w / 2, be.y + be.h + 4 end
+            return pg, 1130, CAST_Y
+        end
+        return tg, 790, CAST_Y
+    end)
+
+    local ev = CreateFrame("Frame")
+    self.events = ev
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED",
+                         "NAME_PLATE_UNIT_BEHIND_CAMERA_CHANGED", "RAID_TARGET_UPDATE", "PLAYER_MOUNT_DISPLAY_CHANGED",
+                         "UPDATE_SHAPESHIFT_FORM" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "RAID_TARGET_UPDATE" then UpdateMarks(self, uf)
+        elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" then ReadBody()
+        else
+            if event == "PLAYER_ENTERING_WORLD" then
+                ReadBody()
+                if self.mine then self.mine.Set("player") end
+            end
+            self:Check(event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_ENTERING_WORLD")
+        end
+    end)
+    local acc = 0
+    ev:SetScript("OnUpdate", function(_, el)
+        acc = acc + el
+        if acc >= 0.1 then
+            acc = 0
+            ReadShoulder()
+            self:Check()
+        end
+        local x, y = Spot(self)
+        local k = 1 - math.exp(-el * SMOOTH)
+        local nx, ny = self.x + (x - self.x) * k, self.y + (y - self.y) * k
+        if math.abs(nx - self.x) < 0.02 and math.abs(ny - self.y) < 0.02 then return end
+        self.x, self.y = nx, ny
+        placeMe()
+    end)
+    C.OnRescale(function() self.x, self.y = Spot(self); placeMe() end)
+    Hover(uf.player.button, "player")
+    Hover(uf.target.button, "target")
+    if self.reserve then Hover(self.reserve.button, "target") end
+    Catch(false)
+    if InCombatLockdown() then
+        ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+        ev:HookScript("OnEvent", function(_, event)
+            if event == "PLAYER_REGEN_ENABLED" and not self.menu then self.menu = true; BuildMenu(); BuildHoverMenu() end
+        end)
+    else
+        self.menu = true
+        BuildMenu()
+        BuildHoverMenu()
+    end
+    self:Check(true)
+end

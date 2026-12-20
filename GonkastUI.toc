@@ -1,0 +1,66 @@
+## Interface: 120100, 120105, 16001
+## Title: |cfff06018Gonkast|r|cff60c43eUI|r
+## Notes: Interfaz completa de Gonkast: unitframes, nameplates, barras de accion, barras de estado, cast, mirror timers, quest tracker, auras y micro menu.
+## Author: Gonkast
+## Version: 0.1.0
+## Category: User Interface
+## IconTexture: Interface\AddOns\GonkastUI\Media\addon_icon.tga
+## SavedVariables: GonkastUIDB, GonkastUIChatDB
+
+Libs\Libs.xml
+
+Core\Private.lua
+Core\Client.lua
+Core\API\Secrets.lua
+Core\API\Media.lua
+Core\API\Units.lua
+Core\Core.lua
+Core\ModulePrototype.lua
+Core\Layouts.lua
+Core\Canvas.lua
+Core\Blizzard.lua
+Core\Gamepad.lua
+
+Layouts\Data\walnut\Canvas.lua
+Layouts\Data\walnut\Textures.lua
+Layouts\Data\walnut\Skin.lua
+Layouts\Data\walnut\OptionsArt.lua
+Layouts\Data\walnut\CombatArt.lua
+Layouts\Data\iron\Canvas.lua
+Layouts\Data\iron\Textures.lua
+Layouts\Data\iron\Skin.lua
+Layouts\Data\iron\OptionsArt.lua
+Layouts\Data\iron\CombatArt.lua
+Layouts\Data\UnitFrames.lua
+Layouts\Data\NamePlates.lua
+Layouts\Data\ActionBars.lua
+Layouts\Data\StatusBars.lua
+Layouts\Data\CastBar.lua
+Layouts\Data\MirrorTimers.lua
+Layouts\Data\Tracker.lua
+Layouts\Data\Auras.lua
+Layouts\Data\MicroMenu.lua
+
+Components\UnitFrames\UnitFrames.lua
+Components\NamePlates\NamePlates.lua
+Components\ActionBars\ActionBars.lua
+Components\StatusBars\StatusBars.lua
+Components\CastBar\CastBar.lua
+Components\MirrorTimers\MirrorTimers.lua
+Components\Tracker\Tracker.lua
+Components\Chat\Chat.lua
+Components\Chat\Glass\Glass.xml
+Components\Auras\Auras.lua
+Components\Bags\Bags.lua
+Components\MicroMenu\MicroMenu.lua
+Components\Minimap\Minimap.lua
+Components\GameMenu\GameMenu.lua
+Components\Tooltip\Tooltip.lua
+Components\PlateHUD\PlateHUD.lua
+Components\Fader\Fader.lua
+Components\Camera\Camera.lua
+Components\TestMode\TestMode.lua
+Components\EditMode\EditMode.lua
+Components\Options\Options.lua
+
+Core\Finalize.lua

@@ -1,0 +1,93 @@
+local _, ns = ...
+
+local Pad = {}
+ns.Pad = Pad
+
+local function CP(method)
+    local c = _G.ConsolePort
+    return type(c) == "table" and type(c[method]) == "function" and c or nil
+end
+
+local function Try(method, ...)
+    local c = CP(method)
+    if not c then return end
+    local ok, r = pcall(c[method], c, ...)
+    if ok then return r end
+end
+
+Pad.Ignore = function(frame) frame:SetAttribute("nodeignore", true) end
+Pad.Pass = function(frame) frame:SetAttribute("nodepass", true) end
+Pad.First = function(frame) frame:SetAttribute("nodepriority", 1) end
+Pad.OwnKeys = function(button) button:SetAttribute("ignoregamepadhotkey", true) end
+
+Pad.Window = function(frame) Try("AddInterfaceCursorFrame", frame) end
+Pad.IsNode = function(frame) return Try("IsCursorNode", frame) and true or false end
+Pad.Move = function(frame) Try("SetCursorNodeIfActive", frame) end
+
+Pad.Connected = function()
+    local g = _G.C_GamePad
+    if not (g and g.IsEnabled and g.GetActiveDeviceID) then return false end
+    return g.IsEnabled() and g.GetActiveDeviceID() ~= nil
+end
+
+Pad.Key = function(binding)
+    if not Pad.Connected() then return end
+    local slug = Try("GetFormattedBindingOwner", binding)
+    return type(slug) == "string" and slug ~= "" and slug or nil
+end
+
+Pad.Icon = function(key)
+    if not Pad.Connected() then return end
+    local slug = Try("GetFormattedButtonCombination", key, "")
+    return type(slug) == "string" and slug ~= "" and slug or nil
+end
+
+Pad.Binding = function(chord)
+    local b = GetBindingAction(chord)
+    local ctx = _G.Enum and Enum.BindingContext and Enum.BindingContext.GamepadModeInGameCore
+    if (not b or b == "") and ns.IsForever and ctx then b = GetBindingAction(chord, false, ctx) end
+    return b or ""
+end
+
+Pad.Modifier = function(mod)
+    local v = GetCVar and GetCVar("GamePadEmulate" .. mod)
+    return type(v) == "string" and v:match("^PAD") and v or nil
+end
+
+local FACE = { "PAD1", "PAD2", "PAD3", "PAD4" }
+Pad.Preset = function()
+    for _, key in ipairs(FACE) do if Pad.Binding(key) ~= "" then return end end
+    local db = Try("GetData")
+    local ok, gen = pcall(function() return db.Gamepad.Active.Generator end)
+    if not ok or type(gen) ~= "table" or type(gen.Face) ~= "table" then return end
+    local shift, ctrl = Pad.Modifier("Shift"), Pad.Modifier("Ctrl")
+    local top = shift == "PADLSHOULDER" and ctrl == "PADLTRIGGER" and gen.LeftHand
+        or shift == "PADLTRIGGER" and ctrl == "PADRTRIGGER" and gen.Triggers or nil
+    local out = {}
+    for _, part in ipairs({ gen.Face, top or {} }) do
+        for key, set in pairs(part) do
+            for mod, binding in pairs(set) do
+                local click = binding:match("^CLICK ([^:]+)")
+                if binding ~= "" and (not click or _G[click]) then out[mod .. key] = binding end
+            end
+        end
+    end
+    return out
+end
+
+local hooks = {}
+Pad.OnChange = function(fn) hooks[#hooks + 1] = fn end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "GAME_PAD_CONNECTED", "GAME_PAD_DISCONNECTED", "GAME_PAD_ACTIVE_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+local queued
+ev:SetScript("OnEvent", function()
+    if queued or not CP("GetFormattedBindingOwner") then return end
+    queued = true
+    C_Timer.After(0.5, function()
+        queued = nil
+        for _, fn in ipairs(hooks) do pcall(fn) end
+    end)
+end)

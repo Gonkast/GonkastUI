@@ -1,0 +1,1089 @@
+local _, ns = ...
+
+local M = ns:NewModule("Tracker")
+M.label = "Quest tracker"
+M.standDowns = { "MyCustomFrames" }
+M.defaults = { profile = {
+    maxQuests = 2,
+    blizzardInInstances = false,
+} }
+
+local C = ns.Canvas
+local API = ns.API
+local TITLE_MIN = 13
+local OBJ_LINE_H = 19
+local DESC_LINES = 3
+local DESC_GAP, LIST_GAP = 13, 26
+local DESC_COLOR = { 0.80, 0.82, 0.86 }
+local MAX_FOCUS_LINES = 6
+local TINT = {
+    norm = { 1, 0.78, 0.31 },
+    camp = { 1, 0.5, 0.22 },
+    daily = { 0.45, 0.7, 1 },
+    ready = { 0.49, 0.86, 0.33 },
+    world = { 0.36, 0.84, 0.86 },
+}
+local FAILED, LATE = { 0.85, 0.32, 0.26 }, { 1, 0.42, 0.34 }
+local LINE = { 0.80, 0.63, 0.30 }
+local ZONE_GAP = 16
+local MORE_H = 18
+local CHAT_GAP = 14
+local INSTANCE_LINES = 11
+local READY_TEXT = QUEST_WATCH_QUEST_READY or "Ready for turn-in"
+local NOOP = {}
+
+local function Call(f, ...)
+    if type(f) ~= "function" then return nil end
+    local ok, a, b, c, d = pcall(f, ...)
+    if ok then return a, b, c, d end
+end
+
+local function CleanObjective(text)
+    if type(text) ~= "string" then return "" end
+    local t = text:gsub("^%s*%d+%s*/%s*%d+%s*", ""):gsub(":?%s*%d+%s*/%s*%d+%s*$", "")
+    t = t:gsub("%s*%(?%d+%s*%%%)?%s*$", "")
+    return t ~= "" and t or text
+end
+
+local function QuestZone(id, logIndex)
+    local mapID = Call(GetQuestUiMapID, id)
+    if mapID and mapID ~= 0 and C_Map then
+        local info = Call(C_Map.GetMapInfo, mapID)
+        if info and info.name and info.name ~= "" then return info.name end
+    end
+    if logIndex then
+        for i = logIndex - 1, 1, -1 do
+            local inf = Call(C_QuestLog.GetInfo, i)
+            if inf and inf.isHeader then return inf.title end
+        end
+    end
+    return GetZoneText and GetZoneText() or ""
+end
+
+local function QuestGroup(logIndex)
+    for i = (logIndex or 0) - 1, 1, -1 do
+        local inf = Call(C_QuestLog.GetInfo, i)
+        if inf and inf.isHeader then return inf.title end
+    end
+end
+
+local function Entry(id, task)
+    local CQ = C_QuestLog
+    local title = Call(CQ.GetTitleForQuestID, id)
+    if task and (not title or title == "") then title = Call((C_TaskQuest or NOOP).GetQuestInfoByQuestID, id) end
+    if not title or title == "" then return end
+    local e = { id = id, title = title, objectives = {}, have = 0, need = 0 }
+    e.logIndex = Call(CQ.GetLogIndexForQuestID, id)
+    e.ready = (Call(CQ.ReadyForTurnIn, id) or Call(CQ.IsComplete, id)) and true or false
+    e.task = task
+    e.group = task == "world" and "World quests" or task and "Bonus objectives" or QuestGroup(e.logIndex) or QuestZone(id)
+    local objs = Call(CQ.GetQuestObjectives, id)
+    if type(objs) == "table" then
+        for _, o in ipairs(objs) do
+            if o and o.text and o.text ~= "" then
+                local ob = { text = CleanObjective(o.text), done = o.finished and true or false }
+                if o.type == "progressbar" then
+                    ob.cur, ob.max = Call(GetQuestProgressBarPercent, id) or 0, 100
+                else
+                    ob.cur, ob.max = o.numFulfilled or 0, math.max(1, o.numRequired or 1)
+                end
+                if ob.done then ob.cur = ob.max end
+                e.have, e.need = e.have + math.min(ob.cur, ob.max), e.need + ob.max
+                e.objectives[#e.objectives + 1] = ob
+                if not ob.done and not e.next then e.next = ob end
+            end
+        end
+    end
+    local info = e.logIndex and Call(CQ.GetInfo, e.logIndex)
+    local QC = Enum and Enum.QuestClassification or NOOP
+    local cls = Call((C_QuestInfoSystem or NOOP).GetQuestClassification, id)
+    if e.ready then e.kind = "ready"
+    elseif task then e.kind = "world"
+    elseif (QC.Campaign and cls == QC.Campaign) or Call((C_CampaignInfo or NOOP).IsCampaignQuest, id) then e.kind = "camp"
+    elseif (info and info.frequency and info.frequency ~= 0) or (QC.Recurring and cls == QC.Recurring) then e.kind = "daily"
+    else e.kind = "norm" end
+    return e
+end
+
+local function Str(v) return API.IsSafeString(v) and v ~= "" and v or nil end
+local function Num(v) return API.IsSafeNumber(v) and v or nil end
+local function Yes(v) return API.IsSafeBool(v) and v end
+
+local function Clock(t)
+    local over = t < 0
+    t = math.floor(math.abs(t))
+    local s = t >= 3600 and ("%d:%02d:%02d"):format(t / 3600, t / 60 % 60, t % 60) or ("%d:%02d"):format(t / 60, t % 60)
+    return over and "+" .. s or s
+end
+
+local function AddObjective(e, ob)
+    e.have = e.have + (ob.done and 1 or math.min(1, ob.cur / math.max(1, ob.max)))
+    e.need = e.need + 1
+    e.objectives[#e.objectives + 1] = ob
+    if not ob.done and not e.next then e.next = ob end
+end
+
+local function AddCriterion(e, c)
+    local text = type(c) == "table" and Str(c.description)
+    if not text then return end
+    local ob = { text = text, done = Yes(c.completed), failed = Yes(c.failed), cur = 0, max = 1 }
+    if Yes(c.isWeightedProgress) then
+        ob.cur, ob.max, ob.pct = Num(c.quantity) or 0, 100, true
+    elseif not Yes(c.isFormatted) then
+        ob.cur, ob.max = Num(c.quantity) or 0, math.max(1, Num(c.totalQuantity) or 1)
+    end
+    local long, gone = Num(c.duration), Num(c.elapsed)
+    if long and gone and long > 0 and gone <= long and not ob.done and not ob.failed then
+        ob.ends = GetTime() + long - gone
+    end
+    AddObjective(e, ob)
+end
+
+local TOP_SET, BOTTOM_SET = 514, 252
+
+local function ReadWidgets(e, set)
+    local W, T = C_UIWidgetManager, Enum and Enum.UIWidgetVisualizationType
+    if not (W and T and Num(set) and set ~= 0) then return end
+    for _, w in ipairs(Call(W.GetAllWidgetsBySetID, set) or NOOP) do
+        local id, t = w.widgetID, w.widgetType
+        local delve = t == T.ScenarioHeaderDelves
+        local i = delve and Call(W.GetScenarioHeaderDelvesWidgetVisualizationInfo, id)
+            or t == T.ScenarioHeaderCurrenciesAndBackground and Call(W.GetScenarioHeaderCurrenciesAndBackgroundWidgetVisualizationInfo, id)
+            or t == T.ScenarioHeaderTimer and Call(W.GetScenarioHeaderTimerWidgetVisualizationInfo, id)
+            or t == T.StatusBar and Call(W.GetStatusBarWidgetVisualizationInfo, id)
+            or t == T.IconAndText and Call(W.GetIconAndTextWidgetVisualizationInfo, id)
+        if type(i) == "table" and Num(i.shownState or i.state) ~= 0 then
+            if delve then
+                e.title = Str(i.headerText) or e.title
+                local tier = Str(i.tierText)
+                if tier then e.sub = tier:match("^%d+$") and "Tier " .. tier or tier end
+            end
+            for _, c in ipairs(type(i.currencies) == "table" and i.currencies or NOOP) do
+                local count = Str(c.text) or (Num(c.text) and tostring(c.text))
+                if count then
+                    local icon = Num(c.iconFileID)
+                    local label = (Str(c.tooltip) or Str(c.leadingText) or ""):match("^[^\n]*")
+                    e.extra[#e.extra + 1] = { text = (icon and "|T" .. icon .. ":0|t " or "") .. label, count = count }
+                end
+            end
+            if t == T.ScenarioHeaderTimer and Num(i.timerValue) then
+                e.extra[#e.extra + 1] = { text = Str(i.headerText) or "Time left", ends = GetTime() + i.timerValue }
+            elseif t == T.StatusBar and Num(i.barValue) and Num(i.barMax) and i.barMax > 0 then
+                local low = Num(i.barMin) or 0
+                AddObjective(e, { text = Str(i.text) or Str(i.overrideBarText) or "Progress", pct = true,
+                    cur = (i.barValue - low) / math.max(1, i.barMax - low) * 100, max = 100, done = false })
+            elseif t == T.IconAndText and Str(i.text) then
+                e.extra[#e.extra + 1] = { text = i.text }
+            end
+        end
+    end
+end
+
+local function WorldTimer(e, challenge)
+    local ids = { pcall(GetWorldElapsedTimers) }
+    local K = Enum and Enum.WorldElapsedTimerTypes or NOOP
+    for n = 2, ids[1] and #ids or 0 do
+        local id = ids[n]
+        local _, _, kind = Call(GetWorldElapsedTime, id)
+        local limit
+        if kind and kind == K.ChallengeMode and challenge then
+            local map = Call(C_ChallengeMode.GetActiveChallengeMapID)
+            if map then _, _, limit = Call(C_ChallengeMode.GetMapUIInfo, map) end
+        elseif kind and kind == K.ProvingGround then
+            local _, wave, waves, long = Call(C_Scenario.GetProvingGroundsInfo)
+            limit = Num(long) and long > 0 and long or nil
+            if Num(wave) then
+                e.extra[#e.extra + 1] = { text = "Wave", count = (Num(waves) and waves > 0) and wave .. "/" .. waves or tostring(wave) }
+            end
+        end
+        if Num(limit) then
+            e.extra[#e.extra + 1] = { text = "Time left", left = function()
+                local _, gone = Call(GetWorldElapsedTime, id)
+                return Num(gone) and limit - gone
+            end }
+            return
+        end
+    end
+end
+
+local function Scenario()
+    local CS, CI = C_Scenario, C_ScenarioInfo
+    if not (CS and CS.GetInfo and CS.GetStepInfo) then return end
+    local ok, name, stage, stages, flags, _, _, _, _, _, kind = pcall(CS.GetInfo)
+    stage, stages = Num(stage), Num(stages)
+    if not (ok and stage and stages and stages > 0) then return end
+    local okS, step, desc, count, _, _, _, _, _, _, weight, _, set = pcall(CS.GetStepInfo)
+    if not okS then return end
+    step, desc = Str(step), Str(desc)
+    local e = { scenario = true, kind = "norm", title = Str(name) or step or "", objectives = {}, extra = {}, have = 0, need = 0 }
+    local challenge = kind ~= nil and kind == LE_SCENARIO_TYPE_CHALLENGE_MODE
+    if challenge then
+        local level = Call(C_ChallengeMode.GetActiveKeystoneInfo)
+        e.sub = Num(level) and level > 0 and "Mythic +" .. level or "Mythic+"
+    else
+        local plain = Num(flags) and SCENARIO_FLAG_SUPRESS_STAGE_TEXT and bit.band(flags, SCENARIO_FLAG_SUPRESS_STAGE_TEXT) ~= 0
+        local own = step ~= e.title and step or nil
+        if stages > 1 and stage <= stages and not plain then
+            e.sub = ("Stage %d/%d"):format(stage, stages) .. (own and "  " .. own or "")
+        else
+            e.sub = own
+        end
+        e.desc = desc
+    end
+    WorldTimer(e, challenge)
+    if challenge then
+        local dead, lost = Call(C_ChallengeMode.GetDeathCount)
+        if Num(dead) and dead > 0 then
+            e.extra[#e.extra + 1] = { text = "Deaths", count = dead .. (Num(lost) and lost > 0 and "  +" .. Clock(lost) or "") }
+        end
+    end
+    if stage > stages then
+        e.ready, e.kind, e.doneText, e.desc = true, "ready", "Completed", nil
+    elseif Num(weight) then
+        AddObjective(e, { text = desc or step or "Progress", cur = weight, max = 100, pct = true, done = weight >= 100 })
+        e.desc = nil
+    elseif CI and CI.GetCriteriaInfo then
+        for i = 1, Num(count) or 0 do AddCriterion(e, Call(CI.GetCriteriaInfo, i)) end
+    end
+    for _, s in ipairs({ set or 0, TOP_SET, BOTTOM_SET }) do ReadWidgets(e, s) end
+    if e.desc and (e.desc == e.title or e.desc == step or (#e.objectives == 1 and e.desc == e.objectives[1].text)) then e.desc = nil end
+
+    local bonus = {}
+    for _, id in ipairs(Call(CS.GetBonusSteps) or NOOP) do
+        local okB, title, about, n, failed, _, _, show = pcall(CS.GetStepInfo, id)
+        if okB and Yes(show) and not Yes(failed) and CI and CI.GetCriteriaInfoByStep then
+            local b = { scenario = true, kind = "world", title = Str(title) or Str(about) or "Bonus objective",
+                group = "Bonus objectives", near = true, objectives = {}, have = 0, need = 0 }
+            for i = 1, Num(n) or 0 do AddCriterion(b, Call(CI.GetCriteriaInfoByStep, id, i)) end
+            if b.next then bonus[#bonus + 1] = b end
+        end
+    end
+    return e, bonus
+end
+
+local function Collect()
+    local list, seen = {}, {}
+    local CQ = C_QuestLog
+    for i = 1, (Call(CQ.GetNumQuestWatches) or 0) do
+        local id = Call(CQ.GetQuestIDForQuestWatchIndex, i)
+        if id and not seen[id] then
+            seen[id] = true
+            local e = Entry(id)
+            if e then list[#list + 1] = e end
+        end
+    end
+    local function Task(id, near)
+        if not id or seen[id] then return end
+        seen[id] = true
+        local e = Entry(id, Call(CQ.IsWorldQuest, id) and "world" or "bonus")
+        if e then e.near = near; list[#list + 1] = e end
+    end
+    for _, id in ipairs(Call(GetTasksTable) or NOOP) do
+        if Call(GetTaskInfo, id) then Task(id, true) end
+    end
+    for i = 1, (Call(CQ.GetNumWorldQuestWatches) or 0) do Task(Call(CQ.GetQuestIDForWorldQuestWatchIndex, i)) end
+    local instance, bonus = Scenario()
+    local focusID = C_SuperTrack and Call(C_SuperTrack.GetSuperTrackedQuestID)
+    local focus
+    if focusID and focusID ~= 0 then
+        for i, e in ipairs(list) do
+            if e.id == focusID then focus = table.remove(list, i) break end
+        end
+        if not focus and Call(CQ.GetLogIndexForQuestID, focusID) then focus = Entry(focusID) end
+    end
+    focus = focus or table.remove(list, 1)
+    if not (focus or instance) then return nil, list end
+    local focusGroup = focus and focus.group
+    if instance then
+        if focus then focus.first = true; table.insert(list, 1, focus) end
+        for i, b in ipairs(bonus) do table.insert(list, i, b) end
+        focus = instance
+    end
+    local order, n = { [focusGroup or ""] = 0 }, 0
+    local here = Call(GetRealZoneText)
+    if type(here) == "string" and here ~= "" then order[here] = -1 end
+    for i, e in ipairs(list) do
+        local g = e.group or ""
+        if not order[g] then n = n + 1; order[g] = n end
+        e.sort = (e.near and -3 or e.first and -2 or order[g]) * 1000 + i
+    end
+    table.sort(list, function(a, b) return a.sort < b.sort end)
+    return focus, list
+end
+
+local function Text(parent, name, dy, color, width, dx, font)
+    local e = C.Get(name)
+    if not e then return end
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    local size = font or e.font or 11
+    C.StyleText(fs, size)
+    C.Paint(fs, color or "text")
+    fs:SetWordWrap(false)
+    local align = e.align or "LEFT"
+    fs:SetJustifyH(align)
+    fs:SetJustifyV("TOP")
+    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", e.x + (dx or 0) - (parent.canvasX or 0),
+        -(e.y + (dy or 0) - (parent.canvasY or 0) + size * 0.1))
+    local w = width or ((e.w and e.w > 0) and e.w)
+    if w then fs:SetWidth(w) end
+    return fs
+end
+
+local pixelFns = {}
+local function OnPixel(frame, fn)
+    local function run()
+        local scale = frame:GetEffectiveScale()
+        local unit = PixelUtil and PixelUtil.GetPixelToUIUnitFactor and PixelUtil.GetPixelToUIUnitFactor() or 1
+        fn(unit / (scale > 0 and scale or 1))
+    end
+    pixelFns[#pixelFns + 1] = run
+    run()
+end
+
+local function GoldLine(parent)
+    local back = parent:CreateTexture(nil, "ARTWORK", nil, 0)
+    back:SetTexture("Interface\\Buttons\\WHITE8X8")
+    local line = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+    line:SetTexture("Interface\\Buttons\\WHITE8X8")
+    OnPixel(parent, function(px)
+        line:SetHeight(px * 1.25)
+        back:SetPoint("TOPLEFT", line, "TOPLEFT", -px, px)
+        back:SetPoint("BOTTOMRIGHT", line, "BOTTOMRIGHT", px, -px)
+    end)
+    for _, t in ipairs({ line, back }) do
+        if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false); t:SetTexelSnappingBias(0) end
+    end
+    line:SetGradient("HORIZONTAL", CreateColor(LINE[1], LINE[2], LINE[3], 0.95), CreateColor(LINE[1], LINE[2], LINE[3], 0))
+    back:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.55), CreateColor(0, 0, 0, 0))
+    return line, back
+end
+
+local function Green(fs) fs:SetTextColor(TINT.ready[1], TINT.ready[2], TINT.ready[3]) end
+
+local function Gem(parent, x, y, w, h)
+    local t = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+    t:SetTexture(C.SkinFile("fx\\gem_seal"))
+    C.Place(t, nil, parent, { x = x, y = y, w = w, h = h })
+    return t
+end
+
+local function Tint(tex, kind)
+    if not tex then return end
+    local c = TINT[kind] or TINT.norm
+    tex:SetVertexColor(c[1], c[2], c[3])
+end
+
+local function FitTitle(fs, text, size)
+    fs:SetText(text)
+    local width = fs.fitWidth
+    for s = size, math.min(size, TITLE_MIN), -1 do
+        C.StyleText(fs, s)
+        local ok, w = pcall(fs.GetUnboundedStringWidth, fs)
+        if not (ok and width and type(w) == "number") or w <= width then return end
+    end
+end
+
+local function HitBox(parent, x0, y0, x1, y1)
+    local b = CreateFrame("Button", nil, parent)
+    C.Place(b, nil, parent, { x = x0, y = y0, w = x1 - x0, h = y1 - y0 })
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetFrameLevel(parent:GetFrameLevel() + 5)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    C.ApplyTexture(hl, "fx/row_glow")
+    hl:SetVertexColor(1, 0.80, 0.45, 0.13)
+    hl:SetBlendMode("ADD")
+    hl:SetPoint("TOPLEFT", b, "TOPLEFT", -26, 6)
+    hl:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 26, -6)
+    local shade = parent:CreateTexture(nil, "BACKGROUND", nil, -6)
+    C.ApplyTexture(shade, "fx/row_glow")
+    shade:SetVertexColor(0, 0, 0, 0.45)
+    shade:SetAllPoints(hl)
+    shade:Hide()
+    b.shade = shade
+    return b
+end
+
+local function HookShade(b)
+    b:HookScript("OnEnter", function(self) self.shade:Show() end)
+    b:HookScript("OnLeave", function(self) self.shade:Hide() end)
+    b:HookScript("OnHide", function(self) self.shade:Hide() end)
+end
+
+local function OpenOnMap(id)
+    if InCombatLockdown() or not id then return end
+    if type(QuestMapFrame_OpenToQuestDetails) == "function" then
+        Call(QuestMapFrame_OpenToQuestDetails, id)
+    else
+        Call(ToggleQuestLog)
+    end
+end
+
+local function OnRowClick(btn, mouse)
+    local e = btn.entry
+    if not e or e.scenario then return end
+    if IsShiftKeyDown() then
+        Call(e.task and C_QuestLog.RemoveWorldQuestWatch or C_QuestLog.RemoveQuestWatch, e.id)
+    elseif mouse == "RightButton" then
+        if C_SuperTrack then Call(C_SuperTrack.SetSuperTrackedQuestID, e.id) end
+    elseif e.task then
+        local map = Call((C_TaskQuest or NOOP).GetQuestZoneID, e.id)
+        if map and not InCombatLockdown() then Call(OpenWorldMap, map) end
+    else
+        OpenOnMap(e.id)
+    end
+end
+
+local OnWheel, Queue
+
+local function OnRowEnter(btn)
+    local e = btn.entry
+    if not e then return end
+    GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(e.title, 1, 0.82, 0)
+    for _, ob in ipairs(e.objectives) do
+        local c = ob.done and 0.5 or 1
+        local count = ob.pct and (" %d%%"):format(ob.cur) or (ob.max and ob.max > 1) and (" " .. ob.cur .. "/" .. ob.max) or ""
+        GameTooltip:AddLine("- " .. ob.text .. count, c, c, c)
+    end
+    if e.ready then
+        local c = C.Color("ready")
+        GameTooltip:AddLine(e.doneText or READY_TEXT, c[1], c[2], c[3])
+    end
+    if e.scenario then GameTooltip:Show() return end
+    local left = e.task and Num(Call((C_TaskQuest or NOOP).GetQuestTimeLeftMinutes, e.id))
+    if left and left > 0 then
+        local text = left >= 1440 and ("%dd %dh"):format(left / 1440, left / 60 % 24)
+            or left >= 60 and ("%dh %dm"):format(left / 60, left % 60) or ("%dm"):format(left)
+        GameTooltip:AddLine("Time left: " .. text, 0.75, 0.75, 0.75)
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Click: open quest  -  Right-click: focus  -  Shift+click: untrack  -  Wheel: next quests", 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+end
+
+local ITEM_HEAD, ITEM_ROW = 30, 24
+
+local function ItemInfo(e)
+    if not (e and e.logIndex) or type(GetQuestLogSpecialItemInfo) ~= "function" then return end
+    local ok, link, tex, charges, showWhenComplete = pcall(GetQuestLogSpecialItemInfo, e.logIndex)
+    if not (ok and link and tex) then return end
+    if e.ready and not showWhenComplete then return end
+    return link, tex, charges
+end
+
+local function ItemOnEnter(b)
+    if not b.logIndex then return end
+    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    if GameTooltip.SetQuestLogSpecialItem then
+        pcall(GameTooltip.SetQuestLogSpecialItem, GameTooltip, b.logIndex)
+    elseif b.link then
+        GameTooltip:SetHyperlink(b.link)
+    end
+    GameTooltip:Show()
+end
+
+local function MakeItemButton(parent, i)
+    local b = CreateFrame("Button", "GonkastUIQuestItem" .. i, parent, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type", "item")
+    b:SetFrameLevel(parent:GetFrameLevel() + 20)
+    b:Hide()
+    local frameKey = "skin/04_square_frame"
+    local _, _, _, _, _, t = C.Texture(frameKey)
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    if t and t.rect then
+        local r = t.rect
+        icon:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+        b.rect = r
+    else
+        icon:SetAllPoints(b)
+    end
+    b.icon = icon
+    local frame = b:CreateTexture(nil, "OVERLAY")
+    frame:SetAllPoints(b)
+    C.ApplyTexture(frame, frameKey)
+    b.frameTex = frame
+    b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.cd:SetAllPoints(icon)
+    b.count = b:CreateFontString(nil, "OVERLAY", nil, 2)
+    C.StyleText(b.count, 13)
+    C.Paint(b.count, "text")
+    b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -3, 3)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(icon)
+    hl:SetColorTexture(1, 0.85, 0.5, 0.2)
+    b:SetScript("OnEnter", ItemOnEnter)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    return b
+end
+
+local function SizeItemButton(b, size)
+    b:SetSize(size, size)
+    local r = b.rect
+    if r then
+        b.icon:ClearAllPoints()
+        b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", r.x * size, -r.y * size)
+        b.icon:SetSize(r.w * size, r.h * size)
+        local u, v = 0.42, 0.42
+        if r.w > r.h then v = v * r.h / r.w else u = u * r.w / r.h end
+        b.icon:SetTexCoord(0.5 - u, 0.5 + u, 0.5 - v, 0.5 + v)
+    else
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+end
+
+local function BuildItems(self, geo)
+    self.itemGeo = geo
+    self.items = {}
+    for i = 0, #self.rows do
+        local b = MakeItemButton(self.group, i)
+        SizeItemButton(b, i == 0 and ITEM_HEAD or ITEM_ROW)
+        self.items[i] = b
+    end
+    local acc = 0
+    self.group:HookScript("OnUpdate", function(_, elapsed)
+        acc = acc + elapsed
+        if acc < 0.2 then return end
+        acc = 0
+        if self.floor and not self.paused and self.holder:IsShown() and math.abs(self.measure(self) - self.floor) > 1 then
+            Queue(self)
+        end
+        for _, b in pairs(self.items) do
+            if b:IsShown() and b.logIndex then
+                local ok, inRange = pcall(IsQuestLogSpecialItemInRange, b.logIndex)
+                local far = ok and inRange == 0
+                b.icon:SetVertexColor(far and 0.9 or 1, far and 0.3 or 1, far and 0.3 or 1)
+            end
+        end
+    end)
+end
+
+local function UpdateItems(self, slots, shift)
+    if not self.items then return end
+    local geo = self.itemGeo
+    local inCombat = InCombatLockdown()
+    if inCombat then self.itemsPending = true end
+    for i, b in pairs(self.items) do
+        local e = slots and slots[i]
+        local link, tex, charges = ItemInfo(e)
+        if inCombat then
+            local same = e and b.questID == e.id
+            b:SetAlpha((b:IsShown() and same) and 1 or 0)
+            if same and charges then b.count:SetText(charges > 1 and charges or "") end
+        else
+            if link then
+                local size = i == 0 and ITEM_HEAD or ITEM_ROW
+                local y
+                if i == 0 then
+                    y = geo.headY - size / 2
+                else
+                    y = (self.rowTop and self.rowTop[i] or 0) + geo.rowMid + shift - size / 2
+                end
+                C.Place(b, nil, self.group, { x = geo.x, y = y, w = size, h = size })
+                b:SetAttribute("item", link)
+                b.icon:SetTexture(tex)
+                b.count:SetText((charges and charges > 1) and charges or "")
+                b.questID, b.logIndex, b.link = e.id, e.logIndex, link
+                b:SetAlpha(1)
+                b:Show()
+            else
+                b:Hide()
+                b.questID, b.logIndex, b.link = nil, nil, nil
+            end
+        end
+        if link and b.logIndex and type(GetQuestLogSpecialItemCooldown) == "function" then
+            local ok, start, duration, enable = pcall(GetQuestLogSpecialItemCooldown, b.logIndex)
+            if ok and start and duration and duration > 0 and enable ~= 0 then
+                b.cd:SetCooldown(start, duration)
+            else
+                b.cd:Clear()
+            end
+        end
+    end
+    if not inCombat then self.itemsPending = false end
+end
+
+local function Build(self)
+    local g = C.Group("TrackerGroup", "TOPLEFT")
+    self.group = g
+    local holder = CreateFrame("Frame", nil, g)
+    holder:SetAllPoints(g)
+    holder.canvasX, holder.canvasY = 0, 0
+    self.holder = holder
+
+    local count = C.Get("tracker-focus-line-1-count")
+    local right = count and (count.x + (count.w or 54)) or 320
+
+    local h = {}
+    local ie = C.Get("tracker-icon")
+    h.icon = C.Image(holder, "tracker-icon", "ARTWORK", 1)
+    if ie then h.gem = Gem(holder, ie.x + ie.w * 0.18, ie.y + ie.h * 0.18, ie.w * 0.64, ie.h * 0.64) end
+    h.percent = Text(holder, "tracker-progress-text", 0, "sub")
+    local sub = C.Get("tracker-subtitle")
+    h.subtitle = Text(holder, "tracker-subtitle", 0, "sub", sub and (right - sub.x - 50))
+    local pe = C.Get("tracker-progress-line")
+    if pe then
+        local track = CreateFrame("Frame", nil, holder)
+        C.Place(track, nil, holder, pe)
+        local function Layer(level, out, r1, g1, b1, a1)
+            local t = track:CreateTexture(nil, "BACKGROUND", nil, level)
+            t:SetColorTexture(r1, g1, b1, a1)
+            OnPixel(track, function(px)
+                t:SetPoint("TOPLEFT", -out * px, out * px)
+                t:SetPoint("BOTTOMRIGHT", out * px, -out * px)
+            end)
+        end
+        Layer(-3, 2, 0, 0, 0, 0.5)
+        Layer(-2, 1, 0.55, 0.43, 0.24, 1)
+        Layer(-1, 0, 0.06, 0.045, 0.04, 1)
+        h.bar = track:CreateTexture(nil, "ARTWORK")
+        h.bar:SetTexture("Interface\\Buttons\\WHITE8X8")
+        h.bar:SetPoint("TOPLEFT")
+        h.bar:SetHeight(pe.h)
+        h.barWidth = pe.w
+    end
+    local title = C.Get("tracker-title")
+    h.title = Text(holder, "tracker-title", 0, "title", title and (right - title.x))
+    if h.title then h.title.fitWidth, h.titleSize = right - title.x, title.font or 19 end
+    local body = CreateFrame("Frame", nil, holder)
+    body:SetSize(1, 1)
+    body:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+    body.canvasX, body.canvasY = 0, 0
+    self.body = body
+    local icon = C.Get("tracker-icon")
+    h.lines = {}
+    local de, fl = C.Get("tracker-focus-desc"), C.Get("tracker-focus-line-1")
+    if fl then
+        self.flowTop = (de or fl).y
+        if de then
+            h.desc = Text(holder, "tracker-focus-desc", 0, "sub", right - de.x)
+            h.desc:SetWordWrap(true)
+            h.descLine, h.descBack = GoldLine(holder)
+            h.descLine:SetWidth(right - de.x)
+            h.desc:SetSpacing(2)
+            if h.desc.SetMaxLines then h.desc:SetMaxLines(DESC_LINES) end
+        end
+        local goals = CreateFrame("Frame", nil, holder)
+        goals:SetSize(1, 1)
+        self.goals, self.goalsWidth = goals, right - fl.x
+        for i = 1, INSTANCE_LINES do
+            local y = fl.font * 0.1 + (i - 1) * OBJ_LINE_H
+            local l = goals:CreateFontString(nil, "OVERLAY")
+            C.StyleText(l, fl.font)
+            l:SetWordWrap(false)
+            l:SetJustifyH("LEFT")
+            l:SetPoint("TOPLEFT", goals, "TOPLEFT", fl.x, -y)
+            local c = goals:CreateFontString(nil, "OVERLAY")
+            C.StyleText(c, fl.font)
+            c:SetJustifyH("RIGHT")
+            c:SetPoint("TOPRIGHT", goals, "TOPLEFT", right, -y)
+            h.lines[i] = { text = l, count = c }
+        end
+    end
+
+    if icon and fl then
+        h.button = HitBox(holder, icon.x - 4, icon.y - 8, right + 4, fl.y + OBJ_LINE_H)
+        h.button:SetScript("OnClick", OnRowClick)
+        h.button:SetScript("OnEnter", OnRowEnter)
+        h.button:SetScript("OnLeave", GameTooltip_Hide)
+        HookShade(h.button)
+        h.button:EnableMouseWheel(true)
+        h.button:SetScript("OnMouseWheel", OnWheel)
+    end
+    self.header = h
+
+    self.rows = {}
+    self.rowTop = {}
+    local q1, q2 = C.Get("tracker-quest1"), C.Get("tracker-quest2")
+    local ic1 = C.Get("tracker-quest1-icon")
+    local obj1, z1 = C.Get("tracker-quest1-objective"), C.Get("tracker-zone1")
+    if q1 then
+        local step = q2 and (q2.y - q1.y) or 40
+        self.list = {
+            top = z1 and z1.y or q1.y,
+            zoneH = z1 and (q1.y - z1.y) or 0,
+            step = step,
+            x0 = icon and icon.x or q1.x, right = right,
+        }
+        local textX = q1.x
+        for i = 1, self.db.profile.maxQuests do
+            local f = CreateFrame("Frame", nil, body)
+            f:SetSize(1, 1)
+            f.canvasX, f.canvasY = 0, q1.y
+            local r = { frame = f }
+            if ic1 then r.icon = Gem(f, ic1.x, ic1.y, ic1.w, ic1.h) end
+            r.title = Text(f, "tracker-quest1", 0, "text", right - textX)
+            r.count = Text(f, "tracker-quest1-count", 0, "sub")
+            local ce = C.Get("tracker-quest1-count")
+            if r.count and ce then
+                r.count:ClearAllPoints()
+                r.count:SetWidth(0)
+                r.count:SetPoint("TOPRIGHT", f, "TOPLEFT", right, -(ce.y - q1.y + (ce.font or 11) * 0.1))
+            end
+            r.objective = Text(f, "tracker-quest1-objective", 0, "muted", right - textX)
+            r.button = HitBox(f, self.list.x0, q1.y - 4, right + 4, q1.y + step - 4)
+            r.button:SetScript("OnClick", OnRowClick)
+            r.button:SetScript("OnEnter", OnRowEnter)
+            r.button:SetScript("OnLeave", GameTooltip_Hide)
+            HookShade(r.button)
+            r.button:EnableMouseWheel(true)
+            r.button:SetScript("OnMouseWheel", OnWheel)
+            if z1 then
+                r.zone = Text(f, "tracker-zone1", 0, "sub")
+                r.zoneLine, r.zoneBack = GoldLine(f)
+                r.zoneLine:SetPoint("LEFT", r.zone, "RIGHT", 10, 0)
+                r.zoneLine:SetPoint("RIGHT", f, "TOPLEFT", right, -(z1.y + z1.font * 0.6 - q1.y))
+            end
+            f:Hide()
+            self.rows[i] = r
+        end
+        self.more = body:CreateFontString(nil, "OVERLAY")
+        C.StyleText(self.more, C.TEXT.small)
+        C.Paint(self.more, "muted")
+        self.hot = CreateFrame("Frame", "GonkastUITrackerHot", holder)
+        self.hot:EnableMouseWheel(true)
+        self.hot:SetScript("OnMouseWheel", OnWheel)
+        BuildItems(self, {
+            x = right + 8,
+            headY = icon and (icon.y + icon.h / 2) or 60,
+            rowMid = (step - 6) / 2,
+        })
+    end
+end
+
+local function ZoneText(text)
+    if type(text) ~= "string" then return "" end
+    return (strupper or string.upper)(text)
+end
+
+local BELOW = { "GonkGlassFrame", "GeneralDockManager", "ChatFrame1", "GonkastUIPartyFrame1" }
+
+local function Floor(self)
+    local top, scale = self.holder:GetTop(), self.holder:GetEffectiveScale()
+    if not (API.IsSafeNumber(top) and API.IsSafeNumber(scale)) or scale <= 0 then return math.huge end
+    local L = self.list
+    local left, right = (self.holder:GetLeft() + L.x0) * scale, (self.holder:GetLeft() + L.right) * scale
+    local floor = top
+    for _, name in ipairs(BELOW) do
+        local f = _G[name]
+        if f and f:IsVisible() then
+            local ok, x, y, w, h = pcall(f.GetRect, f)
+            if ok and API.IsSafeNumber(x) and API.IsSafeNumber(y) and API.IsSafeNumber(w) and API.IsSafeNumber(h) then
+                local k = f:GetEffectiveScale()
+                local under = top - (y + h) * k / scale
+                if x * k < right and (x + w) * k > left and under > L.top + L.step then floor = math.min(floor, under) end
+            end
+        end
+    end
+    return floor - CHAT_GAP
+end
+
+local function RowHeight(L, rows, i)
+    local head = i == 1 or rows[i].group ~= rows[i - 1].group
+    local gap = (head and i > 1) and ZONE_GAP or 0
+    return gap + (head and L.zoneH or 0) + L.step, head, gap
+end
+
+local function CountRoom(fs)
+    local text = fs:GetText()
+    if not text or text == "" then return 0 end
+    local ok, w = pcall(fs.GetUnboundedStringWidth, fs)
+    return (ok and API.IsSafeNumber(w) and w > 0 and w or #text * 7) + 10
+end
+
+local function Summary(e)
+    if e.scenario then return e.desc end
+    if e.ready or not e.logIndex then return end
+    local _, text = Call(GetQuestLogQuestText, e.logIndex)
+    if not API.IsSafeString(text) then return end
+    text = text:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+    if text == "" then return end
+    local only = #e.objectives == 1 and e.objectives[1].text
+    if only and only:lower():gsub("%p", "") == text:lower():gsub("%p", "") then return end
+    return text
+end
+
+local function CountText(ob)
+    if not (ob and ob.max and ob.max > 1) then return end
+    return ob.pct and ("%d%%"):format(ob.cur) or ("%d/%d"):format(ob.cur, ob.max)
+end
+
+local function TickClocks(self)
+    for _, l in ipairs(self.header and self.header.lines or NOOP) do
+        local c = l.clock
+        local left = c and (c.ends and c.ends - GetTime() or c.left and c.left())
+        if left then
+            l.count:SetText(Clock(c.ends and math.max(0, left) or left))
+            if left <= 0 then l.count:SetTextColor(LATE[1], LATE[2], LATE[3]) end
+        end
+    end
+end
+
+local function RunClocks(self, on)
+    if on and not self.ticker then
+        self.ticker = C_Timer.NewTicker(1, function() TickClocks(self) end)
+    elseif not on and self.ticker then
+        self.ticker:Cancel()
+        self.ticker = nil
+    end
+    if on then TickClocks(self) end
+end
+
+local function Update(self)
+    self.queued = false
+    if self.paused then return end
+    local focus, list = Collect()
+    if not focus then
+        RunClocks(self, false)
+        self.widgets = nil
+        self.holder:Hide()
+        UpdateItems(self, nil, 0)
+        return
+    end
+    self.holder:Show()
+    self.widgets = focus.scenario
+
+    local h = self.header
+    if h.title then
+        FitTitle(h.title, focus.title, h.titleSize or 19)
+        C.Paint(h.title, "title")
+        if focus.ready then Green(h.title) end
+    end
+    if h.subtitle then
+        h.subtitle:SetText(focus.scenario and (focus.sub or "") or focus.task and focus.group or QuestZone(focus.id, focus.logIndex))
+    end
+    Tint(h.gem, focus.kind)
+
+    local n = 0
+    local lines = h.lines or {}
+    local most = math.min(#lines, focus.scenario and INSTANCE_LINES or MAX_FOCUS_LINES)
+    local clocks = false
+    local function line(text, count, color, clock)
+        n = n + 1
+        local l = lines[n]
+        if not l then return end
+        l.clock = clock
+        clocks = clocks or clock ~= nil
+        l.count:SetText(clock and "0:00:00" or count or "")
+        l.text:SetText(text)
+        l.text:SetWidth(self.goalsWidth - CountRoom(l.count))
+        C.Paint(l.text, color)
+        C.Paint(l.count, color == "done" and color or "title")
+    end
+    for _, x in ipairs(focus.extra or NOOP) do
+        if n < most then line(x.text, x.count, "sub", (x.ends or x.left) and x or nil) end
+    end
+    if focus.ready then
+        line(focus.doneText or READY_TEXT, nil, "text")
+    else
+        local spare = #focus.objectives - (most - n)
+        for _, ob in ipairs(focus.objectives) do
+            if n >= most then break end
+            if ob.done and spare > 0 then
+                spare = spare - 1
+            else
+                line(ob.text, not ob.done and CountText(ob) or nil, ob.done and "done" or "text", ob.ends and ob or nil)
+                if ob.failed then lines[n].text:SetTextColor(FAILED[1], FAILED[2], FAILED[3]) end
+            end
+        end
+    end
+    for i, l in ipairs(lines) do
+        l.text:SetShown(i <= n)
+        l.count:SetShown(i <= n)
+        if i > n then l.clock = nil end
+    end
+    RunClocks(self, clocks)
+    local bottom = self.flowTop or 0
+    if h.desc then
+        local text = Summary(focus)
+        h.desc:SetText(text or "")
+        h.desc:SetShown(text ~= nil)
+        h.desc:SetTextColor(DESC_COLOR[1], DESC_COLOR[2], DESC_COLOR[3])
+        h.descLine:SetShown(text ~= nil); h.descBack:SetShown(text ~= nil)
+        if text then
+            local ok, dh = pcall(h.desc.GetStringHeight, h.desc)
+            bottom = bottom + (ok and API.IsSafeNumber(dh) and dh > 0 and dh or 28) + DESC_GAP
+            h.descLine:ClearAllPoints()
+            h.descLine:SetPoint("TOPLEFT", self.holder, "TOPLEFT", C.Get("tracker-focus-desc").x, -bottom)
+            bottom = bottom + DESC_GAP - 3
+        end
+    end
+    if self.goals then
+        self.goals:ClearAllPoints()
+        self.goals:SetPoint("TOPLEFT", self.holder, "TOPLEFT", 0, -bottom)
+    end
+    bottom = bottom + n * OBJ_LINE_H
+    local shift = self.list and bottom + LIST_GAP - self.list.top or 0
+    self.shift = shift
+    self.body:ClearAllPoints()
+    self.body:SetPoint("TOPLEFT", self.holder, "TOPLEFT", 0, -shift)
+    if h.bar then
+        local frac = focus.ready and 1 or (focus.need > 0 and math.min(1, focus.have / focus.need) or 0)
+        h.bar:SetShown(frac > 0)
+        if h.percent then h.percent:SetText(math.floor(frac * 100 + 0.5) .. "%") end
+        h.bar:SetWidth(math.max(1, h.barWidth * frac))
+        local c = focus.ready and TINT.ready or TINT.norm
+        h.bar:SetGradient("VERTICAL", CreateColor(c[1] * 0.8, c[2] * 0.7, c[3] * 0.6, 1), CreateColor(c[1], c[2], c[3], 1))
+    end
+    if h.button then
+        local ie = C.Get("tracker-icon")
+        h.button:SetHeight(math.max(ie.h, bottom - ie.y))
+        h.button.entry = focus
+    end
+
+    local slots = { [0] = focus }
+    local L = self.list
+    if L then
+        local total = #list
+        local rows = {}
+        for i = 1, math.min(#self.rows, total) do
+            rows[i] = list[((self.offset or 0) + i - 1) % total + 1]
+        end
+        self.floor = Floor(self)
+        local room = self.floor - shift - L.top
+        local y, shown = L.top, 0
+        for i, r in ipairs(self.rows) do
+            local e = rows[i]
+            local tall, head, gap = 0, false, 0
+            if e then tall, head, gap = RowHeight(L, rows, i) end
+            if e and (i > 1 or focus.scenario) and (shown < i - 1 or y - L.top + tall + MORE_H > room) then e = nil end
+            slots[i] = e
+            r.frame:SetShown(e ~= nil)
+            if e then
+                shown = i
+                y = y + gap + (head and L.zoneH or 0)
+                if r.zone then
+                    r.zone:SetShown(head); r.zoneLine:SetShown(head); r.zoneBack:SetShown(head)
+                    r.zone:SetText(ZoneText(e.group))
+                end
+                self.rowTop[i] = y
+                r.frame:ClearAllPoints()
+                r.frame:SetPoint("TOPLEFT", self.body, "TOPLEFT", 0, -y)
+                y = y + L.step
+                r.button.entry = e
+                Tint(r.icon, e.kind)
+                r.title:SetText(e.title)
+                C.Paint(r.title, "text")
+                if e.ready then Green(r.title) end
+                local ob = not e.ready and (e.next or e.objectives[1]) or nil
+                local cnt = CountText(ob) or ""
+                r.count:SetText(cnt)
+                r.objective:SetText(e.ready and READY_TEXT or ob and ob.text or "")
+                C.Paint(r.objective, "sub")
+                if e.ready then Green(r.objective) end
+                r.objective:SetWidth(L.right - C.Get("tracker-quest1-objective").x - CountRoom(r.count))
+                C.Paint(r.count, ob and ob.cur > 0 and "title" or "sub")
+            end
+        end
+        local hidden = total - shown
+        self.more:SetShown(hidden > 0)
+        if hidden > 0 then
+            self.more:SetText("+" .. hidden .. " more")
+            self.more:ClearAllPoints()
+            self.more:SetPoint("TOPLEFT", self.body, "TOPLEFT", C.Get("tracker-quest1").x, -y)
+            y = y + MORE_H
+        end
+        self.hot:ClearAllPoints()
+        self.hot:SetPoint("TOPLEFT", self.holder, "TOPLEFT", L.x0, -40)
+        self.hot:SetSize(L.right - L.x0, math.max(1, y + shift - 40))
+    end
+
+    UpdateItems(self, slots, self.shift or 0)
+end
+
+Queue = function(self)
+    if self.queued then return end
+    self.queued = true
+    C_Timer.After(0.1, function() Update(self) end)
+end
+
+OnWheel = function(_, delta)
+    local self = M
+    self.offset = (self.offset or 0) - delta
+    GameTooltip:Hide()
+    Update(self)
+end
+
+local function InBlizzardInstance()
+    local ok, inInst, kind = pcall(IsInInstance)
+    if not (ok and inInst) then return false end
+    return kind == "party" or kind == "raid" or kind == "scenario" or kind == "arena" or kind == "pvp"
+end
+
+local function SetBlizzardHidden(self, hide)
+    local otf = _G.ObjectiveTrackerFrame
+    if not otf then return end
+    if InCombatLockdown() then self.pendingBlizzard = hide return end
+    self.pendingBlizzard = nil
+    if hide then
+        if not self.blizzardHidden then self.blizzardScale = otf:GetScale() end
+        otf:SetScale(0.001)
+        otf:SetAlpha(0)
+        self.blizzardHidden = true
+    elseif self.blizzardHidden then
+        otf:SetScale(self.blizzardScale or 1)
+        otf:SetAlpha(1)
+        self.blizzardHidden = false
+    end
+end
+
+local function ChooseTracker(self)
+    local pref = self.db.profile.blizzardInInstances
+    if pref == nil then pref = ns.IsRetailContent end
+    local useBlizzard = pref and InBlizzardInstance()
+    SetBlizzardHidden(self, not useBlizzard)
+    if useBlizzard then
+        RunClocks(self, false)
+        self.holder:Hide()
+        UpdateItems(self, nil, 0)
+        self.paused = true
+    else
+        self.paused = false
+        Queue(self)
+    end
+end
+
+M.Refresh = function(self)
+    if self.holder and not self.paused then Queue(self) end
+end
+
+M.OnEnable = function(self)
+    if not (C_QuestLog and C_QuestLog.GetNumQuestWatches) then return end
+    self.measure = Floor
+    Build(self)
+    if C.OnRescale then C.OnRescale(function() for _, f in ipairs(pixelFns) do f() end end) end
+    C.OnRestyle(function() Queue(self) end)
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "SUPER_TRACKING_CHANGED",
+                         "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "UNIT_QUEST_LOG_CHANGED",
+                         "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
+                         "BAG_UPDATE_COOLDOWN", "QUEST_ITEM_UPDATE",
+                         "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "SCENARIO_COMPLETED", "CRITERIA_COMPLETE",
+                         "SCENARIO_BONUS_VISIBILITY_UPDATE", "ACTIVE_DELVE_DATA_UPDATE", "WORLD_STATE_TIMER_START",
+                         "WORLD_STATE_TIMER_STOP", "CHALLENGE_MODE_START", "CHALLENGE_MODE_COMPLETED",
+                         "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "UPDATE_UI_WIDGET" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "UPDATE_UI_WIDGET" and not self.widgets then return end
+        if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+            ChooseTracker(self)
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            if self.pendingBlizzard ~= nil then SetBlizzardHidden(self, self.pendingBlizzard) end
+            if self.itemsPending and not self.paused then Queue(self) end
+        elseif not self.paused then
+            Queue(self)
+        end
+    end)
+    ChooseTracker(self)
+    local otf = _G.ObjectiveTrackerFrame
+    if otf then
+        hooksecurefunc(otf, "SetAlpha", function(f, a)
+            if self.blizzardHidden and not self.inAlpha and a ~= 0 and not InCombatLockdown() then
+                self.inAlpha = true
+                f:SetAlpha(0)
+                self.inAlpha = nil
+            end
+        end)
+    end
+end

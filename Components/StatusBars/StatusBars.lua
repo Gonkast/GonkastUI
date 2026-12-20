@@ -1,0 +1,289 @@
+local _, ns = ...
+
+local M = ns:NewModule("StatusBars")
+M.label = "XP/rep/honor bars"
+M.defaults = { profile = {
+    hideBlizzard = true,
+    xpWheel = true,
+    preferXP = false,
+} }
+
+local C = ns.Canvas
+local API = ns.API
+local XP_COLOR = { 0.62, 0.30, 0.88 }
+local RESTED_COLOR = { 0.30, 0.55, 0.95 }
+local SPAN = 100
+
+local function NoMouse(f)
+    if InCombatLockdown() and f.IsProtected and f:IsProtected() then return end
+    if f.EnableMouse then pcall(f.EnableMouse, f, false) end
+end
+
+local function Quarantine(f)
+    if not f then return end
+    f.__gonkAlpha = true
+    f:SetAlpha(0)
+    f.__gonkAlpha = nil
+    NoMouse(f)
+    if f.__gonkQuarantined then return end
+    f.__gonkQuarantined = true
+    hooksecurefunc(f, "SetAlpha", function(s)
+        if s.__gonkAlpha then return end
+        s.__gonkAlpha = true
+        s:SetAlpha(0)
+        s.__gonkAlpha = nil
+    end)
+    hooksecurefunc(f, "EnableMouse", function(s, on)
+        if on and not s.__gonkMouse then
+            s.__gonkMouse = true
+            NoMouse(s)
+            s.__gonkMouse = nil
+        end
+    end)
+end
+
+local function XPState()
+    local level = UnitLevel("player")
+    local maxed = (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel())
+        or (IsXPUserDisabled and IsXPUserDisabled())
+    local cur, max = UnitXP("player") or 0, UnitXPMax("player") or 0
+    if max <= 0 then maxed = true end
+    local rested = GetXPExhaustion and GetXPExhaustion() or 0
+    return level, maxed, cur, max, rested
+end
+
+local RENOWN_COLOR = { 0.20, 0.62, 0.90 }
+local function Try(f, ...)
+    if type(f) ~= "function" then return end
+    local ok, a, b, c, d, e, g = pcall(f, ...)
+    if ok then return a, b, c, d, e, g end
+end
+local function RepState()
+    local name, reaction, low, high, value, id
+    local CR = C_Reputation
+    if CR and CR.GetWatchedFactionData then
+        local d = Try(CR.GetWatchedFactionData)
+        if type(d) ~= "table" or not d.factionID or d.factionID == 0 then return end
+        name, reaction, id = d.name, d.reaction, d.factionID
+        low, high, value = d.currentReactionThreshold, d.nextReactionThreshold, d.currentStanding
+    else
+        name, reaction, low, high, value, id = Try(GetWatchedFactionInfo)
+    end
+    if not name or name == "" then return end
+    if not (API.IsSafeNumber(low) and API.IsSafeNumber(high) and API.IsSafeNumber(value)) then return end
+    local standing = _G["FACTION_STANDING_LABEL" .. tostring(reaction)] or ""
+    local col = FACTION_BAR_COLORS and FACTION_BAR_COLORS[reaction]
+    local color = col and { col.r, col.g, col.b } or { 0.2, 0.6, 0.2 }
+    local rep = { name = name, standing = standing, cur = value - low, max = high - low, color = color }
+    local friend = id and C_GossipInfo and Try(C_GossipInfo.GetFriendshipReputation, id)
+    if type(friend) == "table" and (friend.friendshipFactionID or 0) > 0 then
+        rep.standing = friend.reaction or standing
+        if friend.nextThreshold then
+            rep.cur, rep.max = friend.standing - friend.reactionThreshold, friend.nextThreshold - friend.reactionThreshold
+        else
+            rep.cur, rep.max = 1, 0
+        end
+    elseif id and CR and CR.IsMajorFaction and Try(CR.IsMajorFaction, id) then
+        local m = C_MajorFactions and Try(C_MajorFactions.GetMajorFactionData, id)
+        if type(m) == "table" then
+            rep.standing = "Renown " .. (m.renownLevel or "")
+            rep.cur, rep.max, rep.color = m.renownReputationEarned or 0, m.renownLevelThreshold or 0, RENOWN_COLOR
+        end
+    end
+    rep.full = rep.max <= 0
+    rep.frac = rep.full and 1 or math.max(0, math.min(1, rep.cur / rep.max))
+    return rep
+end
+
+local function SetProgress(cd, p)
+    if p <= 0 then cd:Hide() return end
+    cd:Show()
+    p = math.min(p, 1)
+    if cd.Resume then pcall(cd.Resume, cd) end
+    cd:SetCooldown(GetTime() - (1 - p) * SPAN, SPAN)
+    if cd.Pause then pcall(cd.Pause, cd) end
+end
+
+local function Update(self)
+    local btn, w = self.button, self.wheel
+    if not btn then return end
+    local level, maxed, cur, max, rested = XPState()
+    btn.level:SetText(level or "")
+    local rep = RepState()
+    if rep and self.db.profile.preferXP and not maxed then rep = nil end
+    if maxed and not rep then
+        w.cd:Hide()
+        w.value:SetText("Max")
+        w.value:SetTextColor(1, 1, 1)
+        return
+    end
+    local c = rep and rep.color or (rested and rested > 0) and RESTED_COLOR or XP_COLOR
+    local frac = rep and rep.frac or cur / max
+    local r, g, b = C.FillColor(c[1], c[2], c[3])
+    w.cd:SetSwipeColor(r, g, b, 1)
+    if w:IsShown() then SetProgress(w.cd, frac) end
+    w.value:SetFormattedText("%d%%", math.floor(frac * 100))
+    w.value:SetTextColor(c[1] + (1 - c[1]) * 0.55, c[2] + (1 - c[2]) * 0.55, c[3] + (1 - c[3]) * 0.55)
+end
+
+local function ShowTooltip(self)
+    local level, maxed, cur, max, rested = XPState()
+    GameTooltip_SetDefaultAnchor(GameTooltip, self.button)
+    local t = C.Color("title")
+    GameTooltip:AddLine((LEVEL or "Level") .. " " .. (level or ""), t[1], t[2], t[3])
+    if maxed then
+        GameTooltip:AddLine(MAX_PLAYER_LEVEL_TEXT or "Max level", 1, 1, 1)
+    else
+        GameTooltip:AddDoubleLine(XP or "XP", string.format("%s / %s  (%.1f%%)",
+            BreakUpLargeNumbers(cur), BreakUpLargeNumbers(max), cur / max * 100), 1, 1, 1, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Remaining", BreakUpLargeNumbers(max - cur), 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+        if rested and rested > 0 then
+            GameTooltip:AddDoubleLine(TUTORIAL_TITLE26 or "Rested", string.format("%s  (%.0f%%)",
+                BreakUpLargeNumbers(rested), rested / max * 100), RESTED_COLOR[1], RESTED_COLOR[2], RESTED_COLOR[3],
+                RESTED_COLOR[1], RESTED_COLOR[2], RESTED_COLOR[3])
+        end
+    end
+    local rep = RepState()
+    if rep then
+        local c = rep.color
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine(rep.name, rep.standing, t[1], t[2], t[3],
+            c[1] + (1 - c[1]) * 0.4, c[2] + (1 - c[2]) * 0.4, c[3] + (1 - c[3]) * 0.4)
+        if not rep.full then
+            GameTooltip:AddDoubleLine(REPUTATION or "Reputation", string.format("%s / %s  (%.1f%%)",
+                BreakUpLargeNumbers(rep.cur), BreakUpLargeNumbers(rep.max), rep.frac * 100), 1, 1, 1, 1, 1, 1)
+        end
+        if not maxed then
+            GameTooltip:AddLine("Click: show " .. (self.db.profile.preferXP and "reputation" or "XP") .. " on the wheel", 0.6, 0.6, 0.6)
+        end
+    end
+    GameTooltip:Show()
+end
+
+local FADE = 0.25
+local function FadeTo(w, target)
+    w.target = target
+    if target > 0 then w:Show() end
+    w:SetScript("OnUpdate", function(f, elapsed)
+        local a = f:GetAlpha()
+        local step = elapsed / FADE
+        a = (f.target > a) and math.min(f.target, a + step) or math.max(f.target, a - step)
+        f:SetAlpha(a)
+        if a == f.target then
+            f:SetScript("OnUpdate", nil)
+            if a == 0 then f:Hide() end
+        end
+    end)
+end
+
+local CIRCLE = [[Interface\AddOns\GonkastUI\Media\Masks\circle.tga]]
+local function BuildWheel(self)
+    local me, map, ring = C.Get("minimap-medallion"), C.Get("minimap-map"), C.Get("minimap-ring")
+    if not (me and map) then return end
+    local g = C.Group("XPWheelGroup", "BOTTOMRIGHT", "MEDIUM")
+
+    local btn = CreateFrame("Frame", "GonkastUIXPButton", g)
+    C.Place(btn, nil, g, me)
+    btn:SetFrameLevel(g:GetFrameLevel() + 20)
+    btn:EnableMouse(true)
+    C.Image(btn, "minimap-medallion", "BACKGROUND", -6)
+    local disc = btn:CreateTexture(nil, "BACKGROUND")
+    C.ApplyTexture(disc, "fx/soft_disc")
+    disc:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    disc:SetSize(me.w * 0.78, me.h * 0.78)
+    btn.level = btn:CreateFontString(nil, "OVERLAY")
+    local le = C.Get("minimap-level")
+    C.StyleText(btn.level, le and le.font or 15)
+    C.Paint(btn.level, "title")
+    btn.level:SetJustifyH("CENTER")
+    btn.level:SetJustifyV("MIDDLE")
+    btn.level:SetPoint("CENTER", btn, "CENTER", 0, 1)
+    self.button = btn
+
+    local size = ring and math.floor(ring.w * C.Art("ringHole") * 2 + 0.5) or map.w
+    local cx, cy = map.x + map.w / 2, map.y + map.h / 2
+    local w = CreateFrame("Frame", nil, g)
+    C.Place(w, nil, g, { x = cx - size / 2, y = cy - size / 2, w = size, h = size })
+    w:SetFrameLevel(g:GetFrameLevel() + 2)
+    w:SetAlpha(0)
+    w:Hide()
+    local back = w:CreateTexture(nil, "BACKGROUND")
+    back:SetTexture(CIRCLE)
+    back:SetVertexColor(0.02, 0.018, 0.016, 1)
+    back:SetPoint("CENTER", w, "CENTER")
+    back:SetSize(size + 4, size + 4)
+    local frame = w:CreateTexture(nil, "ARTWORK")
+    frame:SetAllPoints(w)
+    C.ApplyTexture(frame, "skin/10_xp_wheel")
+
+    local cd = CreateFrame("Cooldown", nil, w)
+    local fill = size * C.Art("xpFill")
+    cd:SetSize(fill, fill)
+    cd:SetPoint("CENTER", w, "CENTER")
+    cd:SetFrameLevel(w:GetFrameLevel() + 1)
+    cd:SetSwipeTexture((C.Texture("skin/xp_fill_ring")))
+    cd:SetDrawEdge(false)
+    cd:SetDrawBling(false)
+    cd:SetHideCountdownNumbers(true)
+    cd:SetReverse(false)
+    w.cd = cd
+
+    local top = CreateFrame("Frame", nil, w)
+    top:SetAllPoints(w)
+    top:SetFrameLevel(cd:GetFrameLevel() + 2)
+    local channel = top:CreateTexture(nil, "BACKGROUND")
+    C.ApplyTexture(channel, "fx/ring_channel_shade")
+    channel:SetPoint("CENTER", w, "CENTER")
+    channel:SetSize(fill, fill)
+    local lip = top:CreateTexture(nil, "BACKGROUND", nil, 1)
+    C.ApplyTexture(lip, "fx/round_lip_shadow")
+    lip:SetAllPoints(w)
+    for k, d0 in ipairs({ { 1, 0.48 }, { 1, 0.56 }, { 0.8, 0.66 } }) do
+        local d = top:CreateTexture(nil, "BACKGROUND", nil, 1 + k)
+        C.ApplyTexture(d, "fx/soft_disc")
+        d:SetVertexColor(0, 0, 0, d0[1])
+        d:SetPoint("CENTER", w, "CENTER", 0, 0)
+        d:SetSize(size * d0[2], size * d0[2])
+    end
+    w.value = top:CreateFontString(nil, "OVERLAY")
+    C.StyleText(w.value, 26)
+    w.value:SetPoint("CENTER", w, "CENTER", 0, 0)
+    self.wheel = w
+
+    btn:SetScript("OnEnter", function()
+        FadeTo(w, 1)
+        Update(self)
+        ShowTooltip(self)
+    end)
+    btn:SetScript("OnMouseUp", function()
+        if not RepState() then return end
+        self.db.profile.preferXP = not self.db.profile.preferXP
+        Update(self)
+        ShowTooltip(self)
+    end)
+    btn:SetScript("OnLeave", function()
+        FadeTo(w, 0)
+        GameTooltip:Hide()
+    end)
+
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_EXHAUSTION",
+        "ENABLE_XP_GAIN", "DISABLE_XP_GAIN", "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    ev:SetScript("OnEvent", function() Update(self) end)
+    Update(self)
+end
+
+M.OnEnable = function(self)
+    if self.db.profile.hideBlizzard then
+        Quarantine(_G.StatusTrackingBarManager)
+        Quarantine(_G.MainStatusTrackingBarContainer)
+        Quarantine(_G.SecondaryStatusTrackingBarContainer)
+    end
+    if self.db.profile.xpWheel and not self.button then BuildWheel(self) end
+end
+
+M.Refresh = function(self)
+    Update(self)
+end

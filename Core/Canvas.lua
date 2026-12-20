@@ -1,0 +1,839 @@
+local Addon, ns = ...
+
+local C = {}
+ns.Canvas = C
+
+local SHADOW_OFFSET = 2
+local MEDIA = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
+
+local function Data() return ns.GetConfig("Canvas") end
+local function Textures() return ns.GetConfig("Textures") end
+
+C.Get = function(name)
+    local d = Data()
+    return d and d.el[name]
+end
+
+C.Skins = { { "walnut", "Walnut" }, { "iron", "Black Iron" } }
+C.SkinName = function(key)
+    for _, s in ipairs(C.Skins) do
+        if s[1] == key then return s[2] end
+    end
+end
+local skin
+C.Skin = function()
+    if skin then return skin end
+    local p = ns.db and ns.db.profile
+    local k = p and C.SkinName(p.skin) and p.skin or C.Skins[1][1]
+    if p then skin = k end
+    return k
+end
+C.SkinFile = function(file, other) return MEDIA .. "Theme\\" .. (other or C.Skin()) .. "\\" .. file end
+C.Art = function(field)
+    local d = ns.GetConfig("Skin")
+    return d and d[field]
+end
+
+C.PaintLine = function(tex, alpha)
+    local c = C.Art("line") or { 0.44, 0.46, 0.53 }
+    tex:SetColorTexture(c[1], c[2], c[3], alpha or 1)
+end
+
+C.Layout = function()
+    local p = ns.db and ns.db.profile
+    local l = p and p.layout
+    return (l == "split" or l == "corners" or l == "plates") and l or "classic"
+end
+C.BarMode = function()
+    local p = ns.db and ns.db.profile
+    local m = p and p.barMode
+    if m == "pad" then return _G.ConsolePort and "pad" or "paged" end
+    return m == "stacked" and "stacked" or "paged"
+end
+
+C.Texture = function(key, skin)
+    local tex = skin and ns.GetConfig("Textures", skin) or Textures()
+    local t = key and tex[key]
+    if not t then return end
+    return MEDIA .. t.path, 0, t.w / t.cw, 0, t.h / t.ch, t
+end
+
+C.FontFaces = {
+    friz = { name = "Friz Quadrata (the game and canvas font)", path = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF" },
+    morpheus = { name = "Morpheus (serif, medieval)", path = "Fonts\\MORPHEUS.TTF" },
+    arial = { name = "Arial Narrow (narrow, very readable)", path = "Fonts\\ARIALN.TTF" },
+    skurri = { name = "Skurri (decorative)", path = "Fonts\\SKURRI.TTF" },
+}
+C.FontFaceOrder = { "friz", "morpheus", "arial", "skurri" }
+C.FontStyles = {
+    outline = { name = "thin outline (readable everywhere)", flags = "OUTLINE", shadow = 0 },
+    soft = { name = "thin 1 px shadow", flags = "", shadow = 1 },
+}
+C.FontStyleOrder = { "outline", "soft" }
+C.TEXT = { small = 11, body = 12, head = 14, title = 16 }
+C.TextSize = function(size)
+    size = size or 12
+    if size > 24 then return size end
+    return size < 11.5 and 11 or size < 12.5 and 12 or size < 13.5 and 13 or size < 15 and 14 or size < 18 and 16 or 19
+end
+local SMALL_ALPHA = 0.85
+C.FontDefaults = { style = "outline", face = "friz", size = 0, palette = "parchment", alpha = 1 }
+
+C.FontLegacy = {
+    suave = "soft", fuerte = "outline", contorno = "outline", doble = "outline", strong = "outline", double = "outline",
+    pergamino = "parchment", oro = "gold", hueso = "bone", blanco = "white",
+}
+
+C.Palettes = {
+    parchment = { name = "light parchment (warm, most readable)",
+        text = { 0.96, 0.90, 0.77 }, title = { 1, 0.82, 0.36 }, sub = { 0.89, 0.80, 0.60 },
+        muted = { 0.82, 0.73, 0.56 }, done = { 0.70, 0.66, 0.58 }, ready = { 1, 0.82, 0.36 } },
+    gold = { name = "gold (more yellow, more Horde)",
+        text = { 1, 0.89, 0.62 }, title = { 1, 0.71, 0.24 }, sub = { 0.94, 0.81, 0.53 },
+        muted = { 0.85, 0.72, 0.47 }, done = { 0.70, 0.66, 0.58 }, ready = { 0.62, 0.85, 0.42 } },
+    bone = { name = "bone (almost white, slightly warm)",
+        text = { 0.94, 0.90, 0.82 }, title = { 0.95, 0.78, 0.42 }, sub = { 0.85, 0.80, 0.69 },
+        muted = { 0.73, 0.68, 0.58 }, done = { 0.70, 0.66, 0.58 }, ready = { 1, 0.82, 0.3 } },
+    white = { name = "canvas white (the old one)",
+        text = { 0.949, 0.941, 0.918 }, title = { 1, 0.82, 0.3 }, sub = { 0.847, 0.8, 0.69 },
+        muted = { 0.725, 0.678, 0.576 }, done = { 0.70, 0.66, 0.58 }, ready = { 1, 0.82, 0.3 } },
+}
+C.PaletteOrder = { "parchment", "gold", "bone", "white" }
+
+local styled = setmetatable({}, { __mode = "k" })
+
+local TEXT_VERSION = 3
+
+C.FontSettings = function()
+    local f = ns.db and ns.db.profile and ns.db.profile.font
+    local d = C.FontDefaults
+    if f and (f.canvasBase or 0) < TEXT_VERSION then
+        f.style, f.size, f.alpha = d.style, d.size, d.alpha
+        f.canvasBase = TEXT_VERSION
+    end
+    if f then
+        f.style = C.FontLegacy[f.style] or f.style
+        f.palette = C.FontLegacy[f.palette] or f.palette
+    end
+    return {
+        style = (f and C.FontStyles[f.style]) and f.style or d.style,
+        face = (f and C.FontFaces[f.face]) and f.face or d.face,
+        size = (f and tonumber(f.size)) or d.size,
+        palette = (f and C.Palettes[f.palette]) and f.palette or d.palette,
+        alpha = (f and tonumber(f.alpha)) or d.alpha,
+    }
+end
+
+C.Color = function(role)
+    local p = C.Palettes[C.FontSettings().palette]
+    return p[role] or p.text
+end
+
+C.Paint = function(fs, role)
+    if not fs then return end
+    local c = C.Color(role)
+    fs:SetTextColor(c[1], c[2], c[3])
+    fs.__gonkRole, fs.__gonkPainted = role, c
+    return fs
+end
+
+local restyleHooks = {}
+C.OnRestyle = function(fn) restyleHooks[#restyleHooks + 1] = fn end
+
+local function SameColor(fs, c)
+    local ok, r, g, b = pcall(fs.GetTextColor, fs)
+    local API = ns.API
+    if not (ok and API.IsSafeNumber(r) and API.IsSafeNumber(g) and API.IsSafeNumber(b)) then return false end
+    return math.abs(r - c[1]) < 0.01 and math.abs(g - c[2]) < 0.01 and math.abs(b - c[3]) < 0.01
+end
+
+C.SetFont = function(obj, size, k)
+    local set = C.FontSettings()
+    local style = C.FontStyles[set.style]
+    local px = math.max(10, C.TextSize(size) + set.size) * (k or 1)
+    obj:SetFont(C.FontFaces[set.face].path, px, style.flags)
+    obj:SetShadowColor(0, 0, 0, style.shadow > 0 and 1 or 0)
+    obj:SetShadowOffset(style.shadow, -style.shadow)
+    return px
+end
+
+local function ApplyStyle(fs, info)
+    pcall(function()
+        C.SetFont(fs, info.size, info.k)
+        fs:SetAlpha(C.FontSettings().alpha * (C.TextSize(info.size) <= C.TEXT.small and SMALL_ALPHA or 1))
+    end)
+end
+
+C.StyleText = function(fs, size)
+    if not fs then return end
+    local info = { size = size }
+    styled[fs] = info
+    ApplyStyle(fs, info)
+    return fs
+end
+
+C.TextScale = function(fs, k)
+    local info = fs and styled[fs]
+    if not info then return end
+    info.k = k
+    ApplyStyle(fs, info)
+end
+
+C.RestyleAll = function()
+    for fs, info in pairs(styled) do
+        pcall(function()
+            ApplyStyle(fs, info)
+            if fs.__gonkRole and fs.__gonkPainted and SameColor(fs, fs.__gonkPainted) then
+                C.Paint(fs, fs.__gonkRole)
+            end
+        end)
+    end
+    for _, fn in ipairs(restyleHooks) do pcall(fn) end
+end
+
+C.FontPath = function()
+    return C.FontFaces[C.FontSettings().face].path
+end
+
+local root
+local pending = false
+
+C.HudScale = function()
+    local p = ns.db and ns.db.profile
+    return math.min(1.2, math.max(0.6, p and tonumber(p.hudScale) or 0.8))
+end
+local rescaleHooks = {}
+C.OnRescale = function(fn) rescaleHooks[#rescaleHooks + 1] = fn end
+
+local function Rescale()
+    if not root then return end
+    if InCombatLockdown() then pending = true return end
+    pending = false
+    local d = Data()
+    local h = UIParent:GetHeight()
+    if not h or h <= 0 then return end
+    local s = h / d.height * C.HudScale()
+    root:SetScale(s)
+    root:SetSize(UIParent:GetWidth() / s, h / s)
+    root:ClearAllPoints()
+    root:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    for _, fn in ipairs(rescaleHooks) do pcall(fn) end
+end
+
+C.SetHudScale = function(v)
+    ns.db.profile.hudScale = math.min(1.2, math.max(0.6, v))
+    Rescale()
+end
+
+C.Root = function()
+    if root then return root end
+    root = CreateFrame("Frame", Addon .. "Root", UIParent)
+    root:SetFrameStrata("LOW")
+    Rescale()
+    root:RegisterEvent("UI_SCALE_CHANGED")
+    root:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    root:RegisterEvent("PLAYER_ENTERING_WORLD")
+    root:RegisterEvent("PLAYER_REGEN_ENABLED")
+    root:SetScript("OnEvent", function(_, event)
+        if event ~= "PLAYER_REGEN_ENABLED" or pending then Rescale() end
+        if event == "PLAYER_REGEN_ENABLED" then C.MovesAfterCombat() end
+    end)
+    return root
+end
+
+local AX = { LEFT = 0, CENTER = 0.5, RIGHT = 1 }
+local AY = { TOP = 0, CENTER = 0.5, BOTTOM = 1 }
+
+C.PIECES = {
+    player = { groups = { "PlayerGroup", "PlayerAurasGroup" } },
+    target = { groups = { "TargetGroup", "CornerTargetGroup", "TargetAurasGroup" }, with = { split = "player" } },
+    playercast = { groups = { "PlayerCastGroup" }, with = { classic = "player", split = "player", corners = "player" } },
+    targetcast = { groups = { "TargetCastGroup" }, with = { classic = "target", split = "target", corners = "target" } },
+    reserve = { groups = { "TargetReserveGroup" } },
+    focus = { groups = { "FocusGroup" }, with = { classic = "target", split = "player", corners = "player" } },
+    tot = { groups = { "TotGroup" }, with = "target" },
+    bars = { groups = { "ActionBarGroup" } },
+    pet = { groups = { "PetGroup" }, with = "bars" },
+    extra = { groups = { "ExtraAbilityGroup" } },
+    party = { groups = { "PartyGroup", "PartyAurasGroup" } },
+    raid = { groups = { "RaidGroup", "TestRaidGroup" } },
+    arena = { groups = { "ArenaGroup", "TestArenaGroup" } },
+    bosses = { groups = { "BossGroup" } },
+    bossbar = { groups = { "BossBarGroup" } },
+    tracker = { groups = { "TrackerGroup" } },
+    minimap = { groups = { "MinimapGroup", "XPWheelGroup", "MicroMenuGroup" } },
+    buffs = { groups = { "AurasGroup" } },
+    tooltip = { groups = { "TooltipGroup" } },
+    mirror = { groups = { "MirrorGroup" } },
+    errors = { groups = { "ErrorsGroup" } },
+}
+local pieceOf, liveGroups = {}, {}
+for key, p in pairs(C.PIECES) do
+    for _, n in ipairs(p.groups) do pieceOf[n] = key end
+end
+
+local liveLayout
+local function Moves(create)
+    local p = ns.db and ns.db.profile
+    if not p then return end
+    liveLayout = liveLayout or C.Layout()
+    if create then
+        p.moves = p.moves or {}
+        p.moves[liveLayout] = p.moves[liveLayout] or {}
+    end
+    return p.moves and p.moves[liveLayout]
+end
+C.PieceParent = function(key)
+    local w = C.PIECES[key] and C.PIECES[key].with
+    if type(w) == "table" then return w[liveLayout or C.Layout()] end
+    return w
+end
+C.Move = function(key)
+    local m = Moves()
+    m = m and m[key]
+    return m and tonumber(m[1]) or 0, m and tonumber(m[2]) or 0
+end
+C.TotalMove = function(key)
+    local x, y = 0, 0
+    while key do
+        local dx, dy = C.Move(key)
+        x, y, key = x + dx, y + dy, C.PieceParent(key)
+    end
+    return x, y
+end
+C.Moved = function(key)
+    local x, y = C.TotalMove(key)
+    return x ~= 0 or y ~= 0
+end
+
+local function ApplyMove(g)
+    local x, y = C.TotalMove(g.piece)
+    local dx, dy = x - (g.moveX or 0), y - (g.moveY or 0)
+    if dx == 0 and dy == 0 then return end
+    if g.place then g.moveX, g.moveY = x, y; return g.place() end
+    local point, rel, relPoint, ox, oy = g:GetPoint(1)
+    if not point then return end
+    local k = g:GetScale()
+    g.moveX, g.moveY = x, y
+    g:ClearAllPoints()
+    g:SetPoint(point, rel, relPoint, ox + dx / k, oy - dy / k)
+end
+
+local movesPending
+C.ApplyMoves = function()
+    movesPending = InCombatLockdown()
+    if movesPending then return end
+    for _, g in pairs(liveGroups) do ApplyMove(g) end
+end
+C.MovesAfterCombat = function() if movesPending then C.ApplyMoves() end end
+C.SetMove = function(key, x, y)
+    local m = Moves(true)
+    if not m then return end
+    m[key] = (x ~= 0 or y ~= 0) and { x, y } or nil
+    C.ApplyMoves()
+end
+C.PieceGroup = function(key)
+    for _, n in ipairs(C.PIECES[key].groups) do
+        if liveGroups[n] then return liveGroups[n] end
+    end
+end
+
+C.Group = function(name, anchor, strata)
+    local d = Data()
+    local parent = C.Root()
+    local f = CreateFrame("Frame", Addon .. name, parent)
+    f:SetSize(1, 1)
+    local v = anchor:match("^TOP") and "TOP" or anchor:match("^BOTTOM") and "BOTTOM" or "CENTER"
+    local h = anchor:match("LEFT$") and "LEFT" or anchor:match("RIGHT$") and "RIGHT" or "CENTER"
+    f:SetPoint("TOPLEFT", parent, anchor, -AX[h] * d.width, AY[v] * d.height)
+    f.canvasX, f.canvasY = 0, 0
+    if strata then f:SetFrameStrata(strata) end
+    if pieceOf[name] then
+        f.piece, liveGroups[name] = pieceOf[name], f
+        ApplyMove(f)
+    end
+    return f
+end
+
+C.Attach = function(g, where)
+    g.place = function()
+        local point, rel, relPoint, x, y = where()
+        if not point then return end
+        local mx, my = 0, 0
+        if g.piece then mx, my = C.TotalMove(g.piece); g.moveX, g.moveY = mx, my end
+        local k = g:GetScale()
+        g:ClearAllPoints()
+        g:SetPoint(point, rel, relPoint, x + mx / k, y - my / k)
+    end
+    g.place()
+    return g.place
+end
+
+C.Shift = function(g, dx, dy, anchor)
+    if anchor then
+        local d = Data()
+        local v = anchor:match("^TOP") and "TOP" or anchor:match("^BOTTOM") and "BOTTOM" or "CENTER"
+        local h = anchor:match("LEFT$") and "LEFT" or anchor:match("RIGHT$") and "RIGHT" or "CENTER"
+        g:ClearAllPoints()
+        g:SetPoint("TOPLEFT", C.Root(), anchor, -AX[h] * d.width, AY[v] * d.height)
+        g.moveX, g.moveY = nil, nil
+    end
+    local point, rel, relPoint, ox, oy = g:GetPoint(1)
+    if not point then return end
+    g:ClearAllPoints()
+    g:SetPoint(point, rel, relPoint, ox + (dx or 0), oy - (dy or 0))
+    if g.piece then ApplyMove(g) end
+end
+
+C.Place = function(region, name, parent, e)
+    e = e or C.Get(name)
+    if not e then return end
+    parent = parent or region:GetParent()
+    local px, py = parent.canvasX or 0, parent.canvasY or 0
+    region:ClearAllPoints()
+    region:SetPoint("TOPLEFT", parent, "TOPLEFT", e.x - px, -(e.y - py))
+    if e.w and e.w > 0 and e.h and e.h > 0 then
+        region:SetSize(e.w, e.h)
+    elseif e.w and e.w > 0 then
+        region:SetWidth(e.w)
+    end
+    region.canvasX, region.canvasY = e.x, e.y
+    return e
+end
+
+C.Frame = function(parent, name, template)
+    local f = CreateFrame(template and "Button" or "Frame", nil, parent, template)
+    C.Place(f, name, parent)
+    return f
+end
+
+local function ApplyTexture(tex, key)
+    local path, l, r, t, b = C.Texture(key)
+    if not path then return false end
+    tex:SetTexture(path)
+    tex:SetTexCoord(l, r, t, b)
+    return true
+end
+C.ApplyTexture = ApplyTexture
+
+C.AURA_GAP = 11
+C.NAME_EDGE = 3
+
+C.Emblem = function(tex, name, box)
+    if not (tex and box) then return false end
+    tex:SetTexture(ns.API.GetMedia("Icons\\Emblems\\" .. name))
+    tex:SetTexCoord(0, 1, 0, 1)
+    C.Place(tex, nil, nil, box)
+    if tex.shadow then tex.shadow:SetAlpha(0) end
+    return true
+end
+C.CLASS_EMBLEM = { worldboss = "boss", elite = "elite", rare = "rare", rareelite = "rare" }
+C.ClassEmblem = function(tex, cls, box)
+    local name = C.CLASS_EMBLEM[cls or ""]
+    if not tex then return name and true or false end
+    if name then C.Emblem(tex, name, box) end
+    tex:SetShown(name and true or false)
+    return name and true or false
+end
+
+C.ShadowAlpha = function()
+    local p = ns.db and ns.db.profile
+    local v = p and p.shadowAlpha
+    return type(v) == "number" and v or 1
+end
+C.InnerShadowOn = function()
+    local p = ns.db and ns.db.profile
+    return not (p and p.innerShadow == false)
+end
+
+local function PlaceMargin(tex, region, s, dy, grow)
+    local w, h = region:GetWidth(), region:GetHeight()
+    local g = grow or 0
+    tex:SetTexCoord(0, s.u, 0, s.v)
+    tex:ClearAllPoints()
+    tex:SetPoint("TOPLEFT", region, "TOPLEFT", -s.fx * w - g, s.fy * h + g - (dy or 0))
+    tex:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", s.fx * w + g, -s.fy * h - g - (dy or 0))
+end
+
+C.PLATE_INSET = 9
+local PLATE_EDGE = 22
+C.Plate = function(f)
+    local dir = C.SkinFile("")
+    local stone = f:CreateTexture(nil, "BACKGROUND", nil, 0)
+    stone:SetTexture(dir .. "tooltip_stone.tga")
+    f:SetScript("OnSizeChanged", function(_, w, h)
+        if not (ns.API.IsSafeNumber(w) and ns.API.IsSafeNumber(h)) or w <= 0 or h <= 0 then return end
+        local r = w / h / 2
+        local u, v = math.min(1, r) / 2, math.min(1, 1 / r) / 2
+        stone:SetTexCoord(0.5 - u, 0.5 + u, 0.5 - v, 0.5 + v)
+    end)
+    local U, V = { 0, 0.125, 0.875, 1 }, { 0, 0.25, 0.75, 1 }
+    local p = {}
+    for row = 1, 3 do
+        for col = 1, 3 do
+            if row ~= 2 or col ~= 2 then
+                local t = f:CreateTexture(nil, "BORDER")
+                t:SetTexture(dir .. "tooltip_frame.tga")
+                t:SetTexCoord(U[col], U[col + 1], V[row], V[row + 1])
+                p[row * 10 + col] = t
+            end
+        end
+    end
+    p[11]:SetPoint("TOPLEFT"); p[13]:SetPoint("TOPRIGHT")
+    p[31]:SetPoint("BOTTOMLEFT"); p[33]:SetPoint("BOTTOMRIGHT")
+    p[12]:SetPoint("TOPLEFT", p[11], "TOPRIGHT"); p[12]:SetPoint("BOTTOMRIGHT", p[13], "BOTTOMLEFT")
+    p[32]:SetPoint("TOPLEFT", p[31], "TOPRIGHT"); p[32]:SetPoint("BOTTOMRIGHT", p[33], "BOTTOMLEFT")
+    p[21]:SetPoint("TOPLEFT", p[11], "BOTTOMLEFT"); p[21]:SetPoint("BOTTOMRIGHT", p[31], "TOPRIGHT")
+    p[23]:SetPoint("TOPLEFT", p[13], "BOTTOMLEFT"); p[23]:SetPoint("BOTTOMRIGHT", p[33], "TOPRIGHT")
+    f.stone, f.corners = stone, { p[11], p[13], p[31], p[33] }
+end
+
+C.SizePlate = function(f, k)
+    for _, t in ipairs(f.corners) do t:SetSize(PLATE_EDGE * k, PLATE_EDGE * k) end
+    local i = (C.PLATE_INSET - 1) * k
+    f.stone:ClearAllPoints()
+    f.stone:SetPoint("TOPLEFT", f, "TOPLEFT", i, -i)
+    f.stone:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -i, i)
+end
+
+C.ShadowSize = function()
+    local p = ns.db and ns.db.profile
+    local v = p and p.shadowSize
+    return type(v) == "number" and v or 4
+end
+C.PlaceShadow = function(tex, region, s)
+    local g = C.ShadowSize()
+    PlaceMargin(tex, region, s, g * 0.5, g)
+end
+
+C.Shadow = function(owner, region, key, alpha)
+    local _, _, _, _, _, t = C.Texture(key)
+    if not (t and t.shadow) then return end
+    local s = t.shadow
+    local tex = owner:CreateTexture(nil, "BACKGROUND", nil, -8)
+    tex:SetTexture(MEDIA .. s.path)
+    if s.fx then
+        C.PlaceShadow(tex, region, s)
+        tex:SetAlpha((alpha or 1) * C.ShadowAlpha())
+        return tex
+    end
+    local sx, sy = region:GetWidth() / t.w, region:GetHeight() / t.h
+    tex:SetTexCoord(0, (t.w + 2 * s.m) / s.cw, 0, (t.h + 2 * s.m) / s.ch)
+    tex:SetPoint("TOPLEFT", region, "TOPLEFT", -s.m * sx, s.m * sy - SHADOW_OFFSET)
+    tex:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", s.m * sx, -s.m * sy - SHADOW_OFFSET)
+    local small = math.max(region:GetWidth(), region:GetHeight()) < 26
+    tex:SetAlpha((alpha or (small and 0.7 or 1)) * C.ShadowAlpha())
+    return tex
+end
+
+C.InnerShadow = function(owner, region, key, layer, sub)
+    if not (key and C.InnerShadowOn()) then return end
+    local path, l, r, t, b = C.Texture(key .. "_innershadow")
+    if not path then return end
+    local tex = owner:CreateTexture(nil, layer or "OVERLAY", nil, sub or 0)
+    tex:SetTexture(path)
+    tex:SetTexCoord(l, r, t, b)
+    tex:SetAllPoints(region)
+    tex:SetAlpha(C.ShadowAlpha())
+    return tex
+end
+
+C.SELECT_COLOR = { 1, 0.80, 0.28 }
+C.Select = function(owner, region, key, grow)
+    local _, _, _, _, _, t = C.Texture(key)
+    if not (t and t.select) then return end
+    local s, g = t.select, grow or 0
+    local tex = owner:CreateTexture(nil, "BACKGROUND", nil, -7)
+    tex:SetTexture(MEDIA .. s.path)
+    if s.fx then
+        PlaceMargin(tex, region, s, 0, g)
+    else
+        local w, h = s.w or t.w, s.h or t.h
+        local sx, sy = region:GetWidth() / w, region:GetHeight() / h
+        tex:SetTexCoord(0, (w + 2 * s.m) / s.cw, 0, (h + 2 * s.m) / s.ch)
+        tex:SetPoint("TOPLEFT", region, "TOPLEFT", -s.m * sx - g, s.m * sy + g)
+        tex:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", s.m * sx + g, -s.m * sy - g)
+    end
+    tex:SetVertexColor(unpack(C.SELECT_COLOR))
+    tex:Hide()
+    return tex
+end
+
+C.THREAT_COLOR = { 1, 0.16, 0.08 }
+C.Threat = function(owner, region, key)
+    local a, b = C.Select(owner, region, key, 2.5), C.Select(owner, region, key, 4)
+    if not (a and b) then return end
+    for _, t in ipairs({ a, b }) do t:SetVertexColor(unpack(C.THREAT_COLOR)) end
+    b:SetAlpha(0.55)
+    local on = false
+    return function(show)
+        show = show and true or false
+        if show == on then return end
+        on = show
+        a:SetShown(show); b:SetShown(show)
+    end
+end
+
+C.Image = function(parent, name, layer, sub, noShadow)
+    local e = C.Get(name)
+    if not (e and e.tex) then return end
+    local tex = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0)
+    C.Place(tex, name, parent, e)
+    ApplyTexture(tex, e.tex)
+    if not noShadow then tex.shadow = C.Shadow(parent, tex, e.tex) end
+    return tex
+end
+
+C.Text = function(parent, name, layer)
+    local e = C.Get(name)
+    if not e then return end
+    local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+    C.StyleText(fs, e.font or 12)
+    C.Paint(fs, "text")
+    fs:SetWordWrap(false)
+    local px, py = parent.canvasX or 0, parent.canvasY or 0
+    local align = e.align or "LEFT"
+    fs:SetJustifyH(align == "CENTER" and "CENTER" or align == "RIGHT" and "RIGHT" or "LEFT")
+    fs:SetJustifyV("TOP")
+    fs:ClearAllPoints()
+    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", e.x - px, -(e.y - py + (e.font or 12) * 0.1))
+    if e.w and e.w > 0 then fs:SetWidth(e.w) end
+    if e.text then fs:SetText(e.text) end
+    return fs
+end
+
+local EMPTY_DARK, EMPTY_ALPHA, FILL_ALPHA = 0.20, 0.88, 1
+C.Bar = function(parent, name)
+    local holder = C.Frame(parent, name)
+    if not holder then return end
+    holder.frameTex = C.Image(holder, name .. "-frame", "ARTWORK", 0)
+    local fe = C.Get(name .. "-fill")
+    if fe and fe.track then
+        local bar = CreateFrame("StatusBar", nil, holder)
+        bar:SetFrameLevel(holder:GetFrameLevel() + 1)
+        C.Place(bar, nil, holder, fe.track)
+        local path = C.Texture(fe.fillTex)
+        if path then bar:SetStatusBarTexture(path) end
+        if not fe.reverse then
+            local t = bar:GetStatusBarTexture()
+            if t then t:SetAlpha(FILL_ALPHA) end
+        end
+        if fe.reverse then
+            bar:SetReverseFill(true)
+            local barTex = bar:GetStatusBarTexture()
+            barTex:SetAlpha(0)
+            local clip = CreateFrame("Frame", nil, bar)
+            clip:SetClipsChildren(true)
+            clip:SetPoint("TOPLEFT", barTex, "TOPLEFT")
+            clip:SetPoint("BOTTOMRIGHT", barTex, "BOTTOMRIGHT")
+            local inner = CreateFrame("Frame", nil, clip)
+            inner:SetAllPoints(bar)
+            local art = inner:CreateTexture(nil, "ARTWORK")
+            art:SetAllPoints(inner)
+            if path then art:SetTexture(path) end
+            art:SetAlpha(FILL_ALPHA)
+            bar.art = art
+            hooksecurefunc(bar, "SetStatusBarColor", function(_, r, g, b, a)
+                art:SetVertexColor(r, g, b, a or 1)
+            end)
+            hooksecurefunc(bar, "SetStatusBarTexture", function(_, file)
+                if type(file) == "string" then art:SetTexture(file) end
+                local t = bar:GetStatusBarTexture()
+                if t then t:SetAlpha(0) end
+            end)
+        end
+        if path then
+            local bg = bar:CreateTexture(nil, "BACKGROUND", nil, -1)
+            bg:SetAllPoints(bar)
+            bg:SetTexture(path)
+            local function Dark(r, g, b)
+                local ok = pcall(function()
+                    bg:SetVertexColor(r * EMPTY_DARK, g * EMPTY_DARK, b * EMPTY_DARK, EMPTY_ALPHA)
+                end)
+                if not ok then bg:SetVertexColor(0.16, 0.14, 0.12, EMPTY_ALPHA) end
+            end
+            Dark(1, 1, 1)
+            hooksecurefunc(bar, "SetStatusBarColor", function(_, r, g, b) Dark(r, g, b) end)
+            bar.emptyBg = bg
+        end
+        local c = fe.color or { 1, 1, 1 }
+        C.SetFillColor(bar, c[1], c[2], c[3])
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(1)
+        local shadeLayer = CreateFrame("Frame", nil, bar)
+        shadeLayer:SetAllPoints(bar)
+        shadeLayer:SetFrameLevel(bar:GetFrameLevel() + 4)
+        local frameKey = (C.Get(name .. "-frame") or {}).tex
+        local shade = holder.frameTex and C.InnerShadow(shadeLayer, holder.frameTex, frameKey, "OVERLAY", 1)
+        if not shade then
+            shade = shadeLayer:CreateTexture(nil, "OVERLAY", nil, 1)
+            if not ApplyTexture(shade, (fe.fillTex or "") .. "_inner") then ApplyTexture(shade, "fx/fill_shade") end
+            shade:SetAllPoints(bar)
+        end
+        bar.shade = shade
+        local cut = CreateFrame("Frame", nil, bar)
+        cut:SetAllPoints(bar)
+        cut:SetFrameLevel(bar:GetFrameLevel() + 4)
+        cut:SetClipsChildren(true)
+        bar.cut = cut
+        local cutArt = CreateFrame("Frame", nil, cut)
+        cutArt:SetAllPoints(cut)
+        local edge = bar:GetStatusBarTexture()
+        if edge then
+            local a, b, dir = "LEFT", "RIGHT", 1
+            if fe.reverse then a, b, dir = "RIGHT", "LEFT", -1 end
+            local line = cutArt:CreateTexture(nil, "OVERLAY", nil, 1)
+            line:SetColorTexture(0, 0, 0, 0.85)
+            line:SetPoint("TOP" .. a, edge, "TOP" .. b, 0, 0)
+            line:SetPoint("BOTTOM" .. a, edge, "BOTTOM" .. b, 0, 0)
+            line:SetWidth(1.5)
+            local fade = cutArt:CreateTexture(nil, "OVERLAY", nil, 0)
+            fade:SetColorTexture(1, 1, 1, 1)
+            local dark, clear = CreateColor(0, 0, 0, 0.6), CreateColor(0, 0, 0, 0)
+            fade:SetGradient("HORIZONTAL", dir == 1 and dark or clear, dir == 1 and clear or dark)
+            fade:SetPoint("TOP" .. a, edge, "TOP" .. b, 0, 0)
+            fade:SetPoint("BOTTOM" .. a, edge, "BOTTOM" .. b, 0, 0)
+            fade:SetWidth(8)
+            if path then
+                local mask = cutArt:CreateMaskTexture()
+                mask:SetTexture(path, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                mask:SetAllPoints(bar)
+                line:AddMaskTexture(mask)
+                fade:AddMaskTexture(mask)
+            end
+        end
+        bar.baseColor = c
+        holder.bar = bar
+    end
+    local te = C.Get(name .. "-text")
+    if te then
+        local layer = CreateFrame("Frame", nil, holder)
+        layer:SetAllPoints(holder)
+        layer:SetFrameLevel(holder:GetFrameLevel() + 6)
+        layer.canvasX, layer.canvasY = holder.canvasX, holder.canvasY
+        holder.text = C.Text(layer, name .. "-text")
+        holder.textLayer = layer
+    end
+    return holder
+end
+
+local HEAL_COLOR, SHIELD_COLOR, SHIELD_EDGE = { 0.45, 0.90, 0.45, 0.55 }, { 0.62, 0.82, 1, 0.50 }, { 0.86, 0.95, 1, 0.95 }
+C.AddShield = function(bar)
+    if not bar or bar.extra then return end
+    local edge = bar:GetStatusBarTexture()
+    if not edge then return end
+    local src = bar.art or edge
+    local path, reverse = src:GetTexture(), bar:GetReverseFill() and true or false
+    local near, far = "LEFT", "RIGHT"
+    if reverse then near, far = far, near end
+    local clip = CreateFrame("Frame", nil, bar)
+    clip:SetAllPoints(bar.cut or bar)
+    clip:SetFrameLevel(bar:GetFrameLevel() + 3)
+    clip:SetClipsChildren(true)
+    local function Shape(owner, tex)
+        if not path then return end
+        local mask = owner:CreateMaskTexture()
+        mask:SetTexture(path, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(bar)
+        tex:AddMaskTexture(mask)
+    end
+    local function Layer(color, back)
+        local b = CreateFrame("StatusBar", nil, clip)
+        b:SetFrameLevel(clip:GetFrameLevel())
+        b:SetSize(bar:GetWidth(), bar:GetHeight())
+        b:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        b:SetStatusBarColor(color[1], color[2], color[3], color[4])
+        b:SetReverseFill(reverse ~= (back or false))
+        b:SetMinMaxValues(0, 1)
+        b:SetValue(0)
+        local t = b:GetStatusBarTexture()
+        Shape(b, t)
+        return b, t
+    end
+    local function Edge(b, t, side)
+        local box = CreateFrame("Frame", nil, b)
+        box:SetFrameLevel(b:GetFrameLevel())
+        box:SetClipsChildren(true)
+        box:SetPoint("TOPLEFT", t, "TOPLEFT")
+        box:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT")
+        local line = box:CreateTexture(nil, "OVERLAY")
+        line:SetColorTexture(SHIELD_EDGE[1], SHIELD_EDGE[2], SHIELD_EDGE[3], SHIELD_EDGE[4])
+        line:SetPoint("TOP" .. side, box, "TOP" .. side)
+        line:SetPoint("BOTTOM" .. side, box, "BOTTOM" .. side)
+        line:SetWidth(1.5)
+        Shape(box, line)
+        return box
+    end
+    local function After(b, tex)
+        b:SetPoint("TOP" .. near, tex, "TOP" .. far)
+        b:SetPoint("BOTTOM" .. near, tex, "BOTTOM" .. far)
+    end
+    local x = { clip = clip }
+    local healTex, shieldTex, overTex
+    x.heal, healTex = Layer(HEAL_COLOR)
+    After(x.heal, edge)
+    x.shield, shieldTex = Layer(SHIELD_COLOR)
+    After(x.shield, healTex)
+    x.shieldEdge = Edge(x.shield, shieldTex, far)
+    x.over, overTex = Layer(SHIELD_COLOR, true)
+    x.over:SetAllPoints(bar)
+    x.overEdge = Edge(x.over, overTex, near)
+    x.over:SetAlpha(0)
+    bar.extra = x
+end
+
+C.FILL_GAIN = 1.3
+C.FILL_SAT = 1.0
+C.FillColor = function(r, g, b)
+    local k, l = C.FILL_GAIN, (r + g + b) / 3
+    local function f(v) return math.max(0, math.min(1, (l + (v - l) * C.FILL_SAT) * k)) end
+    return f(r), f(g), f(b)
+end
+C.SetFillColor = function(bar, r, g, b)
+    bar:SetStatusBarColor(C.FillColor(r, g, b))
+end
+
+local CLASS_FILL = {
+    WARRIOR     = { 0.56, 0.44, 0.31 },
+    PALADIN     = { 0.62, 0.34, 0.46 },
+    HUNTER      = { 0.42, 0.55, 0.24 },
+    ROGUE       = { 0.66, 0.63, 0.30 },
+    PRIEST      = { 0.58, 0.57, 0.54 },
+    DEATHKNIGHT = { 0.55, 0.08, 0.15 },
+    SHAMAN      = { 0.03, 0.36, 0.62 },
+    MAGE        = { 0.18, 0.52, 0.62 },
+    WARLOCK     = { 0.38, 0.36, 0.66 },
+    MONK        = { 0.05, 0.56, 0.37 },
+    DRUID       = { 0.66, 0.33, 0.05 },
+    DEMONHUNTER = { 0.42, 0.14, 0.56 },
+    EVOKER      = { 0.13, 0.42, 0.34 },
+}
+C.ClassFill = function(unit)
+    local ok, _, class = pcall(UnitClass, unit)
+    if not (ok and ns.API.IsSafeString(class)) then return end
+    return C.ClassFillOf(class)
+end
+C.ClassFillOf = function(class)
+    if CLASS_FILL[class] then return CLASS_FILL[class] end
+    local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if cc then return { cc.r * 0.65, cc.g * 0.65, cc.b * 0.65 } end
+end
+
+C.PaintClass = function(fs, unit)
+    return (pcall(function()
+        local _, class = UnitClass(unit)
+        local c
+        if ns.API.IsSafeString(class) then c = RAID_CLASS_COLORS[class] else c = C_ClassColor.GetClassColor(class) end
+        fs:SetTextColor(c.r, c.g, c.b)
+    end))
+end
+
+C.Tint = function(fillName)
+    local fe = C.Get(fillName)
+    return fe and fe.color
+end
+
+C.SampleText = function(name)
+    local e = C.Get(name)
+    return e and e.text
+end

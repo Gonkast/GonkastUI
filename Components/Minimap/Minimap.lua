@@ -194,6 +194,276 @@ local function SetupMail(self)
     self.mail = b
 end
 
+local DRAWER = { angle = 38, size = 29, slot = 25, step = 34, row = 32, padX = 10.5, padY = 9.5, dx = 20, dy = 18, icon = 0.62 }
+local NOT_ADDON = { "^MiniMap", "^Minimap", "^GameTime", "^TimeManager", "^QueueStatus", "^LFG", "LandingPage",
+    "^Garrison", "^Expansion", "^GonkastUI", "^AddonCompartment", "^LibDBIcon", "[Pp]in" }
+local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+local function Noop() end
+
+local function Plain(text)
+    if type(text) ~= "string" then return "" end
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("%s", ""):lower())
+end
+
+local function Tip(owner, text)
+    GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+    GameTooltip:SetText(text or "", 1, 1, 1)
+    GameTooltip:Show()
+end
+
+local function IsAddonButton(f)
+    if type(f) ~= "table" or type(f.GetObjectType) ~= "function" or f:GetObjectType() ~= "Button" then return false end
+    local name = f:GetName()
+    if type(name) ~= "string" or f:IsProtected() then return false end
+    for _, p in ipairs(NOT_ADDON) do
+        if name:find(p) then return false end
+    end
+    if not (f:GetScript("OnClick") or f:GetScript("OnMouseUp") or f:GetScript("OnMouseDown")) then return false end
+    local w, h = f:GetSize()
+    return ns.API.IsSafeNumber(w) and ns.API.IsSafeNumber(h) and w >= 16 and w <= 48 and h >= 16 and h <= 48
+end
+
+local function SetIcon(tex, icon, coords)
+    tex:SetTexCoord(0, 1, 0, 1)
+    if type(icon) == "string" and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(icon) then
+        tex:SetAtlas(icon)
+        return
+    end
+    tex:SetTexture(icon or QUESTION)
+    if type(coords) == "table" and coords[4] then tex:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) end
+end
+
+local function Medallion(f)
+    local key = "skin/06_circular_medallion"
+    local back = f:CreateTexture(nil, "ARTWORK")
+    back:SetAllPoints(f)
+    C.ApplyTexture(back, key)
+    C.Shadow(f, back, key)
+    return back, key
+end
+
+local function NewSlot(d, sortKey, visible)
+    local slot = CreateFrame("Frame", nil, d.panel)
+    slot:SetSize(DRAWER.slot, DRAWER.slot)
+    slot:SetFrameLevel(d.panel:GetFrameLevel() + 2)
+    Medallion(slot)
+    slot.sortKey, slot.visible = sortKey, visible
+    d.list[#d.list + 1] = slot
+    table.sort(d.list, function(x, y) return x.sortKey < y.sortKey end)
+    return slot
+end
+
+local function DrawerLayout(self)
+    local d = self.drawer
+    local shown = {}
+    for _, slot in ipairs(d.list) do
+        local on = slot.visible() and true or false
+        slot:SetShown(on)
+        if on then
+            shown[#shown + 1] = slot
+            if slot.icon and slot.entry then SetIcon(slot.icon, slot.entry.icon()) end
+        end
+    end
+    local n = #shown
+    d.button:SetShown(n > 0)
+    if n == 0 then d.panel:Hide() return end
+    local cols = n <= 8 and math.min(n, 4) or math.ceil(n / 2)
+    local rows = math.ceil(n / cols)
+    d.panel:SetSize(2 * DRAWER.padX + (cols - 1) * DRAWER.step + DRAWER.slot, 2 * DRAWER.padY + (rows - 1) * DRAWER.row + DRAWER.slot)
+    for i, slot in ipairs(shown) do
+        local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+        slot:ClearAllPoints()
+        slot:SetPoint("TOPLEFT", d.panel, "TOPLEFT", DRAWER.padX + col * DRAWER.step, -(DRAWER.padY + row * DRAWER.row))
+    end
+end
+
+local function AddEntry(self, key, e)
+    local d = self.drawer
+    if d.keys[key] then return end
+    d.keys[key] = true
+    local slot = NewSlot(d, Plain(e.text), e.shown or function() return true end)
+    local b = CreateFrame("Button", nil, slot)
+    local s = DRAWER.slot * DRAWER.icon
+    b:SetSize(s, s)
+    b:SetPoint("CENTER", slot, "CENTER", 0, 0)
+    b:SetFrameLevel(slot:GetFrameLevel() + 2)
+    b:RegisterForClicks("AnyUp")
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints(b)
+    local m = b:CreateMaskTexture()
+    m:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    m:SetAllPoints(b)
+    icon:AddMaskTexture(m)
+    local glow = slot:CreateTexture(nil, "OVERLAY")
+    glow:SetAllPoints(slot)
+    C.ApplyTexture(glow, "skin/06_circular_medallion")
+    glow:SetBlendMode("ADD")
+    glow:SetAlpha(0)
+    b:SetScript("OnClick", function(f, mouse)
+        GameTooltip_Hide()
+        d.panel:Hide()
+        e.click(f, mouse)
+    end)
+    b:SetScript("OnEnter", function(f) glow:SetAlpha(0.35) e.enter(f) end)
+    b:SetScript("OnLeave", function(f) glow:SetAlpha(0) e.leave(f) end)
+    slot.icon, slot.entry, slot.button = icon, e, b
+    SetIcon(icon, e.icon())
+end
+
+local function FromLDB(name, button)
+    local o = button.dataObject
+    if type(o) ~= "table" then return end
+    local text = o.label or name
+    return {
+        text = text,
+        icon = function() return o.icon, o.iconCoords end,
+        click = function(f, mouse) if o.OnClick then o.OnClick(f, mouse) end end,
+        enter = function(f)
+            if o.OnTooltipShow then
+                GameTooltip:SetOwner(f, "ANCHOR_LEFT")
+                o.OnTooltipShow(GameTooltip)
+                GameTooltip:Show()
+            elseif o.OnEnter then
+                o.OnEnter(f)
+            else
+                Tip(f, text)
+            end
+        end,
+        leave = function(f)
+            if o.OnLeave then o.OnLeave(f) end
+            GameTooltip_Hide()
+        end,
+        shown = function() return not (button.db and button.db.hide) end,
+    }
+end
+
+local function FromCompartment(info)
+    return {
+        text = info.text,
+        icon = function() return info.icon end,
+        click = function(_, mouse) if info.func then info.func(nil, { buttonName = mouse }, nil) end end,
+        enter = function(f)
+            if info.funcOnEnter then info.funcOnEnter(f) else Tip(f, info.text) end
+        end,
+        leave = function(f)
+            if info.funcOnLeave then info.funcOnLeave(f) end
+            GameTooltip_Hide()
+        end,
+    }
+end
+
+local function Adopt(self, b)
+    local d = self.drawer
+    if d.keys[b] or not IsAddonButton(b) then return end
+    d.keys[b] = true
+    local slot = NewSlot(d, Plain(b:GetName()), function() return b:IsShown() end)
+    local w = b:GetWidth()
+    b:SetParent(slot)
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", slot, "CENTER", 0, 0)
+    b.SetPoint, b.ClearAllPoints, b.SetParent, b.SetAllPoints = Noop, Noop, Noop, Noop
+    b:SetFrameStrata(d.panel:GetFrameStrata())
+    b:SetFrameLevel(slot:GetFrameLevel() + 2)
+    if ns.API.IsSafeNumber(w) and w > 0 then b:SetScale(DRAWER.slot * 0.8 / w) end
+    b:SetScript("OnDragStart", nil)
+    b:SetScript("OnDragStop", nil)
+    b:RegisterForDrag()
+    b:HookScript("OnShow", function() DrawerLayout(self) end)
+    b:HookScript("OnHide", function() DrawerLayout(self) end)
+end
+
+local function HideLDB(b)
+    if b.__gonkHidden then return end
+    b.__gonkHidden = true
+    b:SetParent(ns.Hider)
+end
+
+local function CollectButtons(self)
+    local d = self.drawer
+    if not d then return end
+    local lib = _G.LibStub and _G.LibStub("LibDBIcon-1.0", true)
+    local taken = {}
+    if lib then
+        for name, b in pairs(lib.objects or {}) do
+            local e = FromLDB(name, b)
+            if e then
+                AddEntry(self, b, e)
+                HideLDB(b)
+                taken[Plain(name)] = true
+                if b.compartmentData then d.keys[b.compartmentData] = true end
+            end
+        end
+        if not d.libHooked and lib.RegisterCallback then
+            d.libHooked = true
+            lib.RegisterCallback(d, "LibDBIcon_IconCreated", function() CollectButtons(self) end)
+        end
+    end
+    local cf = _G.AddonCompartmentFrame
+    if cf and type(cf.registeredAddons) == "table" then
+        for _, info in ipairs(cf.registeredAddons) do
+            if type(info) == "table" and type(info.text) == "string" and not taken[Plain(info.text)] then
+                AddEntry(self, info, FromCompartment(info))
+            end
+        end
+        if not d.cfHooked and type(cf.RegisterAddon) == "function" then
+            d.cfHooked = true
+            hooksecurefunc(cf, "RegisterAddon", function() CollectButtons(self) end)
+        end
+    end
+    for _, f in ipairs({ Minimap:GetChildren() }) do Adopt(self, f) end
+    DrawerLayout(self)
+end
+
+local function SetupDrawer(self)
+    if self.drawer then return end
+    local ring = C.Get("minimap-ring") or { x = 1644, y = 742, w = 228, h = 228 }
+    local a = math.rad(DRAWER.angle)
+    local cx = ring.x + ring.w / 2 + math.cos(a) * ring.w / 2
+    local cy = ring.y + ring.h / 2 + math.sin(a) * ring.h / 2
+    local s = DRAWER.size
+    local t = CreateFrame("Button", "GonkastUIAddonsButton", self.deco)
+    C.Place(t, nil, self.deco, { x = cx - s / 2, y = cy - s / 2, w = s, h = s })
+    t:SetFrameLevel(self.deco:GetFrameLevel() + 10)
+    local back, key = Medallion(t)
+    local glow = t:CreateTexture(nil, "OVERLAY", nil, 1)
+    glow:SetAllPoints(back)
+    C.ApplyTexture(glow, key)
+    glow:SetBlendMode("ADD")
+    glow:SetAlpha(0)
+    local c = C.Color("title") or { 0.91, 0.67, 0.31 }
+    for i = 0, 3 do
+        local q = t:CreateTexture(nil, "OVERLAY", nil, 2)
+        q:SetColorTexture(c[1], c[2], c[3], 1)
+        q:SetSize(s * 0.15, s * 0.15)
+        q:SetPoint("CENTER", t, "CENTER", (i % 2 == 0 and -1 or 1) * s * 0.1, (i < 2 and 1 or -1) * s * 0.1)
+    end
+    local p = CreateFrame("Frame", "GonkastUIAddonDrawer", self.deco)
+    p:SetFrameStrata("HIGH")
+    p:SetPoint("TOPRIGHT", self.deco, "TOPLEFT", cx + DRAWER.dx, -(cy + DRAWER.dy))
+    C.Plate(p, "tooltip_thin", 18, 5)
+    C.SizePlate(p, 1)
+    p.stone:SetVertexColor(0.62, 0.62, 0.62)
+    p:EnableMouse(true)
+    p:Hide()
+    if type(UISpecialFrames) == "table" then tinsert(UISpecialFrames, "GonkastUIAddonDrawer") end
+    t:SetScript("OnClick", function() p:SetShown(not p:IsShown()) end)
+    t:SetScript("OnEnter", function(f)
+        glow:SetAlpha(0.35)
+        GameTooltip:SetOwner(f, "ANCHOR_LEFT")
+        GameTooltip:SetText("AddOns", 1, 1, 1)
+        GameTooltip:AddLine("Click to show the addon buttons.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    t:SetScript("OnLeave", function()
+        glow:SetAlpha(0)
+        GameTooltip_Hide()
+    end)
+    t:Hide()
+    self.drawer = { button = t, panel = p, keys = {}, list = {} }
+    CollectButtons(self)
+end
+
 M.OnEnable = function(self)
     if not Minimap then return end
     self.mapBox = MapBox()
@@ -268,6 +538,7 @@ M.OnEnable = function(self)
     UpdateStats(self)
     SetupEye(self)
     SetupMail(self)
+    SetupDrawer(self)
     C.OnRestyle(function() UpdateZone(self) end)
     C_Timer.NewTicker(1, function() UpdateStats(self) end)
 
@@ -278,15 +549,15 @@ M.OnEnable = function(self)
     end
     HideLanding()
     ev:SetScript("OnEvent", function(_, event)
-        if event == "ADDON_LOADED" then HideLanding() return end
+        if event == "ADDON_LOADED" then HideLanding() CollectButtons(self) return end
         if event == "PLAYER_REGEN_ENABLED" then
             if self.pendingFit then FitMap(self) end
             if self.pendingEye then PlaceEye(self) end
         else
             UpdateZone(self)
             if event == "PLAYER_ENTERING_WORLD" then
-                FitMap(self) PlaceEye(self) HideLanding()
-                C_Timer.After(2, HideLanding)
+                FitMap(self) PlaceEye(self) HideLanding() CollectButtons(self)
+                C_Timer.After(2, function() HideLanding() CollectButtons(self) end)
             end
         end
     end)

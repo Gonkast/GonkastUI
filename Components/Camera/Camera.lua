@@ -1,4 +1,5 @@
 local _, ns = ...
+local API = ns.API
 
 local M = ns:NewModule("Camera")
 M.label = "Dynamic camera"
@@ -170,24 +171,29 @@ local function Push(by)
     if by < 0 then CameraZoomIn(-by) else CameraZoomOut(by) end
 end
 
-local function ZoomIsBack(el)
+local function ZoomBack(el)
+    if talk.home then return true end
     local live = GetCameraZoom()
-    if math.abs(live - (talk.live or -1)) > 0.002 then
-        talk.live, talk.calm = live, 0
-        return false
+    if not live then return true end
+    if not talk.from then talk.from, talk.sent, talk.calm, talk.speed.zoom = live, 0, 0, 0 end
+    local gap = talk.base - live
+    if math.abs(gap) < 0.01 then talk.home = true return true end
+    local asked = talk.last or 0
+    if talk.live and math.abs(asked) > 0.005 and math.abs(live - talk.live) < math.abs(asked) * 0.1 then
+        talk.calm = talk.calm + el
+        if talk.calm >= CALM then
+            Push(talk.base - talk.from - talk.sent)
+            talk.home = true
+            return true
+        end
+    else
+        talk.calm = 0
     end
-    talk.calm = talk.calm + el
-    if talk.calm < CALM then return false end
-    local gap, last = talk.base - live, talk.push
-    if math.abs(gap) < 0.01 then return true end
-    if last and math.abs(gap) > math.abs(last) * 0.9 then
-        Push(-last)
-        return true
-    end
-    talk.tries = (talk.tries or 0) + 1
-    if talk.tries > 10 then return true end
-    talk.push, talk.calm = gap, 0
-    Push(gap)
+    talk.live = live
+    local step = Damp("zoom", live, talk.base, GO_BACK, el) - live
+    if step * gap < 0 then step = 0 elseif math.abs(step) > math.abs(gap) then step = gap end
+    talk.sent, talk.last = talk.sent + step, step
+    Push(step)
     return false
 end
 
@@ -226,7 +232,8 @@ end
 local function TalkTick(self, el)
     el = math.min(el, 0.05)
     if _G.DUIQuestFrame:IsShown() and not IsMounted() then
-        talk.closed, talk.live, talk.push, talk.tries = nil, nil, nil, nil
+        if talk.from then talk.zoom, talk.speed.zoom = GetCameraZoom() or talk.zoom, 0 end
+        talk.closed, talk.live, talk.from, talk.sent, talk.last, talk.home = nil, nil, nil, nil, nil, nil
         local zoom = math.min(talk.base, TALK_ZOOM)
         TalkZoom(zoom, GO_IN, el)
         Ease("test_cameraOverShoulder", Side() * REACH * zoom, GO_IN, el)
@@ -236,10 +243,58 @@ local function TalkTick(self, el)
     end
     talk.closed = (talk.closed or 0) + el
     if talk.closed < LINGER then return end
-    local there = TalkZoom(talk.base, GO_BACK, el)
+    local there = ZoomBack(el)
     local a = Ease("test_cameraOverShoulder", tonumber(talk.shoulder) or 0, GO_BACK, el)
     local b, c = Ease(TALK_YAW, 0, GO_BACK, el), Ease(TALK_PITCH, 0, GO_BACK, el)
-    if there and ZoomIsBack(el) and a and b and c or talk.closed > GIVE_UP then EndTalk(self) end
+    if there and a and b and c or talk.closed > GIVE_UP then EndTalk(self) end
+end
+
+local FAREWELL, PATIENCE, RECENT = 0.1, 0.4, 0.3
+local NEXT_PAGE = { GOSSIP_SHOW = true, QUEST_GREETING = true, QUEST_DETAIL = true, QUEST_PROGRESS = true, QUEST_COMPLETE = true }
+local MENU = { HandleGossip = true, HandleQuestGreeting = true }
+local closer = CreateFrame("Frame")
+closer:Hide()
+
+local function StillTalking()
+    local is, kind = C_PlayerInteractionManager and C_PlayerInteractionManager.IsInteractingWithNpcOfType, Enum.PlayerInteractionType
+    if not (is and kind) then return true end
+    return API.SafeBool(is, kind.Gossip) or API.SafeBool(is, kind.QuestGiver)
+end
+
+local function Lag()
+    local ok, _, _, _, world = pcall(GetNetStats)
+    return ok and API.IsSafeNumber(world) and math.min(world / 1000, 0.5) or 0.1
+end
+
+local function CloseTick(_, el)
+    local f = _G.DUIQuestFrame
+    closer.t = closer.t + el
+    if not f:IsShown() then closer:Hide() return end
+    local more = API.IsSafeNumber(f.numAvailableQuests) and f.numAvailableQuests > 1
+    if closer.t < (more and PATIENCE or FAREWELL) + Lag() then return end
+    if StillTalking() and (MENU[f.handler] or closer.t < PATIENCE + 2 * Lag()) then
+        if closer.t > 3 then closer:Hide() end
+        return
+    end
+    closer:Hide()
+    pcall(f.HideUI, f)
+end
+
+local function WatchClose(self)
+    for name in pairs(NEXT_PAGE) do pcall(closer.RegisterEvent, closer, name) end
+    closer:RegisterEvent("QUEST_FINISHED")
+    closer:SetScript("OnUpdate", CloseTick)
+    closer:SetScript("OnEvent", function(_, event)
+        if NEXT_PAGE[event] then
+            closer.page = GetTime()
+            closer:Hide()
+            return
+        end
+        if not (self:IsEnabled() and self.db.profile.talk and _G.DUIQuestFrame:IsShown()) then return end
+        if closer.page and GetTime() - closer.page < RECENT then return end
+        closer.t = 0
+        closer:Show()
+    end)
 end
 
 local function WatchTalk(self)
@@ -247,6 +302,7 @@ local function WatchTalk(self)
     if not f or self.talkHooked then return end
     self.talkHooked = true
     talker:SetScript("OnUpdate", function(_, el) TalkTick(self, el) end)
+    WatchClose(self)
     f:HookScript("OnShow", function() StartTalk(self) end)
     f:HookScript("OnHide", function()
         if not talk and self:IsEnabled() and CameraOn(self) then Shoulder(self) end

@@ -275,17 +275,6 @@ M.Visual = function(name, parent, unit, box)
     f.unit = unit
     return f
 end
-M.Unmirrored = function(on, fn)
-    local undo = {}
-    if on then
-        for _, n in ipairs({ "player-health-left-fill", "player-power-left-fill" }) do
-            local e = C.Get(n)
-            if e then undo[e] = e.reverse or false; e.reverse = nil end
-        end
-    end
-    fn()
-    for e, v in pairs(undo) do e.reverse = v or nil end
-end
 M.PLATE_K = 0.84
 M.ScalePlateText = function(t)
     for _, fs in ipairs({ t.name or false, t.health and t.health.text or false, t.power and t.power.text or false }) do
@@ -322,7 +311,7 @@ local function BuildPlayer(self)
     p.nameL = C.Text(b, "player-name-left")
     p.nameR = C.Text(b, "player-name-right")
     CenterName(b, p.nameL, "player-health-left-text", "player-name-left", p.split and "LEFT" or nil)
-    CenterName(b, p.nameR, "player-health-right-text", "player-name-right", p.split and "RIGHT" or nil)
+    CenterName(b, p.nameR, "player-health-right-text", "player-name-right", (p.split or plates) and "RIGHT" or nil)
     p.manaColor = (C.Get("player-power-left-fill") or {}).color or { 0.12, 0.2, 0.59 }
 
     local pf, he, ringLayer = BuildPortrait(b, p)
@@ -340,8 +329,7 @@ local function BuildPlayer(self)
         for _, r in ipairs({ p.healthL, p.powerL, p.nameL }) do if r then r:Hide() end end
         local dx, dy = CornerPlayerShift()
         if plates then
-            p.nameR:Hide()
-            M.ScalePlateText({ health = p.healthR, power = p.powerR })
+            M.ScalePlateText({ name = p.nameR, health = p.healthR, power = p.powerR })
         else
             C.Shift(g, dx, dy, "BOTTOMLEFT")
         end
@@ -739,10 +727,8 @@ local function BuildCornerTarget(self)
     local b = (plates and M.Visual or UnitButton)("GonkastUITargetFrame", g, "target", box)
     if plates then b:Hide() else RegisterUnitWatch(b) end
     local t = { button = b, corner = true, plates = plates }
-    M.Unmirrored(plates, function()
-        t.health = HealthBar(b, "player-health-left")
-        t.power = C.Bar(b, "player-power-left")
-    end)
+    t.health = HealthBar(b, "player-health-left")
+    t.power = C.Bar(b, "player-power-left")
     t.name = C.Text(b, "player-name-left")
     CenterName(b, t.name, "player-health-left-text", "player-name-left", plates and "LEFT" or nil)
     t.normal = { health = t.health, name = t.name }
@@ -784,6 +770,16 @@ local function TargetIsBoss()
     end
     local ok, cls = pcall(UnitClassification, "target")
     return ok and API.IsSafeString(cls) and cls == "worldboss" or false
+end
+
+local function UpdateTargetBadge(t)
+    if not (t and t.faction) then return end
+    if not t.plates then return UpdateFactionBadge(t, nil, "target") end
+    if API.SafeBool(UnitIsPlayer, "target") then return UpdateFactionBadge(t, false, "target") end
+    local ok, cls = pcall(UnitClassification, "target")
+    cls = TargetIsBoss() and "worldboss" or ok and API.IsSafeString(cls) and cls or nil
+    C.ClassEmblem(t.faction, cls, C.Get("player-faction"))
+    if t.faction.shadow then t.faction.shadow:Hide() end
 end
 
 local function SetTargetMode(t, boss)
@@ -846,7 +842,7 @@ local function UpdateTargetInfo(t)
     if t.corner and t.model then
         t.reactionColor = c
         PaintPortrait(t, "target")
-        UpdateFactionBadge(t, nil, "target")
+        UpdateTargetBadge(t)
     end
 
     if t.class then M.PaintClass(t, "worldboss", isBoss) end
@@ -922,7 +918,7 @@ end
 local function BuildSmall(self, d)
     local names = { d.key == "pet" and "pet-health" or d.key .. "-health", d.key .. "-name" }
     if not C.Get(names[1]) then return end
-    if d.key == "tot" and M.Plates() then return end
+    if (d.key == "tot" or d.key == "pet") and M.Plates() then return end
     local g = C.Group(d.key:gsub("^%l", string.upper) .. "Group", d.group)
     if d.key == "pet" and C.BarMode() == "stacked" then
         local ph, a1, a8 = C.Get("pet-health"), C.Get("action-1"), C.Get("action-8")
@@ -1322,7 +1318,7 @@ local function OnUnitEvent(self, event, unit)
         elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
             UpdateTargetPower(self.target)
         elseif event == "UNIT_FLAGS" then
-            UpdateFactionBadge(self.target, nil, "target")
+            UpdateTargetBadge(self.target)
         else
             UpdateTargetInfo(self.target)
             if event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_MODEL_CHANGED" then UpdatePortrait(self.player) end
@@ -1881,7 +1877,10 @@ M.OnEnable = function(self)
             uf:RegisterUnitEvent(ev, unit)
         end
         for ev in pairs(HEALTH_EVENTS) do pcall(uf.RegisterUnitEvent, uf, ev, unit) end
-        if unit == "target" and self.target and self.target.corner then uf:RegisterUnitEvent("UNIT_FLAGS", unit) end
+        if unit == "target" and self.target and self.target.corner then
+            uf:RegisterUnitEvent("UNIT_FLAGS", unit)
+            uf:RegisterUnitEvent("UNIT_CLASSIFICATION_CHANGED", unit)
+        end
         local party = unit:match("^party") ~= nil
         if party then
             uf:RegisterUnitEvent("UNIT_FLAGS", unit)

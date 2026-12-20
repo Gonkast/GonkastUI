@@ -12,7 +12,7 @@ local Mixin = Mixin
 local C_Timer = C_Timer
 -- luacheck: pop
 
-local ASSETS = "Interface\\Addons\\Glass\\Glass\\Assets\\Tabs\\" -- the edit box styles use the tab shapes
+local ASSETS = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Tabs\\" -- the edit box styles use the tab shapes
 local SLICE_MARGIN = 8 -- size of the rounded corners in the shape files
 
 -- Sets a rounded shape that keeps its corners however wide the box is

@@ -56,10 +56,12 @@ Components\Auras\Auras.lua
 Components\GroupAlerts\GroupAlerts.lua
 Components\Bags\Bags.lua
 Components\MicroMenu\MicroMenu.lua
+Components\Radial\Radial.lua
 Components\Minimap\Minimap.lua
 Components\GameMenu\GameMenu.lua
 Components\Tooltip\Tooltip.lua
 Components\PlateHUD\PlateHUD.lua
+Components\PlateHUD\CombatText.lua
 Components\Fader\Fader.lua
 Components\Camera\Camera.lua
 Components\TestMode\TestMode.lua

@@ -2,4 +2,7 @@
     <Binding name="GONKASTUI_OPTIONS" header="GONKASTUI" category="ADDONS">
         GonkastUI_ToggleOptions()
     </Binding>
+    <Binding name="GONKASTUI_RADIAL" runOnUp="true" category="ADDONS">
+        GonkastUI_Radial(keystate)
+    </Binding>
 </Bindings>

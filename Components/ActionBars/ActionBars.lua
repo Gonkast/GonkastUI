@@ -235,6 +235,14 @@ local function PetBox(i)
         return { x = cx + side - 83 + ((i - 1) % 5) * 34, y = (a1 and a1.y or 944) + 90, w = 30, h = 30 }
     end
     local e = C.Get("pet-" .. i)
+    if e and C.Layout() == "plates" then
+        local a1, a8 = C.Get("action-1"), C.Get("action-" .. NUM)
+        local p1, pn = C.Get("pet-1"), C.Get("pet-" .. PET_NUM)
+        if a1 and a8 and p1 and pn then
+            local dx = (a1.x + a8.x + a8.w) / 2 - (p1.x + pn.x + pn.w) / 2
+            return { x = e.x + dx, y = e.y, w = e.w, h = e.h }
+        end
+    end
     if e then return e end
     local last = C.Get("action-" .. NUM) or { x = 1153, y = 975, w = 50, h = 50 }
     return { x = last.x + last.w + PET_GAP + (i - 1) * PET_STEP, y = last.y + last.h - PET_SIZE,
@@ -769,9 +777,12 @@ local function BuildPaged(self, g)
             w:ClearBindings()
             w:SetBindingClick(true, "MOUSEWHEELUP", "GonkastUIPageDown", "LeftButton")
             w:SetBindingClick(true, "MOUSEWHEELDOWN", "GonkastUIPageUp", "LeftButton")
+            w:SetAttribute("bound", true)
         ]]
         local LEAVE = [[
-            if not owner:IsUnderMouse(true) then owner:GetFrameRef("wheel"):ClearBindings() end
+            local w = owner:GetFrameRef("wheel")
+            w:ClearBindings()
+            w:SetAttribute("bound", false)
         ]]
         bar:EnableMouse(true)
         local hovered = { bar, up, down }
@@ -780,7 +791,27 @@ local function BuildPaged(self, g)
             SecureHandlerWrapScript(f, "OnEnter", bar, ENTER)
             SecureHandlerWrapScript(f, "OnLeave", bar, LEAVE)
         end
-        SecureHandlerWrapScript(bar, "OnHide", bar, [[ owner:GetFrameRef("wheel"):ClearBindings() ]])
+        SecureHandlerWrapScript(bar, "OnHide", bar, [[
+            local w = owner:GetFrameRef("wheel")
+            w:ClearBindings()
+            w:SetAttribute("bound", false)
+        ]])
+        local mine = {}
+        for _, f in ipairs(hovered) do mine[f] = true end
+        local wait = 0
+        wheel:SetScript("OnUpdate", function(w, el)
+            wait = wait + el
+            if wait < 0.2 then return end
+            wait = 0
+            if not w:GetAttribute("bound") or InCombatLockdown() then return end
+            local focus
+            if GetMouseFoci then focus = GetMouseFoci()[1] elseif GetMouseFocus then focus = GetMouseFocus() end
+            local away = (IsMouselooking and IsMouselooking()) or not (focus and mine[focus])
+            if away then
+                ClearOverrideBindings(w)
+                w:SetAttribute("bound", false)
+            end
+        end)
     end
 
     RegisterStateDriver(bar, "page", PageDriver())

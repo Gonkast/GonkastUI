@@ -116,8 +116,54 @@ local function Build(nameplate)
     f.raid:Hide()
     f.hostile = C.Tint("nameplate-health-fill") or { 0.53, 0.13, 0.1 }
     f.friendly = C.Tint("player-health-left-fill") or { 0.27, 0.46, 0.16 }
+    f.np = nameplate
     nameplate.__gonk = f
     return f
+end
+
+local covered
+local QuestMark
+
+local function NameLeft(fs)
+    local w, box = fs:GetStringWidth(), fs:GetWidth()
+    local j = fs:GetJustifyH()
+    if API.IsSafeNumber(w) and API.IsSafeNumber(box) and box > 0 and w > box then w = box end
+    if j == "LEFT" or not API.IsSafeNumber(w) then return "RIGHT", fs, "LEFT", -3, 0 end
+    if j == "RIGHT" then return "RIGHT", fs, "RIGHT", -w - 3, 0 end
+    return "RIGHT", fs, "CENTER", -w / 2 - 3, 0
+end
+
+local watched = {}
+local function Watch(fs, f)
+    if not fs or watched[fs] then return end
+    watched[fs] = f or true
+    local again = function() local p = watched[fs]; if type(p) == "table" then QuestMark(p) elseif covered then QuestMark(covered) end end
+    hooksecurefunc(fs, "SetText", again)
+    hooksecurefunc(fs, "SetFormattedText", again)
+end
+
+QuestMark = function(f)
+    local np = f and f.np
+    local w = np and np.UnitFrame and np.UnitFrame.PlumberQuestIndicator
+    if not w then return end
+    if not w.__gonk then
+        w.__gonk = true
+        hooksecurefunc(w, "UpdateLayout", function() QuestMark(np.__gonk) end)
+    end
+    if not (f.unit and f:IsShown()) then return end
+    local fs = f.nameOnly and f.nameOnlyText or f.name
+    if f == covered then
+        local uf = ns:GetModule("UnitFrames", true)
+        local t = uf and uf.target
+        if t and t.name then fs = t.name; Watch(fs) end
+    end
+    Watch(f.name, f)
+    Watch(f.nameOnlyText, f)
+    local host = fs:GetParent()
+    w:ClearAllPoints()
+    w:SetPoint(NameLeft(fs))
+    w:SetFrameStrata(host:GetFrameStrata())
+    w:SetFrameLevel(host:GetFrameLevel() + 10)
 end
 
 local function SetShownWithShadow(tex, shown)
@@ -196,7 +242,6 @@ local function UpdateRaid(f)
 end
 
 local aurasOn, aurasTargetOnly, aurasBroken = true, true, false
-local covered
 
 local function UpdateAuras(f)
     local want = aurasOn and not aurasBroken and f ~= covered and f.unit and not f.nameOnly
@@ -348,6 +393,8 @@ local function Added(unit)
     UpdateAll(f)
     HideBlizzard(nameplate)
     UpdateTarget()
+    QuestMark(f)
+    C_Timer.After(0, function() if f.unit == unit then QuestMark(f) end end)
 end
 
 local function Removed(unit)
@@ -505,7 +552,7 @@ M.Cover = function(self, f)
     local old = covered
     covered = f
     for _, p in ipairs({ old or false, f or false }) do
-        if p and p.unit then UpdateQuiet(p) UpdateAuras(p) end
+        if p and p.unit then UpdateQuiet(p) UpdateAuras(p) QuestMark(p) end
     end
 end
 

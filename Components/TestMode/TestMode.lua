@@ -237,7 +237,7 @@ local function BuildTarget(self, uf)
         if t.portrait then names[4] = "player-portrait" end
         local b = Plain(f, uf.Box(names))
         local set = { button = b, name = C.Text(b, names[1]) }
-        uf.Unmirrored(real.plates, function() set.health, set.power = C.Bar(b, names[2]), C.Bar(b, names[3]) end)
+        set.health, set.power = C.Bar(b, names[2]), C.Bar(b, names[3])
         if real.plates then uf.ScalePlateText(set) end
         uf.CenterName(b, set.name, names[2] .. "-text", names[1], side == "right" and "RIGHT" or real.plates and "LEFT" or nil)
         local c = uf.partyMana or { 0.12, 0.2, 0.59 }
@@ -266,6 +266,7 @@ local function BuildTarget(self, uf)
         local p = {}
         uf.BuildPortrait(b, p)
         if p.model then p.model:Hide() end
+        if real.plates then t.badge = p.faction end
         if p.portrait2D then
             p.portrait2D:SetTexture(ICON .. "INV_Misc_Head_Dragon_01")
             p.portrait2D:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -349,6 +350,10 @@ local function ShowTarget(uf, t, d)
     end
     C.SetFillColor(set.health.bar, t.hostile[1], t.hostile[2], t.hostile[3])
     if t.class then uf.PaintClass(t, "worldboss", set == t.boss) end
+    if t.badge then
+        C.ClassEmblem(t.badge, d.boss and "worldboss" or "elite", C.Get("player-faction"))
+        if t.badge.shadow then t.badge.shadow:Hide() end
+    end
     if t.big then
         t.big.frame:SetShown(d.boss or false)
         t.big.name:SetText(d.name)

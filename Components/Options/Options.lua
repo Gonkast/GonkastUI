@@ -697,7 +697,7 @@ local function BuildLayout(self, page, cw)
 end
 
 local function BuildExplorer(self, page, cw)
-    local hdr = SectionHeader(page, "EXPLORER MODE", "A clean screen while you explore. Combat always brings everything back.")
+    local hdr = SectionHeader(page, "EXPLORER MODE", "A clean screen while you explore.")
     hdr:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
     local m = ns:GetModule("Fader", true)
     if not m then return end
@@ -720,9 +720,9 @@ local function BuildExplorer(self, page, cw)
             function(v) p.parts[it[1]] = v; m:Reapply() end), 4)
     end
     Head(right, "What brings it back")
-    for _, it in ipairs({ { "target", "A target you can attack" }, { "mouseover", "Mouse over a hidden part" },
+    for _, it in ipairs({ { "combat", "Entering combat" }, { "target", "A target you can attack" }, { "mouseover", "Mouse over a hidden part" },
                           { "dungeons", "Being in a dungeon or raid" } }) do
-        right.Add(Check(self, page, it[2], function() return p[it[1]] end, function(v) p[it[1]] = v end), 4)
+        right.Add(Check(self, page, it[2], function() return p[it[1]] ~= false end, function(v) p[it[1]] = v; m:Reapply() end), 4)
     end
     right.y = right.y + 6
     right.Add(Slider(self, page, "Health below", 0, 1, 0.05,

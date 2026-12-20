@@ -459,7 +459,8 @@ end
 
 C.PLATE_INSET = 9
 local PLATE_EDGE = 22
-C.Plate = function(f)
+C.Plate = function(f, frame, edge, inset)
+    f.plateEdge, f.plateInset = edge or PLATE_EDGE, inset or C.PLATE_INSET
     local dir = C.SkinFile("")
     local stone = f:CreateTexture(nil, "BACKGROUND", nil, 0)
     stone:SetTexture(dir .. "tooltip_stone.tga")
@@ -475,7 +476,7 @@ C.Plate = function(f)
         for col = 1, 3 do
             if row ~= 2 or col ~= 2 then
                 local t = f:CreateTexture(nil, "BORDER")
-                t:SetTexture(dir .. "tooltip_frame.tga")
+                t:SetTexture(dir .. (frame or "tooltip_frame") .. ".tga")
                 t:SetTexCoord(U[col], U[col + 1], V[row], V[row + 1])
                 p[row * 10 + col] = t
             end
@@ -491,8 +492,8 @@ C.Plate = function(f)
 end
 
 C.SizePlate = function(f, k)
-    for _, t in ipairs(f.corners) do t:SetSize(PLATE_EDGE * k, PLATE_EDGE * k) end
-    local i = (C.PLATE_INSET - 1) * k
+    for _, t in ipairs(f.corners) do t:SetSize(f.plateEdge * k, f.plateEdge * k) end
+    local i = (f.plateInset - 1) * k
     f.stone:ClearAllPoints()
     f.stone:SetPoint("TOPLEFT", f, "TOPLEFT", i, -i)
     f.stone:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -i, i)
@@ -719,7 +720,7 @@ C.Bar = function(parent, name)
     return holder
 end
 
-local HEAL_COLOR, SHIELD_COLOR, SHIELD_EDGE = { 0.45, 0.90, 0.45, 0.55 }, { 0.62, 0.82, 1, 0.50 }, { 0.86, 0.95, 1, 0.95 }
+local HEAL_COLOR, SHIELD_COLOR, SHIELD_EDGE = { 0.62, 1, 0.50 }, { 0.66, 0.88, 1 }, { 0, 0, 0, 0.85 }
 C.AddShield = function(bar)
     if not bar or bar.extra then return end
     local edge = bar:GetStatusBarTexture()
@@ -744,12 +745,23 @@ C.AddShield = function(bar)
         b:SetFrameLevel(clip:GetFrameLevel())
         b:SetSize(bar:GetWidth(), bar:GetHeight())
         b:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-        b:SetStatusBarColor(color[1], color[2], color[3], color[4])
         b:SetReverseFill(reverse ~= (back or false))
         b:SetMinMaxValues(0, 1)
         b:SetValue(0)
         local t = b:GetStatusBarTexture()
-        Shape(b, t)
+        t:SetAlpha(0)
+        local window = CreateFrame("Frame", nil, b)
+        window:SetFrameLevel(b:GetFrameLevel())
+        window:SetClipsChildren(true)
+        window:SetPoint("TOPLEFT", t, "TOPLEFT")
+        window:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT")
+        local inner = CreateFrame("Frame", nil, window)
+        inner:SetFrameLevel(b:GetFrameLevel())
+        inner:SetAllPoints(bar)
+        local art = inner:CreateTexture(nil, "ARTWORK")
+        art:SetAllPoints(inner)
+        art:SetTexture(path or "Interface\\Buttons\\WHITE8X8")
+        art:SetVertexColor(color[1], color[2], color[3])
         return b, t
     end
     local function Edge(b, t, side)

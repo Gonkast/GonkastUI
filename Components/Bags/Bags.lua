@@ -401,7 +401,7 @@ local function TipBeside(btn)
 end
 
 local function RowTooltip(btn)
-    local it = btn:GetParent().item
+    local it = btn.row and btn.row.item
     if not (it and it.bag) then return end
     TipBeside(btn)
     if it.bag == KEYS and KeyRingButtonIDToInvSlotID then
@@ -436,10 +436,12 @@ local function Star(row, over)
 end
 
 local function RowLeave(btn)
-    local row = btn:GetParent()
-    local over = row:IsMouseOver()
-    row.hover:SetShown(over)
-    Star(row, over)
+    local row = btn.row or btn:GetParent()
+    if row.hover then
+        local over = row:IsMouseOver()
+        row.hover:SetShown(over)
+        Star(row, over)
+    end
     GameTooltip:Hide()
     if ResetCursor then ResetCursor() end
 end
@@ -450,7 +452,7 @@ local function PadFollow(btn)
         if IsGrid() or not Pad.IsNode(btn) then return end
         local at, last = 0, 0
         for i, row in ipairs(F.rows) do
-            if row == btn:GetParent() then at = i end
+            if row == (btn.row or btn:GetParent()) then at = i end
             if row:IsShown() then last = i end
         end
         local was = offset
@@ -461,10 +463,11 @@ local function PadFollow(btn)
     end)
 end
 
-local function Over(row) return row:IsMouseOver() or (Pad and Pad.Connected() and Pad.IsNode(row.button)) or false end
+local function Over(row) return row:IsMouseOver() or (row.button and Pad and Pad.Connected() and Pad.IsNode(row.button)) or false end
 
 local function RowEnter(btn)
-    local row = btn:GetParent()
+    local row = btn.row
+    if not row then return end
     PadFollow(btn)
     local it = row.item
     row.hover:Show()
@@ -499,15 +502,15 @@ local function StarClick(star)
 end
 
 local function Guard(row)
-    local it = row.item
+    local it, b = row.item, row.button
     local on = it ~= nil and it.fav == true and AtMerchant()
-    if (row.guarded or false) == on then return end
-    row.guarded = on
-    if on then row.button:RegisterForClicks("LeftButtonUp") else row.button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    if not b or (b.guarded or false) == on then return end
+    b.guarded = on
+    if on then b:RegisterForClicks("LeftButtonUp") else b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
 end
 
 local function GuardNotice(btn, mouse)
-    if mouse == "RightButton" and btn:GetParent().guarded and UIErrorsFrame then
+    if mouse == "RightButton" and btn.guarded and UIErrorsFrame then
         UIErrorsFrame:AddMessage("Favorite: remove the star to sell it.", GOLD[1], GOLD[2], GOLD[3])
     end
 end
@@ -535,10 +538,11 @@ local function MakeGem(parent, w, h)
     return t
 end
 
-local function MakeButton(row, name)
-    local b = CreateFrame("Button", name, row, "ContainerFrameItemButtonTemplate")
+local function MakeButton(holder, name, slot)
+    local b = CreateFrame("Button", name, holder, "ContainerFrameItemButtonTemplate")
+    b:SetID(slot)
     for _, v in pairs(b) do
-        if type(v) == "table" and v ~= row and type(v.Hide) == "function" and type(v.ClearAllPoints) == "function" then
+        if type(v) == "table" and v ~= holder and type(v.Hide) == "function" and type(v.ClearAllPoints) == "function" then
             v:Hide()
             v:ClearAllPoints()
         end
@@ -548,10 +552,7 @@ local function MakeButton(row, name)
         local t = b[get] and b[get](b)
         if t then t:SetAlpha(0) end
     end
-    b:ClearAllPoints()
-    b:SetAllPoints(row)
-    b:SetFrameLevel(row:GetFrameLevel() + 1)
-    b:Show()
+    b:Hide()
     b:SetScript("OnUpdate", nil)
     b:SetScript("OnEnter", RowEnter)
     b:SetScript("OnLeave", RowLeave)
@@ -559,8 +560,67 @@ local function MakeButton(row, name)
     b:EnableMouseWheel(true)
     b:SetScript("OnMouseWheel", Scroll)
     b:HookScript("OnMouseUp", GuardNotice)
-    row.button = b
     return b
+end
+
+local holders = { list = {}, grid = {} }
+
+local function Holder(view, bag)
+    local h = holders[view][bag]
+    if h and not (h.late and not InCombatLockdown()) then return h end
+    if h then h:Hide() end
+    local parent = view == "grid" and F.content or F.list
+    h = CreateFrame("Frame", nil, parent)
+    h:SetAllPoints(parent)
+    h:SetID(bag)
+    h.late, h.slots = InCombatLockdown(), {}
+    holders[view][bag] = h
+    return h
+end
+
+local function ItemButton(view, bag, slot)
+    local h = Holder(view, bag)
+    local b = h.slots[slot]
+    if b and not (b.late and not InCombatLockdown()) then return b end
+    if b then
+        b:Hide()
+        if b.row then b.row.button = nil end
+    end
+    local name = b and nil or ("GonkastUIBag%s%s_%d"):format(view, bag == KEYS and "Key" or bag, slot)
+    b = MakeButton(h, name, slot)
+    b.late = InCombatLockdown()
+    h.slots[slot] = b
+    return b
+end
+
+local function Stock()
+    if not F or InCombatLockdown() then return end
+    for _, bag in ipairs(BagList()) do
+        for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
+            ItemButton("list", bag, slot)
+            ItemButton("grid", bag, slot)
+        end
+    end
+end
+
+local function Detach(row)
+    local b = row.button
+    if not b then return end
+    row.button = nil
+    b.row = nil
+    b:Hide()
+end
+
+local function Attach(row, e)
+    local b = ItemButton(row.cell and "grid" or "list", e.bag, e.slot)
+    if row.button == b then return end
+    Detach(row)
+    if b.row then b.row.button = nil end
+    b.row, row.button = row, b
+    b:ClearAllPoints()
+    b:SetAllPoints(row)
+    b:SetFrameLevel(row:GetFrameLevel() + 1)
+    b:Show()
 end
 
 local function MakeStar(row, w, h, size)
@@ -603,7 +663,6 @@ local function MakeRow(parent, i)
     local row = CreateFrame("Frame", nil, parent)
     row:SetSize(LIST_W, ROW_H)
     row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(i - 1) * ROW_H)
-    local b = MakeButton(row, "GonkastUIBagItem" .. i)
     MakeStar(row, 24, ROW_H, 14):SetPoint("LEFT", row, "LEFT", COL.star, 0)
 
     if i % 2 == 0 then
@@ -650,7 +709,7 @@ local function MakeRow(parent, i)
 
     local head = CreateFrame("Button", nil, row)
     head:SetAllPoints(row)
-    head:SetFrameLevel(b:GetFrameLevel() + 2)
+    head:SetFrameLevel(row:GetFrameLevel() + 3)
     head:SetScript("OnClick", ToggleGroup)
     head:SetScript("OnEnter", PadFollow)
     head:EnableMouseWheel(true)
@@ -674,7 +733,6 @@ local function MakeCell(parent, i)
     local row = CreateFrame("Frame", nil, parent)
     row:SetSize(CELL, CELL)
     row.cell = true
-    MakeButton(row, "GonkastUIBagCell" .. i)
     row.edge, row.icon, row.frame = Slot(row, CELL, "ARTWORK")
     row.edge:SetPoint("CENTER")
     row.hover = C.Select(row, row, FRAME) or row:CreateTexture(nil, "BACKGROUND")
@@ -718,8 +776,6 @@ local function Lock(row)
 end
 
 local function FillItem(row, e, over)
-    row:SetID(e.bag)
-    row.button:SetID(e.slot)
     EdgeColor(row.edge, e.quality)
     row.icon:SetTexture(e.icon)
     row.icon:SetVertexColor(1, e.red and 0.35 or 1, e.red and 0.35 or 1)
@@ -738,13 +794,14 @@ end
 
 local function Width(fs) return Call(fs.GetUnboundedStringWidth, fs) or fs:GetStringWidth() or 0 end
 
-local PARTS = { "edge", "icon", "frame", "cd", "gem", "name", "count", "spot", "up", "level", "value", "button", "star" }
+local PARTS = { "edge", "icon", "frame", "cd", "gem", "name", "count", "spot", "up", "level", "value", "star" }
 
 local function FillRow(row, e)
     row.item = e
     row:SetShown(e ~= nil)
+    local isHead = e ~= nil and e.head ~= nil
+    if not e or isHead then Detach(row) else Attach(row, e) end
     if not e then return end
-    local isHead = e.head ~= nil
     for _, k in ipairs(PARTS) do row[k]:SetShown(not isHead) end
     row.head:SetShown(isHead)
     if isHead then
@@ -781,6 +838,7 @@ end
 local function FillCell(row, e)
     row.item = e
     row:Show()
+    Attach(row, e)
     FillItem(row, e, Over(row) and (F.scroll:IsMouseOver() or not row:IsMouseOver()))
     local level = e.level and e.level > 1 and e.level
     if e.count > 1 then
@@ -853,7 +911,6 @@ local function LayoutGrid()
             local cell = F.cells[n]
             if not cell then
                 cell = MakeCell(F.content, n)
-                if n == 1 and Pad then Pad.First(cell.button) end
                 F.cells[n] = cell
             end
             local col, r = (k - 1) % COLS, math.floor((k - 1) / COLS)
@@ -870,6 +927,7 @@ local function LayoutGrid()
     for i = n + 1, #F.cells do
         F.cells[i].item = nil
         F.cells[i]:Hide()
+        Detach(F.cells[i])
     end
     local total = y + line + 6
     M.gridH = math.max(M.gridH or GRID_MIN, math.min(GRID_MAX, total + 12))
@@ -893,6 +951,22 @@ local function LayoutGrid()
     F.empty:SetText("Nothing here")
 end
 
+local first
+local function MarkFirst(rows)
+    if not (Pad and Pad.Connected()) or InCombatLockdown() then return end
+    for _, row in ipairs(rows) do
+        local b = row.button
+        if b then
+            if b ~= first then
+                if first then first:SetAttribute("nodepriority", nil) end
+                Pad.First(b)
+                first = b
+            end
+            return
+        end
+    end
+end
+
 Layout = function()
     if not F then return end
     local grid = IsGrid()
@@ -905,6 +979,7 @@ Layout = function()
     else
         LayoutList()
     end
+    MarkFirst(grid and F.cells or F.rows)
 end
 
 local function JunkList()
@@ -1285,7 +1360,6 @@ local function BuildList()
         F.rows[i] = MakeRow(list, i)
         F.rows[i].head:SetScript("OnReceiveDrag", DropItem)
     end
-    if Pad then Pad.First(F.rows[1].button) end
     F.empty = Text(panel, 13, "muted", "CENTER")
     F.empty:SetPoint("CENTER", panel, "CENTER")
 
@@ -1552,6 +1626,7 @@ end
 M.OnEnable = function()
     if F or not (C_Container and C_Container.GetContainerItemInfo) then return end
     Build()
+    Stock()
     TakeOver()
     C.OnRestyle(Queue)
     C.OnRescale(ApplyScale)
@@ -1560,11 +1635,14 @@ M.OnEnable = function()
                          "PLAYER_MONEY", "MERCHANT_SHOW", "MERCHANT_CLOSED", "ITEM_LOCK_CHANGED",
                          "BAG_UPDATE_COOLDOWN", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
                          "PLAYER_EQUIPMENT_CHANGED", "BAG_CONTAINER_UPDATE", "PLAYER_LEVEL_UP",
-                         "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "NEW_RECIPE_LEARNED" }) do
+                         "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "NEW_RECIPE_LEARNED",
+                         "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     local RELEARN = { PLAYER_LEVEL_UP = true, SKILL_LINES_CHANGED = true, SPELLS_CHANGED = true, NEW_RECIPE_LEARNED = true }
+    local STOCK = { PLAYER_ENTERING_WORLD = true, PLAYER_REGEN_ENABLED = true, BAG_CONTAINER_UPDATE = true, BAG_UPDATE_DELAYED = true }
     ev:SetScript("OnEvent", function(_, event)
+        if STOCK[event] then Stock() end
         if RELEARN[event] then wipe(redCache) end
         if event == "PLAYER_LEVEL_UP" then C_Timer.After(1, function() wipe(redCache); Queue() end) end
         if not F:IsShown() then return end

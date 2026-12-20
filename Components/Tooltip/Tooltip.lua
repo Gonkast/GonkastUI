@@ -21,23 +21,11 @@ end
 local function IsWhite(r, g, b) return r > 0.97 and g > 0.97 and b > 0.97 end
 local function IsYellow(r, g, b) return r > 0.97 and math.abs(g - 0.82) < 0.03 and b < 0.03 end
 
+local TEXT_X, TEXT_Y = 15, 14
 local function Geometry()
-    local f, n, l1, l2 = C.Get("tooltip-frame"), C.Get("tooltip-name"), C.Get("tooltip-line-1"), C.Get("tooltip-line-2")
-    local fill = C.Get("tooltip-health-fill")
+    local f, n, l1, fill = C.Get("tooltip-frame"), C.Get("tooltip-name"), C.Get("tooltip-line-1"), C.Get("tooltip-health-fill")
     if not (f and n and l1) then return end
-    local g = { frame = f, header = n.font or 19, text = l1.font or 16 }
-    g.textX = n.x - f.x
-    g.textY = n.y + (n.font or 19) * 0.1 - f.y
-    if fill then
-        local last = l2 or l1
-        g.bar = {
-            x = fill.x - f.x, h = fill.h,
-            bottom = f.y + f.h - (fill.y + fill.h),
-            gap = fill.y - (last.y + (last.font or 16) * 1.2),
-            tex = fill.fillTex,
-        }
-    end
-    return g
+    return { frame = f, header = n.font or 14, text = l1.font or 12, textX = TEXT_X, textY = TEXT_Y, bar = fill and fill.fillTex }
 end
 
 local PAD = 10
@@ -49,29 +37,20 @@ local function Scale(tt)
     return a / b
 end
 
-local INSET = C.PLATE_INSET
+local EDGE, INSET = 18, 5
+local BAR_H, BAR_Y, BAR_ROOM = 3, 2, 4
 local SHADOW_EDGE, SHADOW_OUT = 18, 8
-local HEAD_GAP = 6
-local LINE_DROP = 3
 
 local function SkinFile(name)
     return C.SkinFile(name .. ".tga")
 end
 
-local WHITE = "Interface\\Buttons\\WHITE8X8"
-
 local function BuildFrame(self, tt)
     local shadow = CreateFrame("Frame", nil, tt, "BackdropTemplate")
     local bd = CreateFrame("Frame", nil, tt)
-    C.Plate(bd)
+    C.Plate(bd, "tooltip_thin", EDGE, INSET)
+    bd.stone:SetVertexColor(0.62, 0.62, 0.62)
     tt.__gonkShadow, tt.__gonkBackdrop = shadow, bd
-    local band = bd:CreateTexture(nil, "BACKGROUND", nil, 2)
-    band:SetTexture(WHITE)
-    band:SetGradient("VERTICAL", CreateColor(0.34, 0.38, 0.47, 0.08), CreateColor(0.34, 0.38, 0.47, 0.34))
-    local line = bd:CreateTexture(nil, "BACKGROUND", nil, 3)
-    line:SetTexture(WHITE)
-    band:Hide(); line:Hide()
-    tt.__gonkBand, tt.__gonkLine = band, line
     if tt.NineSlice then tt.NineSlice:SetAlpha(0) end
 end
 
@@ -95,7 +74,6 @@ local function LayoutFrame(self, tt)
     bd:ClearAllPoints()
     bd:SetPoint("TOPLEFT", tt, "TOPLEFT", -ox, oy)
     bd:SetPoint("BOTTOMRIGHT", tt, "BOTTOMRIGHT", ox, -oy)
-    tt.__gonkPad = { x = ox, y = oy, gap = HEAD_GAP * k }
     C.SizePlate(bd, k)
     local so = SHADOW_OUT * k
     shadow:ClearAllPoints()
@@ -106,45 +84,6 @@ local function LayoutFrame(self, tt)
     for _, piece in ipairs({ shadow:GetRegions() }) do
         if piece.SetDrawLayer then piece:SetDrawLayer("BACKGROUND", -8) end
     end
-    local name = tt.GetName and tt:GetName()
-    local title = name and _G[name .. "TextLeft1"]
-    local band, line = tt.__gonkBand, tt.__gonkLine
-    tt.__gonkTitle = title
-    if title then
-        band:ClearAllPoints()
-        band:SetPoint("TOPLEFT", bd, "TOPLEFT", INSET * k, -INSET * k)
-        band:SetPoint("TOPRIGHT", bd, "TOPRIGHT", -INSET * k, -INSET * k)
-        band:SetPoint("BOTTOM", title, "BOTTOM", 0, -LINE_DROP * k)
-        local mx = math.max(INSET, g.textX - INSET - 4) * k
-        line:ClearAllPoints()
-        line:SetPoint("TOPLEFT", band, "BOTTOMLEFT", mx, 0)
-        line:SetPoint("TOPRIGHT", band, "BOTTOMRIGHT", -mx, 0)
-        line:SetHeight(k)
-    end
-end
-
-local function UpdateHeader(tt)
-    local band, line, title = tt.__gonkBand, tt.__gonkLine, tt.__gonkTitle
-    if not band then return end
-    local ok, n = pcall(tt.NumLines, tt)
-    local shown = title and ok and API.IsSafeNumber(n) and n >= 2 or false
-    band:SetShown(shown)
-    line:SetShown(shown)
-    local pad = tt.__gonkPad
-    if pad then
-        local bd = tt.__gonkBackdrop
-        bd:SetPoint("BOTTOMRIGHT", tt, "BOTTOMRIGHT", pad.x, -(pad.y + (shown and pad.gap or 0)))
-        local second = shown and _G[tt:GetName() .. "TextLeft2"]
-        if second then pcall(second.SetPoint, second, "TOPLEFT", title, "BOTTOMLEFT", 0, -(2 + pad.gap)) end
-    end
-    if not shown then return end
-    local r, g, b = LineColor(title)
-    local text, gold = C.Color("text"), C.Color("title")
-    if not r or IsWhite(r, g, b) or IsYellow(r, g, b)
-        or (math.abs(r - text[1]) < 0.02 and math.abs(g - text[2]) < 0.02 and math.abs(b - text[3]) < 0.02) then
-        r, g, b = gold[1], gold[2], gold[3]
-    end
-    line:SetGradient("HORIZONTAL", CreateColor(r, g, b, 0.75), CreateColor(r, g, b, 0))
 end
 
 local function PaintLines(tt)
@@ -163,11 +102,6 @@ local function PaintLines(tt)
     end
 end
 
-local function Dress(tt)
-    PaintLines(tt)
-    UpdateHeader(tt)
-end
-
 local function Skin(self, tt)
     if not tt or tt.__gonkSkinned then return end
     tt.__gonkSkinned = true
@@ -175,10 +109,10 @@ local function Skin(self, tt)
     tt:HookScript("OnShow", function(s)
         if s.NineSlice then s.NineSlice:SetAlpha(0) end
         LayoutFrame(self, s)
-        Dress(s)
+        PaintLines(s)
     end)
-    hooksecurefunc(tt, "Show", Dress)
-    if tt:IsShown() then LayoutFrame(self, tt); Dress(tt) end
+    hooksecurefunc(tt, "Show", PaintLines)
+    if tt:IsShown() then LayoutFrame(self, tt); PaintLines(tt) end
 end
 
 local FONTS = {
@@ -193,7 +127,7 @@ local function ApplyFonts(self)
         local fo = _G[f[1]]
         if fo and fo.SetFont then
             pcall(C.SetFont, fo, self.geo[f[2]], k)
-            if fo.SetSpacing and f[2] == "text" then pcall(fo.SetSpacing, fo, 2 * k) end
+            if fo.SetSpacing and f[2] == "text" then pcall(fo.SetSpacing, fo, k) end
         end
     end
 end
@@ -213,25 +147,22 @@ local function ReactionColor(self, unit)
 end
 
 local function LayoutBar(self)
-    local sb, tt, g = self.bar, GameTooltip, self.geo
-    if not (sb and g.bar) then return end
+    local sb, tt = self.bar, GameTooltip
+    if not sb then return end
     local k = Scale(tt)
-    local line = self.barLine
     sb:ClearAllPoints()
-    if line then
-        sb:SetPoint("LEFT", line, "LEFT", 0, 0)
-    else
-        sb:SetPoint("BOTTOMLEFT", tt, "BOTTOMLEFT", PAD, PAD)
-    end
-    sb:SetPoint("RIGHT", tt, "RIGHT", -PAD, 0)
-    sb:SetHeight(math.max(2, g.bar.h * k))
+    sb:SetPoint("BOTTOMLEFT", tt, "BOTTOMLEFT", PAD, BAR_Y * k)
+    sb:SetPoint("BOTTOMRIGHT", tt, "BOTTOMRIGHT", -PAD, BAR_Y * k)
+    sb:SetHeight(math.max(2, BAR_H * k))
+    local bd, out = tt.__gonkBackdrop, tt.__gonkOut
+    if bd and out then bd:SetPoint("BOTTOMRIGHT", tt, "BOTTOMRIGHT", out.x, -(out.y + (sb:IsShown() and BAR_ROOM * k or 0))) end
 end
 
 local function SkinBar(self)
     local sb = _G.GameTooltipStatusBar
     if not (sb and self.geo.bar) then return end
     self.bar = sb
-    local path = C.Texture(self.geo.bar.tex)
+    local path = C.Texture(self.geo.bar)
     if path then sb:SetStatusBarTexture(path) end
     local edge = sb:CreateTexture(nil, "BACKGROUND", nil, -2)
     edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1)
@@ -252,18 +183,45 @@ local function SkinBar(self)
         s.__gonkSet = nil
     end)
     sb:HookScript("OnShow", function() LayoutBar(self) end)
-    GameTooltip:HookScript("OnTooltipCleared", function() self.barLine = nil end)
+    sb:HookScript("OnHide", function() LayoutBar(self) end)
+    GameTooltip:HookScript("OnShow", function() LayoutBar(self) end)
     LayoutBar(self)
+end
+
+local function Plain(text) return (text:gsub("%p", "%%%0")) end
+local function Condense(tt, unit)
+    local okN, n = pcall(tt.NumLines, tt)
+    if not (okN and API.IsSafeNumber(n)) then return end
+    local okC, class = pcall(UnitClass, unit)
+    class = okC and API.IsSafeString(class) and class or nil
+    local drop = { [FACTION_ALLIANCE or "Alliance"] = true, [FACTION_HORDE or "Horde"] = true, [PVP or "PvP"] = true }
+    local info
+    for i = 2, n do
+        local fs = _G["GameTooltipTextLeft" .. i]
+        local ok, text = pcall(fs.GetText, fs)
+        if ok and API.IsSafeString(text) then
+            if not info and text:find("^" .. Plain(LEVEL or "Level") .. " ") then
+                info = fs
+                text = text:gsub("^" .. Plain(LEVEL or "Level") .. " ", ""):gsub(" ?%(" .. Plain(PLAYER or "Player") .. "%)", "")
+                fs:SetText(text)
+            elseif drop[text] then
+                fs:SetText(nil)
+            elseif info and class and text == class and API.SafeBool(UnitIsPlayer, unit) then
+                local line = info:GetText()
+                if not line:find(Plain(class)) then info:SetText(line .. " " .. class) end
+                fs:SetText(nil)
+            end
+        end
+    end
 end
 
 local function OnUnit(self, tt)
     if tt ~= GameTooltip or not self.bar then return end
-    tt:AddLine(" ")
-    local n = tt:NumLines()
-    self.barLine = _G["GameTooltipTextLeft" .. n]
     LayoutBar(self)
     local ok, _, unit = pcall(tt.GetUnit, tt)
-    local c = ok and API.IsSafeString(unit) and ReactionColor(self, unit) or nil
+    local safe = ok and API.IsSafeString(unit)
+    if safe then Condense(tt, unit) end
+    local c = safe and ReactionColor(self, unit) or nil
     self.bar.__gonkColor = c
     if c then
         self.bar.__gonkSet = true
@@ -324,7 +282,7 @@ M.OnEnable = function(self)
     local TDP = _G.TooltipDataProcessor
     if TDP and TDP.AddTooltipPostCall and Enum and Enum.TooltipDataType then
         TDP.AddTooltipPostCall(TDP.AllTypes or "ALL", function(tt)
-            if tt and tt.__gonkSkinned then Dress(tt) end
+            if tt and tt.__gonkSkinned then PaintLines(tt) end
         end)
         TDP.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tt) OnUnit(self, tt) end)
     end

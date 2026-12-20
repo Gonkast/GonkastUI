@@ -602,7 +602,7 @@ end
 
 local STRIPS = {
     harm = PLATE_HARM, help = PLATE_HELP,
-    buffs = { { key = "GonkastFollowBuffs", filter = "HELPFUL", short = true } },
+    buffs = { { key = "GonkastFollowBuffs", filter = "HELPFUL" } },
     debuffs = { { key = "GonkastFollowDebuffs", filter = "HARMFUL", harmful = true } },
 }
 M.CreateStrips = function(f, list, textK)
@@ -619,7 +619,6 @@ M.CreateStrips = function(f, list, textK)
         local groups = PlateGroups(STRIPS[s.set])
         for _, g in ipairs(groups) do
             g.max = s.max or g.max
-            if g.short then g.candidateFilters = { maxDuration = M.db.profile.shortMaxDuration } end
         end
         if #groups > 0 then
             local right = s.side == "RIGHT"
@@ -633,6 +632,7 @@ M.CreateStrips = function(f, list, textK)
             end
             below = c
             p.containers[#p.containers + 1] = c
+            p[s.set] = c
         end
     end
     return Follow(p)

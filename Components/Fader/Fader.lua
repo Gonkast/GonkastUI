@@ -8,7 +8,7 @@ M.defaults = { profile = {
     hiddenAlpha = 0,
     hold = 0.5,
     lowHealth = 0.9,
-    target = true, mouseover = true, dungeons = true,
+    combat = true, target = true, mouseover = true, dungeons = true,
     parts = { bars = true, player = true, pet = true, buffs = true, tracker = false, chat = false },
 } }
 
@@ -26,6 +26,8 @@ local SPLIT = { GonkastUITargetAurasGroup = true, GonkastUITotGroup = true, Gonk
 local SPLIT_HOVER = { "GonkastUITargetFrame", "GonkastUIToTFrame" }
 local FADE_IN, FADE_OUT = 0.2, 0.3
 local CHAT_HOLD = 10
+local REACH = 14
+local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true }
 local TICK = 0.1
 
 local KEEP = {
@@ -57,19 +59,38 @@ local function LowHealth(limit)
     return cur / max < limit
 end
 
+local function Over(f, reach)
+    if not (f and f:IsVisible()) then return false end
+    if reach then return f:IsMouseOver(reach, -reach, -reach, reach) end
+    return f:IsMouseOver()
+end
+
+local function Free() return not (IsMouselooking and IsMouselooking()) end
+
 local function Hovered(parts)
+    if not Free() then return false end
     for n, part in pairs(HOVER) do
-        local f = parts[part] and _G[n]
-        if f and f:IsVisible() and f:IsMouseOver() then return true end
+        if parts[part] and Over(_G[n], BARS[n] and REACH) then return true end
     end
-    if parts.player and ns.Canvas.Layout() == "split" then
+    local layout = ns.Canvas.Layout()
+    if parts.player and layout == "split" then
         for _, n in ipairs(SPLIT_HOVER) do
-            local f = _G[n]
-            if f and f:IsVisible() and f:IsMouseOver() then return true end
+            if Over(_G[n]) then return true end
         end
+    end
+    if layout == "plates" and (parts.player or parts.buffs) then
+        local hud = ns:GetModule("PlateHUD", true)
+        if hud and Over(hud.auraHot) then return true end
     end
     return false
 end
+
+local function Vehicle()
+    return (UnitInVehicle and UnitInVehicle("player")) or (HasOverrideActionBar and HasOverrideActionBar())
+        or (IsPossessBarVisible and IsPossessBarVisible()) or false
+end
+
+local function InCombat() return InCombatLockdown() or UnitAffectingCombat("player") end
 
 local function InDungeon()
     local _, kind = IsInInstance()
@@ -80,12 +101,11 @@ local function Wanted(self)
     if self.forced ~= nil then return self.forced end
     local p = self.db.profile
     if not p.explorer then return true end
-    if InCombatLockdown() or UnitAffectingCombat("player") then return true end
+    if p.combat ~= false and InCombat() then return true end
     if p.dungeons and InDungeon() then return true end
     if p.target and UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") then return true end
-    if (UnitInVehicle and UnitInVehicle("player")) or (HasOverrideActionBar and HasOverrideActionBar())
-       or (IsPossessBarVisible and IsPossessBarVisible()) then return true end
-    if GetCursorInfo() then return true end
+    if Vehicle() or GetCursorInfo() then return true end
+    if _G.SpellFlyout and _G.SpellFlyout:IsShown() then return true end
     if p.lowHealth > 0 and LowHealth(p.lowHealth) then return true end
     return p.mouseover and Hovered(p.parts) or false
 end
@@ -115,6 +135,11 @@ local function Apply(self, a)
             local ctx = parts[mine and "player" or CONTEXT[n] or ""] and a or 1
             g:SetAlpha(ctx * ((KEEP[n] and not mine) and 1 or d))
         end
+    end
+    local hud = ns:GetModule("PlateHUD", true)
+    for _, set in ipairs(hud and hud.mine and { "buffs", "debuffs" } or {}) do
+        local row = hud.mine[set]
+        if row then pcall(row.SetAlpha, row, (parts.buffs and not parts.player) and a or 1) end
     end
     local chat = d * (parts.chat and math.max(a, self.chatAlpha or 1) or 1)
     if self.chatTouched or chat < 1 then
@@ -168,7 +193,7 @@ M.OnEnable = function(self)
     f:SetScript("OnUpdate", function(_, elapsed)
         acc = acc + elapsed
         if acc < TICK and not self.moving then return end
-        local dt = acc
+        local dt = self.moving and acc or math.min(acc, 1 / 30)
         acc = 0
         local now = GetTime()
         if Wanted(self) then self.lastWanted = now end

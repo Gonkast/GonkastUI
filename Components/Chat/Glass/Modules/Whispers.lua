@@ -23,7 +23,7 @@ local time = time
 local GetCVar = C_CVar and C_CVar.GetCVar or _G.GetCVar
 local SetCVar = C_CVar and C_CVar.SetCVar or _G.SetCVar
 
-local ASSETS = "Interface\\Addons\\Glass\\Glass\\Assets\\Buttons\\"
+local ASSETS = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Buttons\\"
 local TAB_ASSETS = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Tabs\\"
 
 local MAX_LINES = 50        -- messages kept per conversation
@@ -806,7 +806,7 @@ end
 
 -- The box to answer in, with the main chat's edit box look (Options > Edit
 -- box: Minimal, Solid or Framed, and its opacity), in the whisper color
-local INPUT_SHAPES = "Interface\\Addons\\Glass\\Glass\\Assets\\Tabs\\"
+local INPUT_SHAPES = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Tabs\\"
 local INPUT_LINE_ALPHA = 0.8
 
 local function InputShape(texture, file)

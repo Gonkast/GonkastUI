@@ -13,6 +13,9 @@ local CAST_K = 0.8
 local ME_X, ME_TOP = 1083, 769
 local IT_X, IT_BOTTOM = 837, 915
 local CAST_Y = 893
+local PET = { x = 800, y = 792, w = 78 }
+local MODEL_W, MODEL_H, PET_CAM = 0.9, 0.82, 1.35
+PET.h = PET.w * 87 / 76
 
 local ZOOM, FEET, TRAVEL, SIDE = 7, 0.25, 0.65, 0.15
 local FAR_SIDE, SHORTEST, SHOULDER = 2.2, 0.55, 1.2
@@ -59,7 +62,7 @@ end
 M.ClearBelow = function(right)
     local root, uf, p = C.Root(), UnitFrames(), C.Get("player-portrait")
     local w, h, k, floor = root:GetWidth(), root:GetHeight(), uf and uf.PLATE_K or 1, Floor()
-    local edge = ((p and p.x or 895) - ME_X) * k
+    local edge = (math.min(p and p.x or 895, PET.x) - ME_X) * k
     local need = floor
     ReadShoulder()
     local side = math.max(SHOULDER, shoulder)
@@ -131,10 +134,19 @@ local function BuildAuras(self, uf)
     end
     if p.showPlayerRow then
         local s = Strips(uf.player.button, {
-            { set = "buffs", x = 1258, y = 800, side = "RIGHT", per = 3, size = 30, max = 3 },
-            { set = "debuffs", x = 1030, y = 800, side = "LEFT", per = 3, size = 30, max = 3 },
+            { set = "buffs", x = 1258, y = 772, side = "RIGHT", per = 3, size = 30, max = 6 },
+            { set = "debuffs", x = 1030, y = 772, side = "LEFT", per = 3, size = 30, max = 6 },
         }, 1 / K)
-        if s then s.Set("player"); self.mine = s end
+        if s then
+            s.Set("player")
+            self.mine = s
+            local f = uf.player.button
+            local hot = CreateFrame("Frame", nil, f)
+            hot:SetPoint("TOPLEFT", f, "TOPLEFT", 1030 - f.canvasX, -(704 - f.canvasY))
+            hot:SetSize(228, 68)
+            hot:EnableMouse(false)
+            self.auraHot = hot
+        end
     end
     if p.showTarget then
         self.auras = Strips(uf.target.button, {
@@ -146,6 +158,92 @@ local function BuildAuras(self, uf)
             r.auras = Strips(r.button, { { set = "harm", x = e.x + 14, y = e.y + e.h + 26, side = "LEFT", per = 6, size = 24, max = 2 } })
         end
     end
+end
+
+local function BuildPet(self, uf)
+    local b = uf.player.button
+    local f = CreateFrame("Frame", "GonkastUIPetPortrait", b)
+    C.Place(f, nil, b, PET)
+    f:SetFrameLevel(b:GetFrameLevel() + 8)
+    local _, _, _, _, _, info = C.Texture("skin/hex_frame")
+    local r = info and info.rect or { x = 0.1653, y = 0.1657, w = 0.6694, h = 0.6661 }
+    local inner = { x = PET.x + r.x * PET.w - 1, y = PET.y + r.y * PET.h - 1, w = r.w * PET.w + 2, h = r.h * PET.h + 2 }
+    local mask = f:CreateMaskTexture()
+    mask:SetTexture(C.SkinFile("hexagon"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    C.Place(mask, nil, f, inner)
+    local bg = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+    bg:SetColorTexture(0.07, 0.07, 0.07, 1)
+    C.Place(bg, nil, f, inner)
+    bg:AddMaskTexture(mask)
+    local face = f:CreateTexture(nil, "BORDER", nil, 1)
+    C.Place(face, nil, f, inner)
+    face:AddMaskTexture(mask)
+    face:Hide()
+    local mw, mh = inner.w * MODEL_W, inner.h * MODEL_H
+    local model = CreateFrame("PlayerModel", nil, f)
+    C.Place(model, nil, f, { x = inner.x + (inner.w - mw) / 2, y = inner.y + (inner.h - mh) / 2, w = mw, h = mh })
+    model:SetFrameLevel(f:GetFrameLevel() + 1)
+    local function Aim()
+        local set = uf.db and uf.db.profile or {}
+        pcall(model.SetPortraitZoom, model, 1)
+        pcall(model.SetCamDistanceScale, model, (set.portraitZoom or 1.2) * PET_CAM)
+        pcall(model.SetPosition, model, 0, 0, set.portraitY or 0)
+    end
+    pcall(model.HookScript, model, "OnModelLoaded", function() Aim(); C_Timer.After(0, Aim) end)
+    local top = CreateFrame("Frame", nil, f)
+    top:SetAllPoints(f)
+    top:SetFrameLevel(f:GetFrameLevel() + 2)
+    top.canvasX, top.canvasY = f.canvasX, f.canvasY
+    local veil = top:CreateTexture(nil, "BACKGROUND")
+    veil:SetTexture(C.SkinFile("fx\\hex_veil"))
+    veil:SetVertexColor(0.07, 0.07, 0.07, 1)
+    C.Place(veil, nil, top, inner)
+    local frame = top:CreateTexture(nil, "ARTWORK")
+    C.ApplyTexture(frame, "skin/hex_frame")
+    frame:SetAllPoints(top)
+    C.Shadow(f, frame, "skin/hex_frame")
+    local pct = top:CreateFontString(nil, "OVERLAY")
+    C.StyleText(pct, C.TEXT.small)
+    C.Paint(pct, "text")
+    C.TextScale(pct, 1 / K)
+    pct:SetPoint("TOP", f, "BOTTOM", 0, 2)
+    local function Update()
+        local has = UnitExists("pet") and true or false
+        f:SetShown(has)
+        if not has then return end
+        API.SetHealthText(pct, "pet", "percent")
+        pcall(SetPortraitTexture, face, "pet")
+        face:Hide()
+        model:Show()
+        pcall(model.ClearModel, model)
+        pcall(model.SetUnit, model, "pet")
+        Aim()
+        local ask = (f.asked or 0) + 1
+        f.asked = ask
+        C_Timer.After(0.6, function()
+            if f.asked ~= ask or not UnitExists("pet") then return end
+            local ok, id = pcall(model.GetModelFileID, model)
+            if ok and (id == nil or id == 0) then
+                model:Hide()
+                face:Show()
+            end
+        end)
+    end
+    f:HookScript("OnShow", function() C_Timer.After(0, function() if f:IsVisible() then Update() end end) end)
+    local ev = CreateFrame("Frame", nil, b)
+    pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_PET", "player")
+    for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_PORTRAIT_UPDATE", "UNIT_MODEL_CHANGED", "UNIT_NAME_UPDATE" }) do
+        pcall(ev.RegisterUnitEvent, ev, e, "pet")
+    end
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+            API.SetHealthText(pct, "pet", "percent")
+        else Update() end
+    end)
+    Update()
+    self.pet = { frame = f, face = face, model = model, veil = veil, text = pct, Update = Update }
+    return f
 end
 
 local function BuildMenu()
@@ -232,8 +330,11 @@ local function UpdateMarks(self, uf)
     end
 end
 
-local GAP, CLOSE, SETTLE = 36, 10, 0.4
+local GAP, CLOSE, SETTLE = 64, 10, 0.4
 local INSET, RADIAL, BEHIND = "nameplateBottomInset", "nameplateTargetRadialPosition", "nameplateTargetBehindMaxDistance"
+local STACK, TEXT_SCALE = "nameplateStackingTypes", "0.55"
+local DAMAGE_TEXT = "floatingCombatTextCombatDamage_v2"
+local TEXT_RISE = { WorldTextScreenY_v2 = "0.07", WorldTextCritScreenY_v2 = "0.085" }
 
 local function ReadCVar(name)
     local get = (C_CVar and C_CVar.GetCVar) or GetCVar
@@ -257,6 +358,17 @@ local function ReturnCVars()
     local set = (C_CVar and C_CVar.SetCVar) or SetCVar
     for name, val in pairs(saved) do pcall(set, name, val) end
     ns.db.global.plateCVars = nil
+end
+
+local function TextCVar()
+    if ReadCVar("WorldTextScale_v2") then return "WorldTextScale_v2" end
+    if ReadCVar("WorldTextScale") then return "WorldTextScale" end
+end
+
+local function Bounds(self, np)
+    if not (np and np.SetStackingBoundsFrame) or np:IsForbidden() then return end
+    local frame = (np == self.np and self.mode == "plate") and self.target or np.__gonk
+    if frame then pcall(np.SetStackingBoundsFrame, np, frame) end
 end
 
 local function WantInset(self)
@@ -286,7 +398,19 @@ local function Separate(self, el)
         if want then WriteCVar(INSET, want) end
         WriteCVar(RADIAL, "0")
         WriteCVar(BEHIND, "0")
+        if ReadCVar(STACK) == "0" then WriteCVar(STACK, "1") end
+        local text = TextCVar()
+        if text then WriteCVar(text, TEXT_SCALE) end
+        for name, val in pairs(TEXT_RISE) do WriteCVar(name, val) end
+        if self.combatTextFailed then self:ReturnDamageText()
+        elseif self.combatText then WriteCVar(DAMAGE_TEXT, "0") end
     end
+end
+
+M.ReturnDamageText = function(self)
+    local saved = ns.db.global.plateCVars
+    local was = saved and saved[DAMAGE_TEXT]
+    if was and not InCombatLockdown() then WriteCVar(DAMAGE_TEXT, was) end
 end
 
 M.Check = function(self, again)
@@ -306,7 +430,10 @@ M.Check = function(self, again)
     end
     local bossOn = uf.bossBar and uf.bossBar.frame:IsShown() or false
     if not again and mode == self.mode and np == self.np and exists == self.exists and bossOn == self.bossOn then return end
+    local old = self.np
     self.mode, self.np, self.exists, self.bossOn = mode, np, exists, bossOn
+    if old ~= np then Bounds(self, old) end
+    Bounds(self, np)
 
     local names = ns:GetModule("NamePlates", true)
     if names and names.Cover then names:Cover(f) end
@@ -352,6 +479,8 @@ M.OnEnable = function(self)
     self.mark = Mark(uf, uf.target.button, 960, 768)
     BuildReserve(self, uf)
     BuildAuras(self, uf)
+    local pet = BuildPet(self, uf)
+    if self.BuildCombatText then pcall(self.BuildCombatText, self, uf) end
     PlaceCast("PlayerCastGroup", "player-cast", function() return pg, 1130, CAST_Y end)
     self.placeTargetCast = PlaceCast("TargetCastGroup", "target-cast", function()
         local r, e = self.reserve, C.Get("boss-1-health")
@@ -371,7 +500,11 @@ M.OnEnable = function(self)
                          "UPDATE_SHAPESHIFT_FORM", "PLAYER_LOGOUT" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
-    ev:SetScript("OnEvent", function(_, event)
+    ev:SetScript("OnEvent", function(_, event, unit)
+        if event == "NAME_PLATE_UNIT_ADDED" and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+            local np = C_NamePlate.GetNamePlateForUnit(unit)
+            if np then C_Timer.After(0, function() Bounds(self, np) end) end
+        end
         if event == "PLAYER_LOGOUT" then ReturnCVars()
         elseif event == "RAID_TARGET_UPDATE" then UpdateMarks(self, uf)
         elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" then ReadBody()
@@ -404,6 +537,7 @@ M.OnEnable = function(self)
     Hover(uf.player.button, "player")
     Hover(uf.target.button, "target")
     if self.reserve then Hover(self.reserve.button, "target") end
+    Hover(pet, "pet")
     Catch(false)
     if InCombatLockdown() then
         ev:RegisterEvent("PLAYER_REGEN_ENABLED")

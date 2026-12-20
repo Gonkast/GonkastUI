@@ -1,6 +1,6 @@
 ## Interface: 120100, 120105, 16001
 ## Title: |cfff06018Gonkast|r|cff60c43eUI|r
-## Notes: Interfaz completa de Gonkast: unitframes, nameplates, barras de accion, barras de estado, cast, mirror timers, quest tracker, auras y micro menu.
+## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, status bars, cast bars, mirror timers, quest tracker, auras and micro menu.
 ## Author: Gonkast
 ## Version: 0.1.0
 ## Category: User Interface

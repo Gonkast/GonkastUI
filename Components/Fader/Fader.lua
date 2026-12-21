@@ -134,7 +134,7 @@ local function Wanted(self)
         if p.dungeons and InDungeon() then return true end
         if p.target and UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") then return true end
     end
-    if Vehicle() or GetCursorInfo() then return true end
+    if Vehicle() or self.dragging or GetCursorInfo() then return true end
     if _G.SpellFlyout and _G.SpellFlyout:IsShown() then return true end
     if p.casting ~= false and (self.casting or GetTime() - (self.castPulse or 0) < CAST_HOLD) then return true end
     if p.power ~= false and PowerAway() then return true end
@@ -204,7 +204,7 @@ local CLOSES = { GOSSIP_CLOSED = "gossip", QUEST_FINISHED = "quest", MERCHANT_CL
 local DIALOG_FRAMES = { "GossipFrame", "QuestFrame", "MerchantFrame", "ClassTrainerFrame", "TaxiFrame", "FlightMapFrame" }
 
 local function DialogOpen(self)
-    if next(self.open) == nil then return false end
+    if self.dragging or next(self.open) == nil then return false end
     local ok, npc = pcall(UnitExists, "npc")
     if ok and npc == true then return true end
     for _, n in ipairs(DIALOG_FRAMES) do
@@ -273,10 +273,14 @@ M.OnEnable = function(self)
     for e in pairs(CAST_ON) do pcall(f.RegisterUnitEvent, f, e, "player") end
     for e in pairs(CAST_OFF) do pcall(f.RegisterUnitEvent, f, e, "player") end
     pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "player")
+    pcall(f.RegisterEvent, f, "ACTIONBAR_SHOWGRID")
+    pcall(f.RegisterEvent, f, "ACTIONBAR_HIDEGRID")
     f:SetScript("OnEvent", function(_, event, arg)
         if CAST_ON[event] then self.casting = true return end
         if CAST_OFF[event] then self.casting = false return end
         if event == "UNIT_SPELLCAST_SUCCEEDED" then self.castPulse = GetTime() return end
+        if event == "ACTIONBAR_HIDEGRID" then self.dragging = nil return end
+        if event == "ACTIONBAR_SHOWGRID" then self.dragging = true end
         if event:find("^CHAT_MSG_") then self.chatUntil = GetTime() + CHAT_HOLD return end
         if event == "PLAYER_ENTERING_WORLD" then wipe(self.open) return end
         if event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then self.open["pim" .. tostring(arg)] = true return end

@@ -32,6 +32,11 @@ Layouts\Data\iron\Textures.lua
 Layouts\Data\iron\Skin.lua
 Layouts\Data\iron\OptionsArt.lua
 Layouts\Data\iron\CombatArt.lua
+Layouts\Data\dwarf\Canvas.lua
+Layouts\Data\dwarf\Textures.lua
+Layouts\Data\dwarf\Skin.lua
+Layouts\Data\dwarf\OptionsArt.lua
+Layouts\Data\dwarf\CombatArt.lua
 Layouts\Data\UnitFrames.lua
 Layouts\Data\NamePlates.lua
 Layouts\Data\ActionBars.lua

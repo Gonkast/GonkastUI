@@ -49,9 +49,9 @@ local function ReadShoulder()
 end
 
 local function Floor()
-    local bar, uf = C.Get("action-1"), UnitFrames()
+    local bar, uf, cast = C.Get("action-1"), UnitFrames(), C.Get("player-cast")
     return 1080 - (bar and bar.y or 944) + (C.BarMode() == "stacked" and 8 or 0)
-        + (CAST_Y - ME_TOP) * (uf and uf.PLATE_K or 1) + 44 * CAST_K
+        + (CAST_Y - ME_TOP) * (uf and uf.PLATE_K or 1) + (cast and cast.h or 44) * CAST_K
 end
 
 local function Travel(near, body, side, h, floor)

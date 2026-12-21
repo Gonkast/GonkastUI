@@ -174,8 +174,14 @@ local function Apply(self, a)
     for _, set in ipairs(hud and hud.mine and { "buffs", "debuffs" } or {}) do
         local row = hud.mine[set]
         if row then
-            if row.SetIgnoreParentAlpha then row:SetIgnoreParentAlpha(true) end
-            pcall(row.SetAlpha, row, (parts.feet ~= false and math.max(a, self.feetAlpha or 1) or 1) * d)
+            local fa = parts.feet ~= false and math.max(a, self.feetAlpha or 1) or 1
+            if fa >= 1 and a >= 1 and d >= 1 then
+                if row.SetIgnoreParentAlpha then pcall(row.SetIgnoreParentAlpha, row, false) end
+                pcall(row.SetAlpha, row, 1)
+            else
+                if row.SetIgnoreParentAlpha then pcall(row.SetIgnoreParentAlpha, row, true) end
+                pcall(row.SetAlpha, row, fa * d)
+            end
         end
     end
     local chat = d * (parts.chat and math.max(a, self.chatAlpha or 1) or 1)

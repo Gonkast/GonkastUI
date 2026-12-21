@@ -447,6 +447,7 @@ local INSET, RADIAL, BEHIND = "nameplateBottomInset", "nameplateTargetRadialPosi
 local STACK, TEXT_SCALE = "nameplateStackingTypes", "0.55"
 local DAMAGE_TEXT = "floatingCombatTextCombatDamage_v2"
 local TEXT_RISE = { WorldTextScreenY_v2 = "0.07", WorldTextCritScreenY_v2 = "0.085" }
+local TOP_INSET = { nameplateTopInset = "0.12", nameplateOtherTopInset = "0.12", nameplateLargeTopInset = "0.12" }
 
 local function ReadCVar(name)
     local get = (C_CVar and C_CVar.GetCVar) or GetCVar
@@ -514,6 +515,10 @@ local function Separate(self, el)
         local text = TextCVar()
         if text then WriteCVar(text, TEXT_SCALE) end
         for name, val in pairs(TEXT_RISE) do WriteCVar(name, val) end
+        for name, val in pairs(TOP_INSET) do
+            local cur = tonumber(ReadCVar(name))
+            if cur and (cur < 0 or cur < tonumber(val)) then WriteCVar(name, val) end
+        end
         if self.combatTextFailed then self:ReturnDamageText()
         elseif self.combatText then WriteCVar(DAMAGE_TEXT, "0") end
     end

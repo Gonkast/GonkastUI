@@ -2,7 +2,7 @@
 ## Title: |cfff06018Gonkast|r|cff60c43eUI|r
 ## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, status bars, cast bars, mirror timers, quest tracker, auras and micro menu.
 ## Author: Gonkast
-## Version: 0.1.0
+## Version: 0.1.1
 ## Category: User Interface
 ## IconTexture: Interface\AddOns\GonkastUI\Media\addon_icon.tga
 ## OptionalDeps: Plumber, CombatMode

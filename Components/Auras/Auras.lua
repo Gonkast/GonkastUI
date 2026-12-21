@@ -623,7 +623,7 @@ M.CreateStrips = function(f, list, textK)
         if #groups > 0 then
             local right = s.side == "RIGHT"
             local c = CreateContainer(holder, nil, row, groups, right and "Left" or "Right", s.per,
-                { plate = true, up = true, textK = textK, tips = true, tooltip = "ANCHOR_TOP" })
+                { plate = true, up = true, textK = textK, tips = true, tooltip = s.tooltip or "ANCHOR_TOP" })
             c:ClearAllPoints()
             if s.x then
                 c:SetPoint(c.anchor, holder, "TOPLEFT", s.x - f.canvasX, -(s.y - f.canvasY))

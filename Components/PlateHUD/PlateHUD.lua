@@ -150,8 +150,8 @@ local function BuildAuras(self, uf)
     end
     if p.showTarget then
         self.auras = Strips(uf.target.button, {
-            { set = "harm", x = 665, y = 772, side = "LEFT", per = 6, size = 30 },
-            { set = "help", side = "LEFT", per = 6, size = 30 },
+            { set = "harm", x = 665, y = 772, side = "LEFT", per = 6, size = 30, tooltip = "ANCHOR_CURSOR_RIGHT" },
+            { set = "help", side = "LEFT", per = 6, size = 30, tooltip = "ANCHOR_CURSOR_RIGHT" },
         }, 1 / K)
         local r, e = self.reserve, C.Get("boss-1-health")
         if r then

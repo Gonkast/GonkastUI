@@ -129,7 +129,6 @@ local function ButtonConfig(i)
         hideElements = { macro = true, hotkey = true, equipped = false, border = false, borderIfEmpty = true },
         keyBoundTarget = "ACTIONBUTTON" .. i,
         keyBoundClickButton = "Keybind",
-        cooldownCount = true,
         flyoutDirection = "UP",
         actionButtonUI = true,
         text = {
@@ -194,6 +193,8 @@ local function CooldownText(btn)
     local cd = btn.cooldown
     local fs = cd and cd.GetCountdownFontString and cd:GetCountdownFontString()
     if not fs then return end
+    if btn.config then btn.config.cooldownCount = true end
+    cd:SetHideCountdownNumbers(false)
     C.StyleText(fs, CD_SIZE)
     C.Paint(fs, "title")
     btn.cdText = fs
@@ -470,8 +471,116 @@ local function ReassignBindings(self)
     PetKeys(self)
 end
 
+local NUM_PAGES = 6
+local FADE_TIME, FADE_FROM, GOLD_TIME = 0.3, 0.35, 0.5
+local EMPTY_DIM = 0.3
+local PEEK_SCALE = 0.45
+
+local function PageFade(self)
+    local f = self.fadeFrame or CreateFrame("Frame", nil, self.bar)
+    self.fadeFrame = f
+    local t = 0
+    if self.pageText then C.Paint(self.pageText, "title") end
+    for _, btn in ipairs(self.buttons) do
+        if btn.icon then btn.icon:SetAlpha(FADE_FROM) end
+    end
+    f:SetScript("OnUpdate", function(_, elapsed)
+        t = t + elapsed
+        local k = math.min(1, t / FADE_TIME)
+        for _, btn in ipairs(self.buttons) do
+            if btn.icon then btn.icon:SetAlpha(FADE_FROM + (1 - FADE_FROM) * k) end
+        end
+        if t >= GOLD_TIME then
+            if self.pageText then C.Paint(self.pageText, "text") end
+            f:SetScript("OnUpdate", nil)
+        end
+    end)
+end
+
+local function DimEmpty(self, btn)
+    if not btn.over then return end
+    local a = (self.dragging or btn:HasAction()) and 1 or EMPTY_DIM
+    btn:SetAlpha(a)
+    btn.over:SetAlpha(a)
+    if btn.slotBg then btn.slotBg:SetAlpha(a) end
+end
+
+local function DimAll(self)
+    for _, btn in ipairs(self.buttons) do DimEmpty(self, btn) end
+end
+
+local function NextPage()
+    local page = GetActionBarPage and GetActionBarPage() or 1
+    return page % NUM_PAGES + 1
+end
+
+local function UpdatePeek(self)
+    local peek = self.peek
+    if not peek then return end
+    local page = NextPage()
+    peek.label:SetText(page)
+    for i, m in ipairs(peek.slots) do
+        local tex = GetActionTexture((page - 1) * 12 + i)
+        if tex then m.icon:SetTexture(tex) end
+        m.icon:SetShown(tex ~= nil)
+        m:SetAlpha(tex and 1 or EMPTY_DIM)
+    end
+end
+
+local function ShowPeek(self, on)
+    local peek = self.peek
+    if not peek then return end
+    if on then UpdatePeek(self) end
+    peek:SetShown(on)
+end
+
+local function BuildPeek(self)
+    local bar, list = self.bar, self.buttons
+    local first, second = list[1], list[2]
+    if not (first and first.frameBox and first.iconBox) then return end
+    local fe = first.frameBox
+    local gap = second and second.frameBox and math.max(4, second.frameBox.x - (fe.x + fe.w)) or 6
+    local peek = CreateFrame("Frame", nil, bar)
+    peek:SetAllPoints(bar)
+    peek.canvasX, peek.canvasY = bar.canvasX, bar.canvasY
+    peek:SetFrameLevel(bar:GetFrameLevel() + 12)
+    peek:Hide()
+    peek.slots = {}
+    for i, btn in ipairs(list) do
+        local f, ib = btn.frameBox, btn.iconBox
+        local w, h = f.w * PEEK_SCALE, f.h * PEEK_SCALE
+        local box = { x = f.x + (f.w - w) / 2, y = f.y - gap - h, w = w, h = h }
+        local m = CreateFrame("Frame", nil, peek)
+        C.Place(m, nil, peek, box)
+        local ibox = { x = box.x + (ib.x - f.x) * PEEK_SCALE, y = box.y + (ib.y - f.y) * PEEK_SCALE, w = ib.w * PEEK_SCALE, h = ib.h * PEEK_SCALE }
+        local bg = m:CreateTexture(nil, "BACKGROUND")
+        C.Place(bg, nil, m, ibox)
+        bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
+        m.icon = m:CreateTexture(nil, "ARTWORK")
+        C.Place(m.icon, nil, m, ibox)
+        if btn.crop then m.icon:SetTexCoord(unpack(btn.crop)) end
+        local art = m:CreateTexture(nil, "OVERLAY")
+        C.Place(art, nil, m, box)
+        C.ApplyTexture(art, f.tex)
+        peek.slots[i] = m
+    end
+    local label = peek:CreateFontString(nil, "OVERLAY")
+    C.StyleText(label, KEY_SIZE)
+    C.Paint(label, "title")
+    local m1 = peek.slots[1]
+    label:SetPoint("RIGHT", m1, "LEFT", -gap, 0)
+    peek.label = label
+    peek:SetScript("OnUpdate", function(f)
+        if not IsAltKeyDown() then f:Hide() end
+    end)
+    self.peek = peek
+end
+
 local function UpdatePage(self)
     local page = GetActionBarPage and GetActionBarPage() or 1
+    if self.lastPage and page ~= self.lastPage then PageFade(self) end
+    self.lastPage = page
+    if self.peek and self.peek:IsShown() then UpdatePeek(self) end
     if self.pageText then self.pageText:SetText(page) end
     for i, dot in ipairs(self.dots) do
         local on = (i == page)
@@ -729,6 +838,7 @@ local function BuildPaged(self, g)
             C.Place(bg, nil, bar, ib)
             bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
             local btn = LAB:CreateButton(i, "GonkastUIActionButton" .. i, bar, nil)
+            btn.slotBg, btn.frameBox, btn.iconBox = bg, fe, ib
             C.Place(btn, nil, bar, ib)
             for k = 1, 18 do btn:SetState(k, "action", (k - 1) * 12 + i) end
             btn:SetState(0, "action", i)
@@ -746,9 +856,11 @@ local function BuildPaged(self, g)
                 local u, v = 0.42, 0.42
                 if ib.w > ib.h then v = v * ib.h / ib.w else u = u * ib.w / ib.h end
                 btn.icon:SetTexCoord(0.5 - u, 0.5 + u, 0.5 - v, 0.5 + v)
+                btn.crop = { 0.5 - u, 0.5 + u, 0.5 - v, 0.5 + v }
             end
             local over = C.Frame(bar, "action-" .. i)
             over:SetFrameLevel(btn:GetFrameLevel() + 3)
+            btn.over = over
             RaiseArrow(btn, over)
             local frameTex = C.Image(over, "action-" .. i .. "-frame", "ARTWORK")
             if frameTex then C.InnerShadow(over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex, "ARTWORK", -1) end
@@ -1088,15 +1200,36 @@ M.OnEnable = function(self)
     ReassignBindings(self)
     UpdatePage(self)
 
+    local paged = mode ~= "stacked"
+    if paged then
+        BuildPeek(self)
+        LAB.RegisterCallback(self, "OnButtonUpdate", function(_, btn)
+            if btn.over and btn:GetParent() == self.bar then DimEmpty(self, btn) end
+        end)
+        DimAll(self)
+    end
+
     local ev = CreateFrame("Frame")
-    for _, e in ipairs({ "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "ACTIONBAR_PAGE_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+    for _, e in ipairs({ "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "ACTIONBAR_PAGE_CHANGED", "PLAYER_ENTERING_WORLD",
+        "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "MODIFIER_STATE_CHANGED", "ACTIONBAR_SLOT_CHANGED" }) do
         ev:RegisterEvent(e)
     end
-    ev:SetScript("OnEvent", function(_, event)
+    ev:SetScript("OnEvent", function(_, event, key, down)
         if event == "UPDATE_BINDINGS" then ReassignBindings(self)
         elseif event == "PLAYER_REGEN_ENABLED" then
             if self.pendingBindings then ReassignBindings(self) end
             if self.pendingExtra then PlaceExtra(self) end
+            if paged and GetActionBarPage and GetActionBarPage() ~= 1 then
+                local set = (C_ActionBar and C_ActionBar.SetActionBarPage) or ChangeActionBarPage
+                if set then pcall(set, 1) end
+            end
+        elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
+            self.dragging = event == "ACTIONBAR_SHOWGRID"
+            if paged then DimAll(self) end
+        elseif event == "MODIFIER_STATE_CHANGED" then
+            if paged and (key == "LALT" or key == "RALT") then ShowPeek(self, down == 1) end
+        elseif event == "ACTIONBAR_SLOT_CHANGED" then
+            if self.peek and self.peek:IsShown() then UpdatePeek(self) end
         else UpdatePage(self) end
     end)
 end

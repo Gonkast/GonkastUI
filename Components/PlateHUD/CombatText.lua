@@ -149,3 +149,120 @@ M.BuildCombatText = function(self, uf)
     end)
     self.combatText = { holder = holder, Clear = Clear }
 end
+
+local P_LINES, P_LIFE, P_RISE, P_GAP = 3, 1.5, 22, 2
+local P_SIZE, P_CRIT, P_NOTE = 13, 17, 11
+
+M.BuildPlateText = function(self)
+    local active = {}
+    local runner = CreateFrame("Frame")
+    runner:Hide()
+
+    local function Holder(np)
+        local f = np.__gonk
+        local h = np.__gonkText
+        if h then return h end
+        h = CreateFrame("Frame", nil, f or np)
+        h:SetSize(1, 1)
+        h.live, h.pool = {}, {}
+        for i = 1, P_LINES do
+            local fs = h:CreateFontString(nil, "OVERLAY")
+            C.StyleText(fs, P_SIZE)
+            fs:SetJustifyH("CENTER")
+            fs:Hide()
+            h.pool[i] = fs
+        end
+        np.__gonkText = h
+        return h
+    end
+
+    local function Anchor(h, np)
+        local f = np.__gonk
+        local name = f and (f.nameOnly and f.nameOnlyText or f.name)
+        h:ClearAllPoints()
+        if name then h:SetPoint("BOTTOM", name, "TOP", 0, 2)
+        else h:SetPoint("BOTTOM", np, "TOP", 0, 0) end
+        h:SetFrameLevel((f or np):GetFrameLevel() + 20)
+    end
+
+    local function Clear(h)
+        for _, line in ipairs(h.live) do line.fs:Hide() end
+        wipe(h.live)
+        active[h] = nil
+    end
+
+    local function Push(np, size, color)
+        local h = Holder(np)
+        Anchor(h, np)
+        local fs
+        if #h.live >= P_LINES then
+            fs = table.remove(h.live).fs
+        else
+            for _, f in ipairs(h.pool) do if not f:IsShown() then fs = f break end end
+        end
+        if not fs then return end
+        C.StyleText(fs, size)
+        fs:SetTextColor(color[1], color[2], color[3])
+        fs:SetAlpha(0)
+        fs:Show()
+        table.insert(h.live, 1, { fs = fs, size = size, born = GetTime(), stack = 0 })
+        active[h] = true
+        runner:Show()
+        return fs
+    end
+
+    runner:SetScript("OnUpdate", function(_, el)
+        local now, k, any = GetTime(), 1 - math.exp(-el * 14), false
+        for h in pairs(active) do
+            local y = 0
+            for i = #h.live, 1, -1 do
+                local line = h.live[i]
+                if now - line.born >= P_LIFE then
+                    line.fs:Hide()
+                    table.remove(h.live, i)
+                end
+            end
+            for _, line in ipairs(h.live) do
+                local age = now - line.born
+                line.stack = line.stack + (y - line.stack) * k
+                y = y + line.size + P_GAP
+                local fadeIn = math.min(1, age / 0.1)
+                local fadeOut = 1 - (age / P_LIFE) ^ 3
+                line.fs:SetAlpha(fadeIn * fadeOut)
+                line.fs:ClearAllPoints()
+                line.fs:SetPoint("BOTTOM", h, "BOTTOM", 0, line.stack + P_RISE * (age / P_LIFE))
+            end
+            if #h.live == 0 then active[h] = nil else any = true end
+        end
+        if not any then runner:Hide() end
+    end)
+
+    local function Covered(np)
+        return self.mode == "plate" and self.np == np
+    end
+
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("UNIT_COMBAT")
+    ev:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
+    ev:SetScript("OnEvent", function(_, event, unit, kind, flag, amount, mask)
+        if not (type(unit) == "string" and unit:find("^nameplate")) then return end
+        local np = C_NamePlate.GetNamePlateForUnit(unit)
+        if not np then return end
+        if event == "NAME_PLATE_UNIT_REMOVED" then
+            if np.__gonkText then Clear(np.__gonkText) end
+            return
+        end
+        if Covered(np) or self.combatTextFailed then return end
+        kind, flag = Safe(kind), Safe(flag)
+        if not kind then return end
+        if kind == "WOUND" or kind == "HEAL" then
+            local crit = flag == "CRITICAL"
+            local fs = Push(np, crit and P_CRIT or P_SIZE, kind == "HEAL" and HEAL or crit and CRIT or School(mask))
+            if fs and not Amount(fs, amount) then fs:Hide() end
+        elseif NOTES[kind] then
+            local fs = Push(np, P_NOTE, NOTE)
+            if fs then fs:SetText(Safe(_G[kind]) or kind) end
+        end
+    end)
+    self.plateText = ev
+end

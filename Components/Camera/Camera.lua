@@ -23,7 +23,7 @@ local CVARS = {
 
 local PLATE_CVARS = {
     { "test_cameraTargetFocusEnemyEnable", "1" },
-    { "test_cameraTargetFocusEnemyStrengthYaw", "0.5" },
+    { "test_cameraTargetFocusEnemyStrengthYaw", "0.25" },
     { "test_cameraTargetFocusEnemyStrengthPitch", "0" },
 }
 local function Plates() return ns.Canvas.Layout() == "plates" end
@@ -126,6 +126,7 @@ local TALK_CVARS = {
 local TALK_YAW, TALK_PITCH, TALK_ZOOM = "test_cameraTargetFocusInteractStrengthYaw", "test_cameraTargetFocusInteractStrengthPitch", 4.5
 local YAW, PITCH, LINGER, FRAMING, REACH = 0.5, 0.6, 0.25, 0.45, 0.85
 local GO_IN, GO_BACK, GIVE_UP, CALM = 0.4, 0.6, 8, 0.15
+local SETTLE, SETTLE_MAX = 0.02, 0.6
 local talker = CreateFrame("Frame")
 talker:Hide()
 
@@ -229,9 +230,23 @@ local function StartTalk(self)
     talker:Show()
 end
 
+local function Settled(el)
+    if talk.ready then return true end
+    local live = GetCameraZoom()
+    talk.wait = (talk.wait or 0) + el
+    if live and talk.prev and math.abs(live - talk.prev) < SETTLE or talk.wait >= SETTLE_MAX then
+        talk.ready = true
+        if live and live >= 1 then talk.base, talk.zoom = live, live end
+        return true
+    end
+    talk.prev = live
+    return false
+end
+
 local function TalkTick(self, el)
     el = math.min(el, 0.05)
     if _G.DUIQuestFrame:IsShown() and not IsMounted() then
+        if not Settled(el) then return end
         if talk.from then talk.zoom, talk.speed.zoom = GetCameraZoom() or talk.zoom, 0 end
         talk.closed, talk.live, talk.from, talk.sent, talk.last, talk.home = nil, nil, nil, nil, nil, nil
         local zoom = math.min(talk.base, TALK_ZOOM)

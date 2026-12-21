@@ -481,6 +481,7 @@ M.OnEnable = function(self)
     BuildAuras(self, uf)
     local pet = BuildPet(self, uf)
     if self.BuildCombatText then pcall(self.BuildCombatText, self, uf) end
+    if self.BuildPlateText then pcall(self.BuildPlateText, self) end
     PlaceCast("PlayerCastGroup", "player-cast", function() return pg, 1130, CAST_Y end)
     self.placeTargetCast = PlaceCast("TargetCastGroup", "target-cast", function()
         local r, e = self.reserve, C.Get("boss-1-health")

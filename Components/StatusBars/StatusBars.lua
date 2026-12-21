@@ -154,8 +154,12 @@ local function ShowTooltip(self)
                 BreakUpLargeNumbers(rep.cur), BreakUpLargeNumbers(rep.max), rep.frac * 100), 1, 1, 1, 1, 1, 1)
         end
         if not maxed then
-            GameTooltip:AddLine("Click: show " .. (self.db.profile.preferXP and "reputation" or "XP") .. " on the wheel", 0.6, 0.6, 0.6)
+            GameTooltip:AddLine("Right click: show " .. (self.db.profile.preferXP and "reputation" or "XP") .. " on the wheel", 0.6, 0.6, 0.6)
         end
+    end
+    local map = ns:GetModule("Minimap", true)
+    if map and map.HasDrawer and map:HasDrawer() then
+        GameTooltip:AddLine("Click: addon buttons", 0.6, 0.6, 0.6)
     end
     GameTooltip:Show()
 end
@@ -255,7 +259,12 @@ local function BuildWheel(self)
         Update(self)
         ShowTooltip(self)
     end)
-    btn:SetScript("OnMouseUp", function()
+    btn:SetScript("OnMouseUp", function(_, button)
+        if button ~= "RightButton" then
+            local map = ns:GetModule("Minimap", true)
+            if map and map.ToggleDrawer then map:ToggleDrawer() end
+            return
+        end
         if not RepState() then return end
         self.db.profile.preferXP = not self.db.profile.preferXP
         Update(self)

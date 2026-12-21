@@ -409,8 +409,8 @@ C.Frame = function(parent, name, template)
     return f
 end
 
-local function ApplyTexture(tex, key)
-    local path, l, r, t, b = C.Texture(key)
+local function ApplyTexture(tex, key, skin)
+    local path, l, r, t, b = C.Texture(key, skin)
     if not path then return false end
     tex:SetTexture(path)
     tex:SetTexCoord(l, r, t, b)
@@ -509,8 +509,8 @@ C.PlaceShadow = function(tex, region, s)
     PlaceMargin(tex, region, s, g * 0.5, g)
 end
 
-C.Shadow = function(owner, region, key, alpha)
-    local _, _, _, _, _, t = C.Texture(key)
+C.Shadow = function(owner, region, key, alpha, skin)
+    local _, _, _, _, _, t = C.Texture(key, skin)
     if not (t and t.shadow) then return end
     local s = t.shadow
     local tex = owner:CreateTexture(nil, "BACKGROUND", nil, -8)

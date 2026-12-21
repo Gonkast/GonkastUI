@@ -234,12 +234,12 @@ local function SetIcon(tex, icon, coords)
     if type(coords) == "table" and coords[4] then tex:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) end
 end
 
-local function Medallion(f)
+local function Medallion(f, skin)
     local key = "skin/06_circular_medallion"
     local back = f:CreateTexture(nil, "ARTWORK")
     back:SetAllPoints(f)
-    C.ApplyTexture(back, key)
-    C.Shadow(f, back, key)
+    C.ApplyTexture(back, key, skin)
+    C.Shadow(f, back, key, nil, skin)
     return back, key
 end
 
@@ -266,7 +266,8 @@ local function DrawerLayout(self)
         end
     end
     local n = #shown
-    d.button:SetShown(n > 0)
+    d.count = n
+    d.button:Hide()
     if n == 0 then d.panel:Hide() return end
     local cols = n <= 8 and math.min(n, 4) or math.ceil(n / 2)
     local rows = math.ceil(n / cols)
@@ -425,10 +426,10 @@ local function SetupDrawer(self)
     local t = CreateFrame("Button", "GonkastUIAddonsButton", self.deco)
     C.Place(t, nil, self.deco, { x = cx - s / 2, y = cy - s / 2, w = s, h = s })
     t:SetFrameLevel(self.deco:GetFrameLevel() + 10)
-    local back, key = Medallion(t)
+    local back, key = Medallion(t, "walnut")
     local glow = t:CreateTexture(nil, "OVERLAY", nil, 1)
     glow:SetAllPoints(back)
-    C.ApplyTexture(glow, key)
+    C.ApplyTexture(glow, key, "walnut")
     glow:SetBlendMode("ADD")
     glow:SetAlpha(0)
     local c = C.Color("title") or { 0.91, 0.67, 0.31 }
@@ -561,4 +562,20 @@ M.OnEnable = function(self)
             end
         end
     end)
+end
+
+M.ToggleDrawer = function(self)
+    local d = self.drawer
+    if not (d and (d.count or 0) > 0) then return false end
+    local badge = _G.GonkastUIXPButton
+    if badge and not d.panel:IsShown() then
+        d.panel:ClearAllPoints()
+        d.panel:SetPoint("BOTTOMRIGHT", badge, "BOTTOMLEFT", -6, 0)
+    end
+    d.panel:SetShown(not d.panel:IsShown())
+    return true
+end
+
+M.HasDrawer = function(self)
+    return self.drawer and (self.drawer.count or 0) > 0 or false
 end

@@ -5,7 +5,7 @@ M.label = "Action Combat Mode support"
 M.standDowns = {}
 M.defaults = { profile = {} }
 
-local WINDOWS = { "GonkastUIBagFrame", "GonkastUIOptionsFrame", "GonkastUIEditModePanel" }
+local WINDOWS = { "GonkastUIBagFrame", "GonkastUIOptionsFrame", "GonkastUIEditModePanel", "GonkastUIRadial" }
 
 M.Active = function()
     local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded

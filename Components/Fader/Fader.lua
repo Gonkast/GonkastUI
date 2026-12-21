@@ -154,6 +154,11 @@ local function PlayerModel()
     return uf and uf.player and uf.player.model
 end
 
+local function PetModel()
+    local hud = ns:GetModule("PlateHUD", true)
+    return hud and hud.pet and hud.pet.model
+end
+
 local function Apply(self, a)
     self.alpha = a
     local d = self.dlg or 1
@@ -187,6 +192,16 @@ local function Apply(self, a)
             if m:IsShown() then m:Hide() end
         elseif not m:IsShown() then
             m:Show()
+        end
+    end
+    local pm = PetModel()
+    if pm then
+        pm:SetAlpha(a)
+        pm.__gonkFaded = a <= 0.01 or nil
+        if pm.__gonkFaded then
+            if pm:IsShown() then pm:Hide() end
+        elseif not pm:IsShown() and not pm.__gonkFlat and UnitExists("pet") then
+            pm:Show()
         end
     end
 end

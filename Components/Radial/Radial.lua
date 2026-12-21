@@ -466,10 +466,7 @@ M.Open = function(self)
     self.closing = false
     self.fade = { from = self.frame:IsShown() and self.frame:GetAlpha() or 0, to = 1, t = 0, dur = FADE_IN }
     self.frame:SetAlpha(self.fade.from)
-    if IsMouselooking and IsMouselooking() then
-        self.looking = true
-        pcall(MouselookStop)
-    end
+    if IsMouselooking and IsMouselooking() then pcall(MouselookStop) end
     self.frame:Show()
 end
 
@@ -487,10 +484,6 @@ M.Closed = function(self)
     wipe(self.tweens)
     self.frame:SetAlpha(1)
     GameTooltip_Hide()
-    if self.looking then
-        self.looking = false
-        pcall(MouselookStart)
-    end
 end
 
 M.Key = function(self, state)

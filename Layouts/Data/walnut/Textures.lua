@@ -1004,6 +1004,21 @@ ns.RegisterSkin("walnut", "Textures", {
         },
         w = 100,
     },
+    ["skin/timer_pill"] = {
+        ch = 128,
+        cw = 256,
+        h = 72,
+        path = "Theme\\walnut\\timer_pill",
+        shadow = {
+            baked = true,
+            fx = 0.3423,
+            fy = 0.6658,
+            path = "Theme\\walnut\\timer_pill_shadow",
+            u = 0.9219,
+            v = 0.6562,
+        },
+        w = 140,
+    },
     ["skin/xp_fill_ring"] = {
         ch = 256,
         cw = 256,

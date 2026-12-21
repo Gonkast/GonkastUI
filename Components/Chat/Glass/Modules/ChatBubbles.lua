@@ -55,6 +55,12 @@ local recent = {} -- message text -> { color, name, guid }, for the messages who
 
 local function Profile() return Core.db.profile end
 
+local ns = select(2, ...)
+local PLATE_LIFT, PLATE_SIZE = 36, 0.8
+local function Plates()
+  return ns.Canvas and ns.Canvas.Layout and ns.Canvas.Layout() == "plates" or false
+end
+
 ---
 -- The frame with the bubble's box and text: a child of the bubble in the
 -- current game, the bubble itself in older ones.
@@ -87,7 +93,7 @@ end
 local function PlaceCopy(holder)
   local text, copy = Text(holder), holder.glassCopy
   if not (text and copy) then return end
-  local lift = Profile().bubbleLift or 20
+  local lift = (Profile().bubbleLift or 20) + (Plates() and PLATE_LIFT or 0)
   if copy.glassLift == lift then return end
   copy.glassLift = lift
   copy:ClearAllPoints()
@@ -212,6 +218,7 @@ local function Font(holder)
   local profile = Profile()
   local game = holder.glassGameFont or {}
   local size = (profile.bubbleFontSize or 0) > 0 and profile.bubbleFontSize or game[2] or 14
+  if Plates() then size = math.floor(size * PLATE_SIZE + 0.5) end
   -- (the game's text too, unseen: the game sizes the bubble by it, and the
   -- copy wraps the same way)
   text:SetFont(FontFile(), size, profile.fontFlags)
@@ -532,6 +539,7 @@ function ChatBubbles:OnEnable()
     if Profile().bubbleStyle and inInstance then
       local size = Profile().bubbleFontSize or 0
       if size <= 0 then size = gameFont[2] end
+      if Plates() then size = math.floor(size * PLATE_SIZE + 0.5) end
       bubbleFont:SetFont(FontFile() or gameFont[1], size, Profile().fontFlags or "")
       bubbleFont.glassSet = true
     elseif bubbleFont.glassSet then

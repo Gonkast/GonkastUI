@@ -1004,6 +1004,21 @@ ns.RegisterSkin("iron", "Textures", {
         },
         w = 100,
     },
+    ["skin/timer_pill"] = {
+        ch = 128,
+        cw = 256,
+        h = 74,
+        path = "Theme\\iron\\timer_pill",
+        shadow = {
+            baked = true,
+            fx = 0.1286,
+            fy = 0.2446,
+            path = "Theme\\iron\\timer_pill_shadow",
+            u = 0.6875,
+            v = 0.8594,
+        },
+        w = 140,
+    },
     ["skin/xp_fill_ring"] = {
         ch = 256,
         cw = 256,

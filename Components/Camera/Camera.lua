@@ -162,7 +162,13 @@ end
 
 local function TalkZoom(to, time, el)
     if math.abs(to - talk.zoom) < 0.01 and math.abs(talk.speed.zoom or 0) < 0.02 then return true end
+    local live = GetCameraZoom()
+    if live and live < to - 0.3 then
+        talk.zoom, talk.speed.zoom = to, 0
+        return true
+    end
     local step = Damp("zoom", talk.zoom, to, time, el) - talk.zoom
+    if live and step < 0 then step = math.max(step, math.min(0, (to - live) * 0.5)) end
     talk.zoom = talk.zoom + step
     if step < 0 then CameraZoomIn(-step) else CameraZoomOut(step) end
     return false

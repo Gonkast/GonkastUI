@@ -214,7 +214,7 @@ local function BuildPet(self, uf)
         API.SetHealthText(pct, "pet", "percent")
         pcall(SetPortraitTexture, face, "pet")
         face:Hide()
-        model:Show()
+        if not model.__gonkFaded then model:Show() end
         pcall(model.ClearModel, model)
         pcall(model.SetUnit, model, "pet")
         Aim()
@@ -225,7 +225,10 @@ local function BuildPet(self, uf)
             local ok, id = pcall(model.GetModelFileID, model)
             if ok and (id == nil or id == 0) then
                 model:Hide()
+                model.__gonkFlat = true
                 face:Show()
+            else
+                model.__gonkFlat = nil
             end
         end)
     end
@@ -247,58 +250,126 @@ local function BuildPet(self, uf)
 end
 
 local function BuildMenu()
-    local b = CreateFrame("Button", "GonkastUITargetMenu", UIParent, "SecureUnitButtonTemplate")
+    local b = CreateFrame("Button", "GonkastUITargetMenu", UIParent, "SecureActionButtonTemplate")
     b:SetSize(1, 1)
     b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
     b:EnableMouse(false)
-    b:RegisterForClicks("AnyUp")
+    b:RegisterForClicks("AnyDown", "AnyUp")
+    b:SetAttribute("useOnKeyDown", false)
     b:SetAttribute("unit", "target")
     b:SetAttribute("*type2", "togglemenu")
     if RegisterAttributeDriver then RegisterAttributeDriver(b, "unit", "[@target,exists] target; player") end
     if not ActionCombat() then SetOverrideBindingClick(b, false, "ALT-BUTTON2", "GonkastUITargetMenu", "RightButton") end
 end
 
-local hovers, hoverMenu = {}, nil
-local caught = false
+local function Looking() return IsMouselooking ~= nil and IsMouselooking() end
+local QUICK = 0.35
+local zones, hoverMenu = {}, nil
+local caught, pressed, opened = false, nil, 0
 local function Release()
-    if not hoverMenu or InCombatLockdown() then return end
+    if not caught or not hoverMenu or InCombatLockdown() then return end
     caught = false
     ClearOverrideBindings(hoverMenu)
 end
-local function Catch(on)
-    for _, h in ipairs(hovers) do
-        h:EnableMouse(on)
-        if on then h:SetMouseClickEnabled(false) end
-    end
+local function Grab(z)
+    if caught == z or not hoverMenu or InCombatLockdown() or Looking() then return end
+    if caught then ClearOverrideBindings(hoverMenu) end
+    caught = z
+    hoverMenu:SetAttribute("unit", z.unit)
+    SetOverrideBindingClick(hoverMenu, true, "BUTTON2", "GonkastUIHoverMenu", "RightButton")
 end
-local function Hover(owner, unit)
+local function Hover(owner, unit, onPlate)
+    local z = { owner = owner, unit = unit, onPlate = onPlate }
+    zones[#zones + 1] = z
+    if not onPlate then return end
     local h = CreateFrame("Frame", nil, owner)
     h:SetAllPoints(owner)
     h:SetFrameLevel(owner:GetFrameLevel() + 20)
-    h:SetScript("OnEnter", function()
-        if InCombatLockdown() or not hoverMenu or (ActionCombat() and IsMouselooking()) then return end
-        caught = true
-        hoverMenu:SetAttribute("unit", unit)
-        SetOverrideBindingClick(hoverMenu, true, "BUTTON2", "GonkastUIHoverMenu", "RightButton")
+    local function Leave()
+        z.inside = false
+        if caught == z then Release() end
+    end
+    h:SetScript("OnEnter", function() z.inside = true; Grab(z) end)
+    h:SetScript("OnLeave", Leave)
+    h:SetScript("OnHide", Leave)
+    h.__gonkHot = true
+    z.hot = h
+end
+local function Catch(on)
+    for _, z in ipairs(zones) do
+        if z.hot then
+            z.hot:EnableMouse(on)
+            if on then z.hot:SetMouseClickEnabled(false) else z.inside = false end
+        end
+    end
+end
+local function Free()
+    local foci = GetMouseFoci and GetMouseFoci()
+    local f = foci and foci[1]
+    return f == nil or f == WorldFrame or f.__gonkHot == true
+end
+local function Under()
+    for _, z in ipairs(zones) do
+        if z.inside then return z end
+    end
+    if not Free() then return end
+    for _, z in ipairs(zones) do
+        if not z.onPlate and z.owner:IsVisible() then
+            local ok, over = pcall(z.owner.IsMouseOver, z.owner)
+            if ok and over then return z end
+        end
+    end
+end
+local function Poll()
+    if InCombatLockdown() then return end
+    local z = not Looking() and Under()
+    if z then Grab(z) else Release() end
+end
+local function Press(button)
+    pressed = nil
+    if button ~= "RightButton" or not (caught and caught.onPlate) or InCombatLockdown() then return end
+    pressed = { zone = caught, at = GetTime() }
+end
+local function Lift(button)
+    if button ~= "RightButton" or not pressed then return end
+    local p = pressed
+    pressed = nil
+    if GetTime() - p.at > QUICK then return end
+    C_Timer.After(0.05, function()
+        if opened >= p.at - 0.05 or InCombatLockdown() then return end
+        hoverMenu:SetAttribute("unit", p.zone.unit)
+        hoverMenu:Click("RightButton", true)
     end)
-    h:SetScript("OnLeave", Release)
-    h:SetScript("OnHide", Release)
-    hovers[#hovers + 1] = h
 end
 local function BuildHoverMenu()
     local b = CreateFrame("Button", "GonkastUIHoverMenu", UIParent, "SecureUnitButtonTemplate")
     b:SetSize(1, 1)
     b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
     b:EnableMouse(false)
-    b:RegisterForClicks("AnyUp")
+    b:RegisterForClicks("AnyDown")
     b:SetAttribute("*type2", "togglemenu")
+    b:SetScript("PostClick", function() opened = GetTime() end)
     hoverMenu = b
     local ev = CreateFrame("Frame")
-    ev:RegisterEvent("PLAYER_REGEN_DISABLED")
-    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-    ev:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_DISABLED" then ClearOverrideBindings(b); Catch(false)
-        elseif event == "PLAYER_REGEN_ENABLED" then Catch(true) end
+    for _, e in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GLOBAL_MOUSE_DOWN", "GLOBAL_MOUSE_UP" }) do
+        ev:RegisterEvent(e)
+    end
+    ev:SetScript("OnEvent", function(_, event, button)
+        if event == "GLOBAL_MOUSE_DOWN" then Press(button)
+        elseif event == "GLOBAL_MOUSE_UP" then Lift(button)
+        elseif event == "PLAYER_REGEN_ENABLED" then Catch(true)
+        else
+            caught, pressed = false, nil
+            ClearOverrideBindings(b)
+            Catch(false)
+        end
+    end)
+    local t = 0
+    ev:SetScript("OnUpdate", function(_, el)
+        t = t + el
+        if t < 0.05 then return end
+        t = 0
+        Poll()
     end)
     Catch(true)
 end
@@ -524,7 +595,7 @@ M.OnEnable = function(self)
             Separate(self, acc)
             acc = 0
             ReadShoulder()
-            if caught and ActionCombat() and IsMouselooking() then Release() end
+            if caught and Looking() then Release() end
             self:Check()
         end
         local x, y = Spot(self)
@@ -536,7 +607,7 @@ M.OnEnable = function(self)
     end)
     C.OnRescale(function() self.x, self.y = Spot(self); placeMe() end)
     Hover(uf.player.button, "player")
-    Hover(uf.target.button, "target")
+    Hover(uf.target.button, "target", true)
     if self.reserve then Hover(self.reserve.button, "target") end
     Hover(pet, "pet")
     Catch(false)

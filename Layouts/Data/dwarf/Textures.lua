@@ -1004,6 +1004,21 @@ ns.RegisterSkin("dwarf", "Textures", {
         },
         w = 100,
     },
+    ["skin/timer_pill"] = {
+        ch = 128,
+        cw = 256,
+        h = 73,
+        path = "Theme\\dwarf\\timer_pill",
+        shadow = {
+            baked = true,
+            fx = 0.3428,
+            fy = 0.6541,
+            path = "Theme\\dwarf\\timer_pill_shadow",
+            u = 0.9219,
+            v = 0.6641,
+        },
+        w = 140,
+    },
     ["skin/xp_fill_ring"] = {
         ch = 256,
         cw = 256,

@@ -170,14 +170,16 @@ local function SkinControl()
     for _, k in ipairs({ "RedLineTop", "RedLineBottom" }) do
         if f[k] then f[k]:SetAlpha(0) end
     end
+    local ICON = 56
     if f.blackBg then
         C.ApplyTexture(f.blackBg, "fx/row_glow")
-        f.blackBg:SetVertexColor(0, 0, 0, 0.8)
+        f.blackBg:SetVertexColor(0, 0, 0, 0.7)
         f.blackBg:ClearAllPoints()
-        f.blackBg:SetPoint("CENTER", f, "CENTER", 0, 0)
-        f.blackBg:SetSize(400, 96)
+        f.blackBg:SetPoint("CENTER", f, "CENTER", 0, 2)
+        f.blackBg:SetSize(240, 190)
     end
     f.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.Icon:SetSize(ICON, ICON)
     local key = "skin/04_square_frame"
     local _, _, _, _, _, t = C.Texture(key)
     local r = t and t.rect or { x = 0.18, y = 0.18, w = 0.63, h = 0.64 }
@@ -185,26 +187,43 @@ local function SkinControl()
     over:SetPoint("TOPLEFT", f.Icon, "TOPLEFT", 0, 0)
     over:SetPoint("BOTTOMRIGHT", f.Icon, "BOTTOMRIGHT", 0, 0)
     over:SetFrameLevel(f:GetFrameLevel() + 4)
-    local size = 48
     local edge = over:CreateTexture(nil, "ARTWORK")
     C.ApplyTexture(edge, key)
-    edge:SetSize(size / r.w, size / r.h)
-    edge:SetPoint("TOPLEFT", over, "TOPLEFT", -r.x / r.w * size, r.y / r.h * size)
-    local out = r.x / r.w * size + 2
-    local function Clear()
-        local point, _, _, x, y = f.Icon:GetPoint(1)
-        if point == "CENTER" and API.IsSafeNumber(x) and API.IsSafeNumber(y) then f.Icon:SetPoint("CENTER", x - out, y) end
+    edge:SetSize(ICON / r.w, ICON / r.h)
+    edge:SetPoint("TOPLEFT", over, "TOPLEFT", -r.x / r.w * ICON, r.y / r.h * ICON)
+    local top = r.y / r.h * ICON
+    local bottom = (1 - r.y - r.h) / r.h * ICON
+    local pillKey = "skin/timer_pill"
+    local _, _, _, _, _, pt = C.Texture(pillKey)
+    local pw = 70
+    local ph = pt and pt.w and pw * pt.h / pt.w or 30
+    local pill = over:CreateTexture(nil, "ARTWORK", nil, 2)
+    C.ApplyTexture(pill, pillKey)
+    pill:SetSize(pw, ph)
+    pill:SetPoint("TOP", f.Icon, "BOTTOM", 0, -bottom + 2)
+    C.Shadow(over, pill, pillKey)
+    local left = f.TimeLeft
+    local function Layout()
+        f.Icon:ClearAllPoints()
+        f.Icon:SetPoint("CENTER", f, "CENTER", 0, 4)
+        f.AbilityName:ClearAllPoints()
+        f.AbilityName:SetPoint("BOTTOM", f.Icon, "TOP", 0, top + 4)
+        if left then
+            left:ClearAllPoints()
+            left:SetPoint("CENTER", pill, "CENTER", 0, 0)
+        end
     end
-    if f.SetUpDisplay then hooksecurefunc(f, "SetUpDisplay", Clear) end
-    if f:IsShown() then Clear() end
+    if f.SetUpDisplay then hooksecurefunc(f, "SetUpDisplay", Layout) end
+    Layout()
     C.StyleText(f.AbilityName, 19)
     f.AbilityName:SetTextColor(1, 0.42, 0.34)
-    local left = f.TimeLeft
-    if left and left.NumberText and left.SecondsText then
+    if left and left.NumberText then
+        left:SetFrameLevel(over:GetFrameLevel() + 2)
         C.StyleText(left.NumberText, 16)
-        C.StyleText(left.SecondsText, 16)
         C.Paint(left.NumberText, "title")
-        C.Paint(left.SecondsText, "text")
+        left.NumberText:ClearAllPoints()
+        left.NumberText:SetPoint("CENTER", left, "CENTER", 0, 0)
+        if left.SecondsText then left.SecondsText:SetAlpha(0) end
     end
 end
 

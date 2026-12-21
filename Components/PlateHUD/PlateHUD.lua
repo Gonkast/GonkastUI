@@ -385,6 +385,47 @@ local function TargetPlate()
     return np, f
 end
 
+local TIP_GAP = 10
+local tip
+local function Holds(np, rel)
+    if not np then return false end
+    local u = np.UnitFrame
+    local soft = u and u.SoftTargetFrame
+    return rel == np or u ~= nil and rel == u or soft ~= nil and rel == soft.Icon
+end
+local function PlaceTip(self)
+    if not tip then return end
+    local on = self.mode == "plate" and Holds(self.np, tip.rel)
+    if on == tip.moved then return end
+    tip.moved = on
+    tip.busy = true
+    GameTooltip:ClearAllPoints()
+    if on then
+        local out = GameTooltip.__gonkOut
+        GameTooltip:SetPoint("LEFT", self.tipSpot, "RIGHT", TIP_GAP + (out and out.x or 0), 0)
+    else
+        GameTooltip:SetPoint(tip.point, tip.rel, tip.to, tip.x, tip.y)
+    end
+    tip.busy = false
+end
+local function BuildTip(self, uf)
+    local b, e = uf.target.button, C.Get("player-portrait")
+    if not (e and GameTooltip) then return end
+    local spot = CreateFrame("Frame", nil, b)
+    C.Place(spot, nil, b, e)
+    self.tipSpot = spot
+    hooksecurefunc(GameTooltip, "ClearAllPoints", function()
+        if not (tip and tip.busy) then tip = nil end
+    end)
+    hooksecurefunc(GameTooltip, "SetPoint", function(_, point, rel, to, x, y)
+        if tip and tip.busy then return end
+        tip = nil
+        if type(rel) ~= "table" then return end
+        tip = { point = point, rel = rel, to = to, x = x, y = y, moved = false }
+        PlaceTip(self)
+    end)
+end
+
 local function Testing()
     local test, edit = ns:GetModule("TestMode", true), ns:GetModule("EditMode", true)
     return (test and test.scene or edit and edit.active) and true or false
@@ -510,6 +551,7 @@ M.Check = function(self, again)
     if names and names.Cover then names:Cover(f) end
     self.placeTarget()
     uf.target.button:SetShown(exists and (mode == "plate" or mode == "demo"))
+    PlaceTip(self)
     if self.auras then self.auras.Set(exists and (mode == "plate" or mode == "demo") and "target" or nil) end
     local r = self.reserve
     if r then
@@ -551,6 +593,7 @@ M.OnEnable = function(self)
     BuildReserve(self, uf)
     BuildAuras(self, uf)
     local pet = BuildPet(self, uf)
+    BuildTip(self, uf)
     if self.BuildCombatText then pcall(self.BuildCombatText, self, uf) end
     if self.BuildPlateText then pcall(self.BuildPlateText, self) end
     PlaceCast("PlayerCastGroup", "player-cast", function() return pg, 1130, CAST_Y end)

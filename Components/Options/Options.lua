@@ -557,49 +557,10 @@ local function DrawScheme(area, key)
     end
 end
 
-local function DrawSkin(area, skin)
-    local el = (ns.GetConfig("Canvas", skin) or {}).el or {}
-    local f, r = el["target-health-frame"], el["target-health-fill"]
-    local list = {}
-    local function Add(key, x, y, w, h, level, color)
-        local path, l, rr, t, b, info = C.Texture(key, skin)
-        if not path then return end
-        local tex = area:CreateTexture(nil, "ARTWORK", nil, level)
-        tex:SetTexture(path)
-        tex:SetTexCoord(l, rr, t, b)
-        if color then tex:SetVertexColor(color[1], color[2], color[3]) end
-        list[#list + 1] = { tex, x, y, w, h or w * info.h / info.w }
-    end
-    local bg = area:CreateTexture(nil, "BACKGROUND", nil, 0)
-    bg:SetTexture(C.SkinFile("window_bg.tga", skin))
-    bg:SetAllPoints(area)
-    if f and r and r.track then
-        local w = 0.62
-        local k, x, y = w / f.w, (1 - w) / 2, 0.05
-        Add(f.tex, x, y, w, f.h * k, 1)
-        local tr = r.track
-        Add(r.fillTex, x + (tr.x - f.x) * k, y + (tr.y - f.y) * k, tr.w * k, tr.h * k, 2, { 0.78, 0.17, 0.13 })
-    end
-    for i = 1, 4 do Add("skin/04_square_frame", 0.20 + (i - 1) * 0.153, 0.40, 0.14, nil, 1) end
-    local function Place()
-        local W, H = area:GetWidth(), area:GetHeight()
-        if not (W and W > 0) then return end
-        bg:SetTexCoord(0, 1, 0, H / W)
-        for _, it in ipairs(list) do
-            it[1]:ClearAllPoints()
-            it[1]:SetPoint("TOPLEFT", area, "TOPLEFT", it[2] * W, -it[3] * W)
-            it[1]:SetSize(it[4] * W, it[5] * W)
-        end
-    end
-    Place()
-    area:HookScript("OnSizeChanged", Place)
-end
-
-local function ChoiceCards(self, page, y, cw, list, get, set, draw, per)
-    per = per or CARDS
+local function ChoiceCards(self, page, y, cw, list, get, set)
     local n = #list
-    local gap = n < per and 34 or 12
-    local cardW = math.floor((cw - 12 * (per - 1)) / per)
+    local gap = n < CARDS and 34 or 12
+    local cardW = math.floor((cw - 12 * (CARDS - 1)) / CARDS)
     local e = Art().skin_preview_card_frame and Art().skin_preview_card_frame.base
     local cardH = math.floor(cardW * ((e and e.h / e.w) or 0.7))
     local x0 = math.floor((cw - (n * cardW + (n - 1) * gap)) / 2)
@@ -616,8 +577,7 @@ local function ChoiceCards(self, page, y, cw, list, get, set, draw, per)
         local area = CreateFrame("Frame", nil, card)
         area:SetPoint("TOPLEFT", card, "TOPLEFT", hole[1] * cardW, -hole[2] * cardH)
         area:SetPoint("BOTTOMRIGHT", card, "TOPLEFT", hole[3] * cardW, -hole[4] * cardH)
-        local Draw = draw or DrawScheme
-        Draw(area, it[1])
+        DrawScheme(area, it[1])
         local frame = ArtTex(card, "skin_preview_card_frame", "base", "ARTWORK", 2)
         frame:SetAllPoints(card)
         local glow = ArtTex(card, "skin_preview_card_frame", "glow", "OVERLAY", 0)
@@ -657,16 +617,234 @@ local function ChoiceCards(self, page, y, cw, list, get, set, draw, per)
     return tallest
 end
 
-local SKIN_DESC = { walnut = "Carved dark wood, slate and wine red", iron = "Forged black iron and cold steel" }
+local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local SKIN_DESC = {
+    walnut = "Carved dark wood, slate\nand wine red",
+    iron = "Forged black iron\nand cold steel",
+    dwarf = "Oak beams, steel fittings\nand green cloth",
+}
+local SKIN_ICONS = { "Ability_Warrior_SavageBlow", "Spell_Fire_FlameBolt", "Spell_Nature_Rejuvenation", "Spell_Frost_FrostBolt02" }
+local ROW_H, ROW_GAP = 136, 12
+local HUD_X, HUD_K = 208, 0.52
+local SLOT_X, SLOT_W, SLOT_GAP = 408, 36, 4
+local MAP_W, MAP_EDGE = 88, 20
+
+local function SkinPiece(area, skin, key, x, y, w, h, sub, shadow)
+    local tex = area:CreateTexture(nil, "ARTWORK", nil, sub)
+    if not C.ApplyTexture(tex, key, skin) then tex:Hide() return tex end
+    tex:SetSize(w, h)
+    tex:SetPoint("TOPLEFT", area, "TOPLEFT", x, -y)
+    if shadow then C.Shadow(area, tex, key, 1, skin) end
+    return tex
+end
+
+local function SkinHole(area, skin, key, x, y, w, h)
+    local _, _, _, _, _, info = C.Texture(key, skin)
+    local hole = info and info.hole or { cx = 0.5, cy = 0.5, r = 0.38 }
+    local d = hole.r * w * 2 + 2
+    local back = area:CreateTexture(nil, "ARTWORK", nil, 3)
+    back:SetSize(d, d)
+    back:SetPoint("CENTER", area, "TOPLEFT", x + hole.cx * w, -(y + hole.cy * h))
+    back:SetTexture(ROUND)
+    back:SetVertexColor(0.05, 0.05, 0.06)
+    local mask = area:CreateMaskTexture()
+    mask:SetTexture(ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(back)
+    return back, mask, d
+end
+
+local function SkinHud(area, skin)
+    local el = (ns.GetConfig("Canvas", skin) or {}).el or {}
+    local orb = el["player-portrait-frame"]
+    if not orb then return end
+    local top = (ROW_H - orb.h * HUD_K) / 2
+    local function At(e) return HUD_X + (e.x - orb.x) * HUD_K, top + (e.y - orb.y) * HUD_K, e.w * HUD_K, e.h * HUD_K end
+    local _, class = UnitClass("player")
+    local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    for _, bar in ipairs({ { "player-health-right", 0.8, cc and { cc.r, cc.g, cc.b } }, { "player-power-right", 0.6 } }) do
+        local f, r = el[bar[1] .. "-frame"], el[bar[1] .. "-fill"]
+        if f and r and r.track then
+            local x, y, w, h = At(f)
+            SkinPiece(area, skin, f.tex, x, y, w, h, -1, true)
+            local tx, ty, tw, th = At(r.track)
+            SkinPiece(area, skin, r.fillTex, tx, ty, tw, th, 0):SetVertexColor(0.12, 0.12, 0.13)
+            local fill = SkinPiece(area, skin, r.fillTex, tx, ty, tw * bar[2], th, 1)
+            local _, l, rr, t, b = C.Texture(r.fillTex, skin)
+            if l then fill:SetTexCoord(l, l + (rr - l) * bar[2], t, b) end
+            local c = bar[3] or r.color
+            fill:SetVertexColor(c[1], c[2], c[3])
+            SkinPiece(area, skin, f.tex .. "_innershadow", x, y, w, h, 2)
+        end
+    end
+    local x, y, w, h = At(orb)
+    local hole, mask = SkinHole(area, skin, orb.tex, x, y, w, h)
+    local face = area:CreateTexture(nil, "ARTWORK", nil, 4)
+    face:SetAllPoints(hole)
+    face:AddMaskTexture(mask)
+    SkinPiece(area, skin, orb.tex .. "_innershadow", x, y, w, h, 5)
+    local function Face() SetPortraitTexture(face, "player") end
+    area:SetScript("OnShow", Face)
+    Face()
+    SkinPiece(area, skin, orb.tex, x, y, w, h, 6, true)
+    local faction, badge = UnitFactionGroup("player"), el["player-faction"]
+    if badge and (faction == "Alliance" or faction == "Horde") then
+        local _, _, _, _, _, info = C.Texture("badges/icon_badges_" .. faction:lower(), skin)
+        local bx, by, bw, bh = At(badge)
+        local ih = info and bw * info.h / info.w or bh
+        SkinPiece(area, skin, "badges/icon_badges_" .. faction:lower(), bx, by + (bh - ih) / 2, bw, ih, 7)
+    end
+end
+
+local function SkinSlots(area, skin)
+    local key = "skin/04_square_frame"
+    local _, _, _, _, _, info = C.Texture(key, skin)
+    if not info then return end
+    local h = SLOT_W * info.h / info.w
+    local y = (ROW_H - h) / 2
+    local hole = info.rect or { x = 0.16, y = 0.16, w = 0.68, h = 0.68 }
+    for i, name in ipairs(SKIN_ICONS) do
+        local x = SLOT_X + (i - 1) * (SLOT_W + SLOT_GAP)
+        local icon = area:CreateTexture(nil, "ARTWORK", nil, 0)
+        icon:SetTexture("Interface\\Icons\\" .. name)
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        icon:SetSize(hole.w * SLOT_W + 2, hole.h * h + 2)
+        icon:SetPoint("TOPLEFT", area, "TOPLEFT", x + hole.x * SLOT_W - 1, -(y + hole.y * h - 1))
+        SkinPiece(area, skin, key .. "_innershadow", x, y, SLOT_W, h, 1)
+        SkinPiece(area, skin, key, x, y, SLOT_W, h, 2, true)
+    end
+end
+
+local CONTINENTS = { 1415, 13 }
+local VIEW = { x = 0.53, y = 0.355, size = 0.38 }
+local function WorldArt(area, hole, mask, d)
+    for _, id in ipairs(CONTINENTS) do
+        local layers = C_Map.GetMapArtLayers(id)
+        local layer, tiles = layers and layers[1], C_Map.GetMapArtLayerTextures(id, 1)
+        if layer and tiles and tiles[1] then
+            local k = d / (VIEW.size * layer.layerHeight)
+            local w, h = layer.tileWidth * k, layer.tileHeight * k
+            local left, top = d / 2 - VIEW.x * layer.layerWidth * k, d / 2 - VIEW.y * layer.layerHeight * k
+            local cols = math.ceil(layer.layerWidth / layer.tileWidth)
+            for i, file in ipairs(tiles) do
+                local x, y = left + (i - 1) % cols * w, top + math.floor((i - 1) / cols) * h
+                if x < d and y < d and x + w > 0 and y + h > 0 then
+                    local t = area:CreateTexture(nil, "ARTWORK", nil, 4)
+                    t:SetTexture(file, nil, nil, "TRILINEAR")
+                    t:SetSize(w, h)
+                    t:SetPoint("TOPLEFT", hole, "TOPLEFT", x, -y)
+                    t:AddMaskTexture(mask)
+                end
+            end
+            return
+        end
+    end
+end
+
+local function SkinMap(area, skin, cw)
+    local key = "skin/11_minimap_ring"
+    local _, _, _, _, _, info = C.Texture(key, skin)
+    if not info then return end
+    local h = MAP_W * info.h / info.w
+    local x, y = cw - MAP_EDGE - MAP_W, (ROW_H - h) / 2
+    WorldArt(area, SkinHole(area, skin, key, x, y, MAP_W, h))
+    SkinPiece(area, skin, key .. "_innershadow", x, y, MAP_W, h, 5)
+    SkinPiece(area, skin, key, x, y, MAP_W, h, 6, true)
+end
+
+local EDGE_GLOW = { size = 512, corner = 40, straight = 60, k = 0.6 }
+local ANCHOR = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" } }
+local IN, OUT = { 0, 1, -1 }, { 1, -1, 0 }
+local function EdgeGlow(row)
+    local f = CreateFrame("Frame", nil, row)
+    f:SetFrameLevel(row:GetFrameLevel() + 2)
+    local art = ns.GetConfig("OptionsArt", "walnut").skin_preview_card_frame
+    local g, base, E = art.glow, art.base, EDGE_GLOW
+    local S, k, c = E.size, E.k, E.corner * E.k
+    f:SetPoint("TOPLEFT", row, "TOPLEFT", -(base.l - g.l) * S * k, (base.t - g.t) * S * k)
+    f:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", (g.r - base.r) * S * k, -(g.b - base.b) * S * k)
+    local cu, su = E.corner / S, E.straight / S
+    local X = { { g.l, g.l + cu }, { g.l + cu, g.l + su }, { g.r - cu, g.r } }
+    local Y = { { g.t, g.t + cu }, { g.t + cu, g.t + su }, { g.b - cu, g.b } }
+    for i = 1, 3 do
+        for j = 1, 3 do
+            if not (i == 2 and j == 2) then
+                local t = f:CreateTexture(nil, "OVERLAY")
+                t:SetTexture(C.SkinFile("options\\skin_preview_card_frame_glow.tga", "walnut"))
+                t:SetTexCoord(X[i][1], X[i][2], Y[j][1], Y[j][2])
+                t:SetVertexColor(GLOW[1], GLOW[2], GLOW[3])
+                t:SetBlendMode("ADD")
+                t:SetPoint("TOPLEFT", f, ANCHOR[j == 3 and 2 or 1][i == 3 and 2 or 1], IN[i] * c, -IN[j] * c)
+                t:SetPoint("BOTTOMRIGHT", f, ANCHOR[j == 1 and 1 or 2][i == 1 and 1 or 2], OUT[i] * c, -OUT[j] * c)
+            end
+        end
+    end
+    return f
+end
+
+local function SkinRow(page, skin, name, y, cw)
+    local row = CreateFrame("Button", nil, page, "BackdropTemplate")
+    row:SetSize(cw, ROW_H)
+    row:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -y)
+    row:SetBackdrop({
+        bgFile = C.SkinFile("window_bg.tga", skin), edgeFile = C.SkinFile("window_border.tga", skin),
+        tile = true, tileSize = 192, edgeSize = 22,
+        insets = { left = 5, right = 5, top = 5, bottom = 5 },
+    })
+    local shadow = CreateFrame("Frame", nil, row, "BackdropTemplate")
+    shadow:SetPoint("TOPLEFT", row, "TOPLEFT", -12, 10)
+    shadow:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 12, -14)
+    shadow:SetBackdrop({ edgeFile = C.SkinFile("tooltip_shadow.tga", skin), edgeSize = 22 })
+    shadow:SetFrameLevel(math.max(0, row:GetFrameLevel() - 1))
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -6)
+    hl:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 6)
+    hl:SetColorTexture(1, 0.9, 0.7, 0.06)
+    local area = CreateFrame("Frame", nil, row)
+    area:SetAllPoints(row)
+    SkinHud(area, skin)
+    SkinSlots(area, skin)
+    SkinMap(area, skin, cw)
+    row.name = Text(area, 18)
+    row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 28, -26)
+    row.name:SetText(name)
+    local desc = Text(area, 13, "sub")
+    desc:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -7)
+    desc:SetJustifyH("LEFT")
+    desc:SetText(SKIN_DESC[skin] or "")
+    row.state = Text(area, 13, "title")
+    row.state:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 28, 22)
+    row.glow = EdgeGlow(row)
+    return row
+end
+
 local function BuildSkin(self, page, cw)
     local p = ns.db.profile
     local hdr = SectionHeader(page, "SKIN", "Frames, bars, gems, windows and tooltip. Applied on reload.")
     hdr:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
-    local list = {}
-    for i, s in ipairs(C.Skins) do list[i] = { s[1], s[2], SKIN_DESC[s[1]] or "" } end
-    ChoiceCards(self, page, hdr:GetHeight() + 24, cw, list,
-        function() return C.SkinName(p.skin) and p.skin or C.Skins[1][1] end,
-        function(v) p.skin = v end, DrawSkin, 2.5)
+    local y = hdr:GetHeight() + 12
+    local rows = {}
+    local group = CreateFrame("Frame", nil, page)
+    group.Refresh = function()
+        local chosen = C.SkinName(p.skin) and p.skin or C.Skins[1][1]
+        for key, row in pairs(rows) do
+            local on, used = key == chosen, key == C.Skin()
+            row.glow:SetShown(on)
+            C.Paint(row.name, on and "title" or "text")
+            row.state:SetText(used and "In use" or on and "Apply & Reload to use it" or "")
+        end
+    end
+    for i, s in ipairs(C.Skins) do
+        local row = SkinRow(page, s[1], s[2], y + (i - 1) * (ROW_H + ROW_GAP), cw)
+        row:SetScript("OnClick", function()
+            if p.skin == s[1] then return end
+            p.skin = s[1]
+            MarkReload(self)
+            group.Refresh()
+        end)
+        rows[s[1]] = row
+    end
+    group.Refresh()
+    tinsert(self.controls, group)
 end
 
 local function BuildLayout(self, page, cw)

@@ -148,26 +148,54 @@ local function Align(self)
         p.alignedX = at.xOfs
     end
 end
+local function Move(at)
+    local m = _G.GonkGlassMoverFrame
+    if not m or InCombatLockdown() then return end
+    m:ClearAllPoints()
+    m:SetPoint(at.point, at.xOfs, at.yOfs)
+end
+local function CornerNeed(at, Core)
+    local f = _G.GonkastUIPlayerFrame
+    if not (f and f:IsShown() and f:GetTop()) then return end
+    local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    if at.xOfs > f:GetRight() * k then return 0 end
+    return math.floor(f:GetTop() * k + PLATES_GAP + 0.5)
+end
 local function ClearPlate(self)
     local Core = Engine()
     local at, p = Core and Core.db and Core.db.profile.positionAnchor, self.db.profile
     if not at then return end
-    if C.Layout() ~= "plates" then
-        if p.lifted and p.lifted.to == at.yOfs then at.yOfs = p.lifted.from end
+    local layout = C.Layout()
+    if p.lifted and p.lifted.layout ~= layout then
+        if p.lifted.to == at.yOfs then at.yOfs = p.lifted.from; Move(at) end
+        p.lifted, p.plateCleared = nil, nil
+    end
+    if layout ~= "plates" and layout ~= "corners" then
         p.lifted, p.plateCleared = nil, nil
         return
     end
-    local hud = ns:GetModule("PlateHUD", true)
-    if p.plateCleared or not (hud and hud.ClearBelow) then return end
-    p.plateCleared = true
+    if p.plateCleared == layout then return end
     local point = at.point or ""
-    if not point:find("BOTTOM") or point:find("RIGHT") then return end
-    local s = C.Root():GetScale()
-    local right = (at.xOfs + Core.db.profile.frameWidth) / s
-    local need = math.floor((hud.ClearBelow(right) + PLATES_GAP) * s + 0.5)
+    if not point:find("BOTTOM") or point:find("RIGHT") then p.plateCleared = layout return end
+    local need
+    if layout == "plates" then
+        local hud = ns:GetModule("PlateHUD", true)
+        if not (hud and hud.ClearBelow) then return end
+        local s = C.Root():GetScale()
+        local right = (at.xOfs + Core.db.profile.frameWidth) / s
+        need = math.floor((hud.ClearBelow(right) + PLATES_GAP) * s + 0.5)
+    else
+        need = CornerNeed(at, Core)
+        if not need then
+            C_Timer.After(1, function() ClearPlate(self) end)
+            return
+        end
+    end
+    p.plateCleared = layout
     if at.yOfs < need then
-        p.lifted = { from = at.yOfs, to = need }
+        p.lifted = { from = at.yOfs, to = need, layout = layout }
         at.yOfs = need
+        Move(at)
     end
 end
 

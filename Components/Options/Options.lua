@@ -892,10 +892,14 @@ local function BuildExplorer(self, page, cw)
     local function Head(col, label) ColumnHead(page, col, label) end
     Head(left, "What hides")
     for _, it in ipairs({ { "bars", "Action bars" }, { "player", ns.Canvas.Layout() == "split" and "Your frame and target" or "Your frame" }, { "pet", "Pet frame" },
-                          { "buffs", "Buffs and debuffs" }, { "tracker", "Quest tracker" },
-                          { "chat", "Chat (returns on new messages)" }, { "minimap", "Minimap and menu" } }) do
-        left.Add(Check(self, page, it[2], function() return p.parts[it[1]] end,
-            function(v) p.parts[it[1]] = v; m:Reapply() end), 4)
+                          { "buffs", ns.Canvas.Layout() == "plates" and "Buffs and debuffs, top right" or "Buffs and debuffs" },
+                          ns.Canvas.Layout() == "plates" and { "feet", "Buffs and debuffs at your feet" } or false,
+                          { "tracker", "Quest tracker" },
+                          { "chat", "Chat (returns on new messages)" }, { "minimap", "Minimap" }, { "micro", "Menu buttons" } }) do
+        if it then
+            left.Add(Check(self, page, it[2], function() return p.parts[it[1]] ~= false end,
+                function(v) p.parts[it[1]] = v; m:Reapply() end), 4)
+        end
     end
     left.y = left.y + 10
     Head(left, "While flying")

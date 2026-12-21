@@ -9,7 +9,7 @@ M.defaults = { profile = {
     hold = 0.5,
     lowHealth = 0.9,
     combat = true, target = true, mouseover = true, dungeons = true, casting = true, power = true, flying = true,
-    parts = { bars = true, player = true, pet = true, buffs = true, tracker = false, chat = false, minimap = false },
+    parts = { bars = true, player = true, pet = true, buffs = true, feet = true, tracker = false, chat = false, minimap = false, micro = false },
 } }
 
 local API = ns.API
@@ -30,7 +30,7 @@ local REACH = 14
 local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true }
 local TICK = 0.1
 
-local MAP = { GonkastUIMinimapGroup = true, GonkastUIMicroMenuGroup = true, GonkastUIXPWheelGroup = true }
+local MAP = { GonkastUIMinimapGroup = "minimap", GonkastUIMicroMenuGroup = "micro", GonkastUIXPWheelGroup = "minimap" }
 local MAP_REACH = 20
 local CAST_HOLD = 1
 local REST_EMPTY = { [1] = true, [6] = true, [8] = true, [11] = true, [13] = true, [17] = true, [18] = true }
@@ -86,16 +86,12 @@ local function Hovered(parts)
             if Over(_G[n]) then return true end
         end
     end
-    if parts.minimap then
-        if Over(_G.Minimap, MAP_REACH) then return true end
+    if parts.minimap and Over(_G.Minimap, MAP_REACH) then return true end
+    if parts.micro then
         local micro = ns:GetModule("MicroMenu", true)
         for _, b in ipairs(micro and micro.buttons or {}) do
             if Over(b) then return true end
         end
-    end
-    if layout == "plates" and (parts.player or parts.buffs) then
-        local hud = ns:GetModule("PlateHUD", true)
-        if hud and Over(hud.auraHot) then return true end
     end
     return false
 end
@@ -170,14 +166,17 @@ local function Apply(self, a)
         if n then
             local mine = split and SPLIT[n]
             local ctx = parts[mine and "player" or CONTEXT[n] or ""] and a or 1
-            if MAP[n] then ctx = parts.minimap and a or 1 end
+            if MAP[n] then ctx = parts[MAP[n]] and a or 1 end
             g:SetAlpha(ctx * ((KEEP[n] and not mine) and 1 or d))
         end
     end
     local hud = ns:GetModule("PlateHUD", true)
     for _, set in ipairs(hud and hud.mine and { "buffs", "debuffs" } or {}) do
         local row = hud.mine[set]
-        if row then pcall(row.SetAlpha, row, (parts.buffs and not parts.player) and a or 1) end
+        if row then
+            if row.SetIgnoreParentAlpha then row:SetIgnoreParentAlpha(true) end
+            pcall(row.SetAlpha, row, (parts.feet ~= false and math.max(a, self.feetAlpha or 1) or 1) * d)
+        end
     end
     local chat = d * (parts.chat and math.max(a, self.chatAlpha or 1) or 1)
     if self.chatTouched or chat < 1 then
@@ -261,6 +260,18 @@ M.OnEnable = function(self)
                 local step = dt / (ct == 1 and FADE_IN or FADE_OUT)
                 self.chatAlpha = (self.chatAlpha < ct) and math.min(ct, self.chatAlpha + step) or math.max(ct, self.chatAlpha - step)
                 dMoving = dMoving or self.chatAlpha ~= ct
+                Apply(self, self.alpha)
+            end
+        end
+        local hud = ns:GetModule("PlateHUD", true)
+        if self.db.profile.parts.feet ~= false and hud and hud.auraHot then
+            local p = self.db.profile
+            local ft = (show or (p.mouseover ~= false and Free() and Over(hud.auraHot))) and 1 or low
+            if self.feetAlpha ~= ft then
+                local fa = self.feetAlpha or 1
+                local step = dt / (ft == 1 and FADE_IN or FADE_OUT)
+                self.feetAlpha = (fa < ft) and math.min(ft, fa + step) or math.max(ft, fa - step)
+                dMoving = dMoving or self.feetAlpha ~= ft
                 Apply(self, self.alpha)
             end
         end

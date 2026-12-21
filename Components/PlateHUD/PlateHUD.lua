@@ -580,6 +580,8 @@ M.OnEnable = function(self)
 
     pg:SetScale(K)
     tg:SetScale(K)
+    tg:SetClampedToScreen(true)
+    tg:SetClampRectInsets(0, 0, -36, 0)
     ReadBody(); ReadShoulder()
     self.x, self.y = Spot(self)
     local placeMe = C.Attach(pg, function()

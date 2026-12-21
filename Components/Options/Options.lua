@@ -425,16 +425,20 @@ local function ModuleToggle(self, page, name, label)
         function(v) m.db.profile.enabled = v end, true)
 end
 
+local NAV_GAP = 3
 local SECTIONS = {
+    { head = "APPEARANCE" },
     { key = "skin", label = "Skin" },
-    { key = "look", label = "Look" },
-    { key = "layout", label = "HUD Layout" },
-    { key = "explorer", label = "Explorer Mode" },
-    { key = "general", label = "General" },
+    { key = "look", label = "Look & Text" },
+    { key = "layout", label = "Layout & Bars" },
+    { head = "HUD PIECES" },
     { key = "unitframes", label = "Unit Frames" },
     { key = "actionbars", label = "Action Bars" },
-    { key = "tooltips", label = "Tooltips & Chat" },
-    { key = "minimap", label = "Minimap & XP" },
+    { key = "minimap", label = "Minimap & Quests" },
+    { key = "tooltips", label = "Chat & Tooltips" },
+    { head = "EXPLORE" },
+    { key = "explorer", label = "Explorer & Camera" },
+    { head = "TOOLS" },
     { key = "test", label = "Test Mode" },
     { key = "profiles", label = "Profiles" },
 }
@@ -442,7 +446,7 @@ local SECTIONS = {
 local CARDS = 4
 
 local function BuildLook(self, page, cw)
-    local hdr2 = SectionHeader(page, "LOOK", "Shadows, font and what is shown")
+    local hdr2 = SectionHeader(page, "LOOK & TEXT", "Scale, shadows and text")
     hdr2:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
     local top = hdr2:GetHeight() + 12
     local half = math.floor((cw - 40) / 2)
@@ -450,13 +454,6 @@ local function BuildLook(self, page, cw)
     local right = Column(page, half + 40, top, half)
     local p = ns.db.profile
     ColumnHead(page, left, "What is shown")
-    local fader = ns:GetModule("Fader", true)
-    if fader then
-        left.Add(Toggle(self, page, "Explorer Mode",
-            function() return fader:IsExplorer() end,
-            function(v) if fader:SetExplorer(v) then MarkReload(self) end end, nil,
-            "Hides the HUD while exploring"), 8)
-    end
     local tip = ns:GetModule("Tooltip", true)
     if tip then
         left.Add(Toggle(self, page, "Style tooltips",
@@ -483,9 +480,24 @@ local function BuildLook(self, page, cw)
     local f = p.font
     local names = {}
     for k, v in pairs(C.FontFaces) do names[k] = (v.name or k):gsub(" %(.*", "") end
+    local function live(fn) return function(v) fn(v); C.RestyleAll(); if self.RestyleOwn then self:RestyleOwn() end end end
+    local function list(tbl)
+        local t = {}
+        for k, v in pairs(tbl) do t[k] = (v.name or k):gsub(" %(.*", "") end
+        return t
+    end
     right.Add(Choice(self, page, "Font", C.FontFaceOrder, names,
-        function() return C.FontSettings().face end,
-        function(v) f.face = v; C.RestyleAll(); if self.RestyleOwn then self:RestyleOwn() end end), 12)
+        function() return C.FontSettings().face end, live(function(v) f.face = v end)), 12)
+    right.Add(Choice(self, page, "Text style", C.FontStyleOrder, list(C.FontStyles),
+        function() return C.FontSettings().style end, live(function(v) f.style = v end)), 12)
+    right.Add(Choice(self, page, "Text color", C.PaletteOrder, list(C.Palettes),
+        function() return C.FontSettings().palette end, live(function(v) f.palette = v end)), 12)
+    left.Add(Slider(self, page, "Text size", -2, 4, 1,
+        function() return C.FontSettings().size end, live(function(v) f.size = v end),
+        function(v) return (v > 0 and "+" or "") .. v end), 12)
+    left.Add(Slider(self, page, "Text opacity", 0.6, 1, 0.05,
+        function() return C.FontSettings().alpha end, live(function(v) f.alpha = v end),
+        function(v) return math.floor(v * 100 + 0.5) .. "%" end))
     MoldingV(page, half + 14, top, math.max(left.y, right.y))
 end
 
@@ -512,11 +524,7 @@ local SCHEME = {
     },
     paged = { { "medal", 0.16, 0.40, 0.07, 0.16 }, { "row8", 0.25, 0.42, 0.60, 0.12 } },
     stacked = { { "row12", 0.10, 0.22, 0.80, 0.12 }, { "row12", 0.10, 0.42, 0.80, 0.12 }, { "row12", 0.10, 0.62, 0.80, 0.12 } },
-    pad = {
-        { "cell", 0.18, 0.46, 0.08, 0 }, { "cell", 0.27, 0.32, 0.08, 0 }, { "cell", 0.36, 0.46, 0.08, 0 }, { "cell", 0.27, 0.60, 0.08, 0 },
-        { "cell", 0.56, 0.46, 0.08, 0 }, { "cell", 0.65, 0.32, 0.08, 0 }, { "cell", 0.74, 0.46, 0.08, 0 }, { "cell", 0.65, 0.60, 0.08, 0 },
-        { "cell", 0.415, 0.18, 0.08, 0 }, { "cell", 0.505, 0.18, 0.08, 0 },
-    },
+    pad = { { "medal", 0.16, 0.40, 0.07, 0.16 }, { "row8", 0.25, 0.42, 0.60, 0.12 } },
 }
 local SCHEME_COLOR = {
     you = { 0.27, 0.55, 0.18 }, target = { 0.62, 0.16, 0.12 }, orb = { 0.55, 0.42, 0.26 },
@@ -622,12 +630,13 @@ local SKIN_DESC = {
     walnut = "Carved dark wood, slate\nand wine red",
     iron = "Forged black iron\nand cold steel",
     dwarf = "Oak beams, steel fittings\nand green cloth",
+    rexxar = "Dark wood, bound bone\nand stitched hide",
 }
 local SKIN_ICONS = { "Ability_Warrior_SavageBlow", "Spell_Fire_FlameBolt", "Spell_Nature_Rejuvenation", "Spell_Frost_FrostBolt02" }
-local ROW_H, ROW_GAP = 136, 12
-local HUD_X, HUD_K = 208, 0.52
+local ROW_H, ROW_GAP = 106, 8
+local HUD_X, HUD_K = 208, 0.44
 local SLOT_X, SLOT_W, SLOT_GAP = 408, 36, 4
-local MAP_W, MAP_EDGE = 88, 20
+local MAP_W, MAP_EDGE = 74, 20
 
 local function SkinPiece(area, skin, key, x, y, w, h, sub, shadow)
     local tex = area:CreateTexture(nil, "ARTWORK", nil, sub)
@@ -805,14 +814,14 @@ local function SkinRow(page, skin, name, y, cw)
     SkinSlots(area, skin)
     SkinMap(area, skin, cw)
     row.name = Text(area, 18)
-    row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 28, -26)
+    row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 28, -16)
     row.name:SetText(name)
     local desc = Text(area, 13, "sub")
-    desc:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -7)
+    desc:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -5)
     desc:SetJustifyH("LEFT")
     desc:SetText(SKIN_DESC[skin] or "")
     row.state = Text(area, 13, "title")
-    row.state:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 28, 22)
+    row.state:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 28, 12)
     row.glow = EdgeGlow(row)
     return row
 end
@@ -870,25 +879,35 @@ local function BuildLayout(self, page, cw)
         { "paged", "Paged", "8 buttons; Alt + mouse wheel changes the page" },
         { "stacked", "Stacked", "3 bars of 12 buttons" },
     }
-    if _G.ConsolePort then bars[3] = { "pad", "Controller", "Your ConsolePort buttons, in two crosses" } end
+    if _G.ConsolePort then bars[3] = { "pad", "Controller", "Like Paged, played with your controller" } end
     ChoiceCards(self, page, y, cw, bars, function() return C.BarMode() end, function(v) p.barMode = v end)
 end
 
 local function BuildExplorer(self, page, cw)
-    local hdr = SectionHeader(page, "EXPLORER MODE", "A clean screen while you explore.")
+    local hdr = SectionHeader(page, "EXPLORER & CAMERA", "A clean screen and a free camera while you explore.")
     hdr:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
     local m = ns:GetModule("Fader", true)
     if not m then return end
     local p = m.db.profile
-    local top = Column(page, 0, hdr:GetHeight() + 12, cw)
+    local half = math.floor((cw - 40) / 2)
+    local top = Column(page, 0, hdr:GetHeight() + 12, half)
+    local cams = Column(page, half + 40, hdr:GetHeight() + 12, half)
     top.Add(Toggle(self, page, "Explorer Mode",
         function() return m:IsExplorer() end,
         function(v) if m:SetExplorer(v) then MarkReload(self) end end, nil,
         "Hides the parts you choose when you don't need them"), 14)
-    local half = math.floor((cw - 40) / 2)
-    local left = Column(page, 0, top.y, half)
-    local right = Column(page, half + 40, top.y, half)
-    local y0 = top.y
+    local cam = ns:GetModule("Camera", true)
+    if cam then
+        cams.Add(Toggle(self, page, "Dynamic camera",
+            function() return cam.db.profile.on ~= false end,
+            function(v)
+                if cam:IsEnabled() and cam.SetOn then cam:SetOn(v) else cam.db.profile.on = v end
+            end, nil, "Centered, with pitch; follows your layout"), 14)
+    end
+    local below = math.max(top.y, cams.y)
+    local left = Column(page, 0, below, half)
+    local right = Column(page, half + 40, below, half)
+    local y0 = below
     local function Head(col, label) ColumnHead(page, col, label) end
     Head(left, "What hides")
     for _, it in ipairs({ { "bars", "Action bars" }, { "player", ns.Canvas.Layout() == "split" and "Your frame and target" or "Your frame" }, { "pet", "Pet frame" },
@@ -902,9 +921,13 @@ local function BuildExplorer(self, page, cw)
         end
     end
     left.y = left.y + 10
-    Head(left, "While flying")
+    Head(left, cam and ns:IsAddOnEnabled("DialogueUI") and "Flying and talking" or "While flying")
     left.Add(Check(self, page, "Stay hidden, even with a target", function() return p.flying ~= false end,
         function(v) p.flying = v; m:Reapply() end), 4)
+    if cam and ns:IsAddOnEnabled("DialogueUI") then
+        left.Add(Check(self, page, "Conversation camera (DialogueUI)", function() return cam.db.profile.talk ~= false end,
+            function(v) cam:SetTalk(v) end), 4)
+    end
     Head(right, "What brings it back")
     for _, it in ipairs({ { "combat", "Entering combat" }, { "target", "A target you can attack" }, { "mouseover", "Mouse over a hidden part" },
                           { "dungeons", "Being in a dungeon or raid" }, { "casting", "Casting a spell" },
@@ -922,47 +945,6 @@ local function BuildExplorer(self, page, cw)
         function() return p.hiddenAlpha end, function(v) p.hiddenAlpha = v end,
         function(v) return math.floor(v * 100 + 0.5) .. "%" end))
     MoldingV(page, half + 14, y0, math.max(left.y, right.y))
-end
-
-local function BuildGeneral(self, page, cw)
-    local hdr = SectionHeader(page, "TEXT")
-    hdr:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
-    local col = Column(page, 0, hdr:GetHeight() + 12, cw)
-    local f = ns.db.profile.font
-    local function names(tbl)
-        local t = {}
-        for k, v in pairs(tbl) do t[k] = (v.name or k):gsub(" %(.*", "") end
-        return t
-    end
-    local function live(fn) return function(v) fn(v); C.RestyleAll(); if self.RestyleOwn then self:RestyleOwn() end end end
-    col.Add(Choice(self, page, "Font", C.FontFaceOrder, names(C.FontFaces),
-        function() return C.FontSettings().face end, live(function(v) f.face = v end)))
-    local styles = C.FontStyleOrder
-    col.Add(Choice(self, page, "Text style", styles, names(C.FontStyles),
-        function() return C.FontSettings().style end, live(function(v) f.style = v end)))
-    col.Add(Choice(self, page, "Text color", C.PaletteOrder, names(C.Palettes),
-        function() return C.FontSettings().palette end, live(function(v) f.palette = v end)))
-    col.Add(Slider(self, page, "Text size", -2, 4, 1,
-        function() return C.FontSettings().size end, live(function(v) f.size = v end),
-        function(v) return (v > 0 and "+" or "") .. v end, nil, FILL_GREEN))
-    col.Add(Slider(self, page, "Text opacity", 0.6, 1, 0.05,
-        function() return C.FontSettings().alpha end, live(function(v) f.alpha = v end),
-        function(v) return math.floor(v * 100 + 0.5) .. "%" end))
-
-    NewHeader(page, col, cw, "CAMERA")
-    local cam = ns:GetModule("Camera", true)
-    if cam then
-        col.Add(Toggle(self, page, "Dynamic camera (centered, with pitch)",
-            function() return cam.db.profile.on ~= false end,
-            function(v)
-                if cam:IsEnabled() and cam.SetOn then cam:SetOn(v) else cam.db.profile.on = v end
-            end))
-        if ns:IsAddOnEnabled("DialogueUI") then
-            col.Add(Toggle(self, page, "Conversation camera (DialogueUI)",
-                function() return cam.db.profile.talk ~= false end,
-                function(v) cam:SetTalk(v) end))
-        end
-    end
 end
 
 local function ModulePage(list, extra)
@@ -1009,7 +991,6 @@ local BUILDERS = {
     look = BuildLook,
     layout = BuildLayout,
     explorer = BuildExplorer,
-    general = BuildGeneral,
     unitframes = ModulePage({ "UnitFrames", "NamePlates", "Auras" }, function(self, page, cw, col)
         local uf = ns:GetModule("UnitFrames", true)
         local cb = ns:GetModule("CastBar", true)
@@ -1216,10 +1197,18 @@ M.Build = function(self)
     local navE = Art().sidebar_nav_active and Art().sidebar_nav_active.base
     local navH = navE and math.floor((SIDE_W - 28) * navE.h / navE.w + 0.5) or 34
     self.nav, self.pages = {}, {}
-    for i, s in ipairs(SECTIONS) do
+    local ny = 14
+    for _, s in ipairs(SECTIONS) do
+      if s.head then
+        local h = Text(side, 12, "sub")
+        h:SetPoint("TOPLEFT", side, "TOPLEFT", 18, -(ny + 6))
+        h:SetText(s.head)
+        ny = ny + 24
+      else
         local b = CreateFrame("Button", nil, side)
         b:SetSize(SIDE_W - 28, navH)
-        b:SetPoint("TOP", side, "TOP", 0, -14 - (i - 1) * (navH + 6))
+        b:SetPoint("TOP", side, "TOP", 0, -ny)
+        ny = ny + navH + NAV_GAP
         local on = ArtTex(b, "sidebar_nav_active", "base", "ARTWORK")
         local off = ArtTex(b, "sidebar_nav_inactive", "base", "ARTWORK")
         on:SetAllPoints(b); off:SetAllPoints(b)
@@ -1230,7 +1219,8 @@ M.Build = function(self)
         fs:SetText(s.label)
         b.on, b.off, b.text, b.key = on, off, fs, s.key
         b:SetScript("OnClick", function() self:ShowSection(s.key) end)
-        self.nav[i] = b
+        self.nav[#self.nav + 1] = b
+      end
     end
 
     local box = Inset(f)
@@ -1242,14 +1232,14 @@ M.Build = function(self)
     content:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -IN, IN)
     local cw = W - PAD * 2 - SIDE_W - 16 - IN * 2
     CW = cw
-    for _, s in ipairs(SECTIONS) do
+    for _, s in ipairs(SECTIONS) do if s.key then
         local page = CreateFrame("Frame", nil, content)
         page:SetAllPoints(content)
         page:Hide()
         local ok, err = pcall(BUILDERS[s.key], self, page, cw)
         if not ok then ns:Print("Options: " .. s.label .. " failed: " .. tostring(err)) end
         self.pages[s.key] = page
-    end
+    end end
 
     local apply = ActionButton(f, "Apply & Reload", true, 190)
     apply:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, PAD)

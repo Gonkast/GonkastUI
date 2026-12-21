@@ -95,6 +95,33 @@ ns.OnInitialize = function(self)
 
     self:RegisterChatCommand("gui", "SlashCommand")
     self:RegisterChatCommand("gonkastui", "SlashCommand")
+
+    local cf = _G.AddonCompartmentFrame
+    if cf and cf.RegisterAddon then
+        cf:RegisterAddon({
+            text = "GonkastUI",
+            icon = "Interface\\AddOns\\GonkastUI\\Media\\addon_icon.tga",
+            notCheckable = true,
+            func = function(_, input)
+                local button = type(input) == "table" and input.buttonName or input
+                if button == "RightButton" then
+                    local ed = self:GetModule("EditMode", true)
+                    if ed and ed.Toggle then ed:Toggle() end
+                    return
+                end
+                local o = self:GetModule("Options", true)
+                if o and o.Toggle then o:Toggle() end
+            end,
+            funcOnEnter = function(button)
+                GameTooltip:SetOwner(button, "ANCHOR_LEFT")
+                GameTooltip:SetText("GonkastUI")
+                GameTooltip:AddLine("Click: options", 1, 1, 1)
+                GameTooltip:AddLine("Right-click: Edit Mode", 1, 1, 1)
+                GameTooltip:Show()
+            end,
+            funcOnLeave = function() GameTooltip:Hide() end,
+        })
+    end
 end
 
 ns.OnEnable = function(self)

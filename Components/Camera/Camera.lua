@@ -82,6 +82,7 @@ end
 
 local SHOULDER, GLIDE = 0.45, 0.45
 local SHOULDER_CORNERS, SHOULDER_PLATES = 1.0, 1.2
+local TARGET_GAIN, TARGET_LOSS = 0.4, 1.5
 
 local function Corners() return ns.Canvas.Layout() == "corners" end
 local function CameraOn(self) return self.db.profile.on or Corners() or Plates() end
@@ -356,8 +357,14 @@ M.OnEnable = function(self)
                 EndTalk(self, true)
                 Apply()
                 WatchTalk(self)
+                Shoulder(self)
+                return
             end
-            Shoulder(self)
+            local ask = (self.targetAsk or 0) + 1
+            self.targetAsk = ask
+            C_Timer.After(UnitExists("target") and TARGET_GAIN or TARGET_LOSS, function()
+                if self.targetAsk == ask and self:IsEnabled() and CameraOn(self) then Shoulder(self) end
+            end)
         end)
     end
 end

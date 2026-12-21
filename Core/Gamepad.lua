@@ -36,9 +36,9 @@ Pad.Key = function(binding)
     return type(slug) == "string" and slug ~= "" and slug or nil
 end
 
-Pad.Icon = function(key)
+Pad.Icon = function(key, mod)
     if not Pad.Connected() then return end
-    local slug = Try("GetFormattedButtonCombination", key, "")
+    local slug = Try("GetFormattedButtonCombination", key, mod or "")
     return type(slug) == "string" and slug ~= "" and slug or nil
 end
 
@@ -55,6 +55,11 @@ Pad.Modifier = function(mod)
 end
 
 local FACE = { "PAD1", "PAD2", "PAD3", "PAD4" }
+local SHOULDERS = { "PADLSHOULDER", "PADLTRIGGER", "PADRSHOULDER", "PADRTRIGGER" }
+local function Acts(set)
+    local v = type(set) == "table" and set[""]
+    return type(v) == "string" and (v:match("^ACTIONBUTTON") or v:match("^MULTIACTIONBAR")) and true or false
+end
 Pad.Preset = function()
     for _, key in ipairs(FACE) do if Pad.Binding(key) ~= "" then return end end
     local db = Try("GetData")
@@ -63,6 +68,15 @@ Pad.Preset = function()
     local shift, ctrl = Pad.Modifier("Shift"), Pad.Modifier("Ctrl")
     local top = shift == "PADLSHOULDER" and ctrl == "PADLTRIGGER" and gen.LeftHand
         or shift == "PADLTRIGGER" and ctrl == "PADRTRIGGER" and gen.Triggers or nil
+    if not top then
+        top = {}
+        for _, key in ipairs(SHOULDERS) do
+            if key ~= shift and key ~= ctrl then
+                local a, b = gen.LeftHand and gen.LeftHand[key], gen.Triggers and gen.Triggers[key]
+                top[key] = Acts(a) and a or Acts(b) and b or a or b
+            end
+        end
+    end
     local out = {}
     for _, part in ipairs({ gen.Face, top or {} }) do
         for key, set in pairs(part) do

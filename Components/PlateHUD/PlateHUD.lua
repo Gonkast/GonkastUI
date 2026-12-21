@@ -442,6 +442,36 @@ local function UpdateMarks(self, uf)
     end
 end
 
+local STACK_PAD, STACK_TOP, STACK_BOTTOM = 12, 32, 10
+
+local function BuildStackBox(self, uf)
+    local b = uf.target.button
+    local w, h = b:GetSize()
+    if not (w and h and w > 1 and h > 1) then return end
+    local pad = CreateFrame("Frame", nil, b)
+    pad:EnableMouse(false)
+    C.Place(pad, nil, b, { x = b.canvasX - STACK_PAD, y = b.canvasY - STACK_TOP,
+        w = w + STACK_PAD * 2, h = h + STACK_TOP + STACK_BOTTOM })
+    self.stackPad = pad
+end
+
+local function StackBox(self, np)
+    if not self.stackPad then return end
+    local box = np.__gonkStack
+    if not box then
+        box = CreateFrame("Frame", nil, np)
+        box:EnableMouse(false)
+        local tex = box:CreateTexture(nil, "BACKGROUND")
+        tex:SetColorTexture(0, 0, 0, 0)
+        tex:SetAllPoints(box)
+        np.__gonkStack = box
+    end
+    box:ClearAllPoints()
+    box:SetAllPoints(self.stackPad)
+    box:Show()
+    return box
+end
+
 local GAP, CLOSE, SETTLE = 64, 10, 0.4
 local INSET, RADIAL, BEHIND = "nameplateBottomInset", "nameplateTargetRadialPosition", "nameplateTargetBehindMaxDistance"
 local STACK, TEXT_SCALE = "nameplateStackingTypes", "0.55"
@@ -480,7 +510,8 @@ end
 
 local function Bounds(self, np)
     if not (np and np.SetStackingBoundsFrame) or np:IsForbidden() then return end
-    local frame = (np == self.np and self.mode == "plate") and self.target or np.__gonk
+    local frame = (np == self.np and self.mode == "plate") and StackBox(self, np) or np.__gonkPad or np.__gonk
+    if np.__gonkStack and frame ~= np.__gonkStack then np.__gonkStack:Hide() end
     if frame then pcall(np.SetStackingBoundsFrame, np, frame) end
 end
 
@@ -571,9 +602,26 @@ M.Check = function(self, again)
     if exists and cb and cb:IsEnabled() and cb.OverHealth() and not Testing() then cb:Refresh() end
 end
 
+local function PlainText(self)
+    if self.plateText or not self.BuildPlateText then return end
+    if not pcall(self.BuildPlateText, self) or not self.plateText then return end
+    local function Apply()
+        if InCombatLockdown() then return end
+        if self.combatTextFailed then self:ReturnDamageText() else WriteCVar(DAMAGE_TEXT, "0") end
+    end
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("PLAYER_LOGOUT")
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_LOGOUT" then ReturnCVars() else Apply() end
+    end)
+    self.applyText = Apply
+    Apply()
+end
+
 M.OnEnable = function(self)
-    if C.Layout() ~= "plates" then ReturnCVars() end
-    if C.Layout() ~= "plates" or self.built then return end
+    if C.Layout() ~= "plates" then ReturnCVars() return PlainText(self) end
+    if self.built then return end
     local uf = UnitFrames()
     local pg, tg = _G.GonkastUIPlayerGroup, _G.GonkastUICornerTargetGroup
     if not (uf and uf:IsEnabled() and uf.player and uf.target and pg and tg) then return end
@@ -599,6 +647,7 @@ M.OnEnable = function(self)
     self.mark = Mark(uf, uf.target.button, 960, 768)
     BuildReserve(self, uf)
     BuildAuras(self, uf)
+    BuildStackBox(self, uf)
     local pet = BuildPet(self, uf)
     BuildTip(self, uf)
     if self.BuildCombatText then pcall(self.BuildCombatText, self, uf) end

@@ -303,12 +303,52 @@ local function UpdateAllThreat()
 end
 
 local UpdateQuiet
+local OTHER_ALPHA, OUTLINE_ALPHA, OUTLINE_FADE = 0.5, 0.55, 0.25
+local STACK_X, STACK_Y = 10, 14
+local hasTarget = false
+
+local function Outline(f, on)
+    local o = f.outline
+    if on and not o:IsShown() and not f.nameOnly then
+        if not o.__gonkFade and o.CreateAnimationGroup then
+            local ag = o:CreateAnimationGroup()
+            local a = ag:CreateAnimation("Alpha")
+            a:SetFromAlpha(0)
+            a:SetToAlpha(OUTLINE_ALPHA)
+            a:SetDuration(OUTLINE_FADE)
+            a:SetSmoothing("OUT")
+            o.__gonkFade = ag
+        end
+        o:Show()
+        if o.__gonkFade then o.__gonkFade:Play() end
+    elseif not on then
+        if o.__gonkFade then o.__gonkFade:Stop() end
+        o:Hide()
+    end
+end
+
+local function StackBounds(nameplate, f)
+    if not nameplate.SetStackingBoundsFrame then return end
+    local b = nameplate.__gonkPad
+    if not b then
+        b = CreateFrame("Frame", nil, nameplate)
+        b:EnableMouse(false)
+        local tex = b:CreateTexture(nil, "BACKGROUND")
+        tex:SetColorTexture(0, 0, 0, 0)
+        tex:SetAllPoints(b)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", -STACK_X, STACK_Y)
+        b:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", STACK_X, -STACK_Y)
+        nameplate.__gonkPad = b
+    end
+    pcall(nameplate.SetStackingBoundsFrame, nameplate, b)
+end
 
 local function UpdateTarget()
     local tp = C_NamePlate.GetNamePlateForUnit("target", true)
+    hasTarget = UnitExists("target") and true or false
     for _, f in pairs(plates) do
         f.isTarget = tp ~= nil and f:GetParent() == tp
-        f.outline:SetShown(f.isTarget)
+        Outline(f, f.isTarget)
         UpdateQuiet(f)
         UpdateAuras(f)
     end
@@ -332,7 +372,7 @@ local function ApplyMode(f)
         SetShownWithShadow(f.marker, false)
         f.outline:SetAlpha(0)
     else
-        f.outline:SetAlpha(1)
+        f.outline:SetAlpha(OUTLINE_ALPHA)
     end
     f.name:SetShown(not only)
     f.nameOnlyText:SetShown(only)
@@ -354,7 +394,7 @@ UpdateQuiet = function(f)
         local on = API.SafeBool(UnitIsUnit, f.unit, "target") or API.SafeBool(UnitIsUnit, f.unit, "softinteract")
         f:SetAlpha(on and 1 or 0)
     else
-        f:SetAlpha(1)
+        f:SetAlpha((hasTarget and not f.isTarget) and OTHER_ALPHA or 1)
     end
 end
 
@@ -389,6 +429,7 @@ local function Added(unit)
     f:SetScale(C.Root():GetEffectiveScale())
     f:SetFrameLevel(nameplate:GetFrameLevel() + 1)
     f:Show()
+    StackBounds(nameplate, f)
     plates[unit] = f
     UpdateAll(f)
     HideBlizzard(nameplate)

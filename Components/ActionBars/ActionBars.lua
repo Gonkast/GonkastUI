@@ -129,6 +129,7 @@ local function ButtonConfig(i)
         hideElements = { macro = true, hotkey = true, equipped = false, border = false, borderIfEmpty = true },
         keyBoundTarget = "ACTIONBUTTON" .. i,
         keyBoundClickButton = "Keybind",
+        cooldownCount = true,
         flyoutDirection = "UP",
         actionButtonUI = true,
         text = {
@@ -184,6 +185,42 @@ local function AssistGlow(btn, out)
 end
 
 local KEY_SIZE = 12
+local CD_SIZE = 17
+local CD_LOW = 5000
+local CD_RED = { 1, 0.35, 0.25 }
+local cdButtons = {}
+
+local function CooldownText(btn)
+    local cd = btn.cooldown
+    local fs = cd and cd.GetCountdownFontString and cd:GetCountdownFontString()
+    if not fs then return end
+    C.StyleText(fs, CD_SIZE)
+    C.Paint(fs, "title")
+    btn.cdText = fs
+    cdButtons[#cdButtons + 1] = btn
+end
+
+local function CooldownTicker()
+    local API, wait = ns.API, 0
+    local f = CreateFrame("Frame")
+    f:SetScript("OnUpdate", function(_, elapsed)
+        wait = wait - elapsed
+        if wait > 0 then return end
+        wait = 0.1
+        local now = GetTime() * 1000
+        for _, btn in ipairs(cdButtons) do
+            local cd = btn.cooldown
+            if cd:IsShown() then
+                local start, dur = cd:GetCooldownTimes()
+                local low = API.IsSafeNumber(start) and API.IsSafeNumber(dur) and dur > 0 and start + dur - now < CD_LOW
+                if low ~= btn.cdLow then
+                    btn.cdLow = low
+                    if low then btn.cdText:SetTextColor(CD_RED[1], CD_RED[2], CD_RED[3]) else C.Paint(btn.cdText, "title") end
+                end
+            end
+        end
+    end)
+end
 
 local function IconBox(e, frameTex)
     local _, _, _, _, _, t = C.Texture(frameTex)
@@ -205,11 +242,19 @@ local function KeyText(fs, binding)
     fs:SetText(pad or ShortKey(GetBindingKey(binding)))
 end
 
-local PadGlyphs, PadRemap, PadBind
 local function UpdateKeys(self)
-    if self.pad then PadGlyphs(self) return end
     for i, btn in ipairs(self.buttons) do
-        if btn.keyText then KeyText(btn.keyText, btn.__binding or ("ACTIONBUTTON" .. i)) end
+        if btn.keyText then
+            local b = btn.__binding or ("ACTIONBUTTON" .. i)
+            local c = self.padChord and self.padChord[b]
+            if c then
+                local fs = btn.keyText
+                if fs.__gonkFixed then fs:SetWidth(0) end
+                fs:SetText(ns.Pad.Icon(c.key, c.mod) or ShortKey(c.mod .. c.key))
+            else
+                KeyText(btn.keyText, b)
+            end
+        end
     end
 end
 
@@ -227,12 +272,6 @@ local function PetBox(i)
         local top = (a1 and a1.y or 946) + 44
         local c, r = (i - 1) % 5, math.floor((i - 1) / 5)
         return { x = left + c * 34, y = top + r * 34, w = 30, h = 30 }
-    end
-    if C.BarMode() == "pad" then
-        local a1, a8 = C.Get("action-1"), C.Get("action-" .. NUM)
-        local cx = (a1 and a8) and (a1.x + a8.x + a8.w) / 2 or 960
-        local side = i <= 5 and -290 or 290
-        return { x = cx + side - 83 + ((i - 1) % 5) * 34, y = (a1 and a1.y or 944) + 90, w = 30, h = 30 }
     end
     local e = C.Get("pet-" .. i)
     if e and C.Layout() == "plates" then
@@ -413,8 +452,7 @@ local function ReassignBindings(self)
     if InCombatLockdown() then self.pendingBindings = true return end
     self.pendingBindings = false
     ClearOverrideBindings(self.bar)
-    if self.pad then PadRemap(self); PadBind(self) end
-    for i, btn in ipairs(self.pad and {} or self.buttons) do
+    for i, btn in ipairs(self.buttons) do
         for _, key in ipairs({ GetBindingKey(btn.__binding or ("ACTIONBUTTON" .. i)) }) do
             if key and key ~= "" then SetOverrideBindingClick(self.bar, false, key, btn:GetName(), "Keybind") end
         end
@@ -658,6 +696,13 @@ local function BuildDismount(self)
     self.dismount = b
 end
 
+local function RaiseArrow(btn, over)
+    local a = btn.Arrow or btn.FlyoutArrowContainer
+    if not a then return end
+    a:SetParent(over)
+    if a.SetDrawLayer then a:SetDrawLayer("OVERLAY", 7) else a:SetFrameLevel(over:GetFrameLevel() + 2) end
+end
+
 local function BuildPaged(self, g)
     local names = { "actionbar-page-up", "actionbar-page-down", "actionbar-page-medallion", "actionbar-hint" }
     for i = 1, NUM do names[#names + 1] = "action-" .. i end
@@ -704,6 +749,7 @@ local function BuildPaged(self, g)
             end
             local over = C.Frame(bar, "action-" .. i)
             over:SetFrameLevel(btn:GetFrameLevel() + 3)
+            RaiseArrow(btn, over)
             local frameTex = C.Image(over, "action-" .. i .. "-frame", "ARTWORK")
             if frameTex then C.InnerShadow(over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex, "ARTWORK", -1) end
             btn.keyText = C.Text(over, "action-" .. i .. "-key")
@@ -721,6 +767,7 @@ local function BuildPaged(self, g)
                 C.StyleText(btn.Count, C.TEXT.small)
                 C.Paint(btn.Count, "text")
             end
+            CooldownText(btn)
             self.buttons[i] = btn
         end
     end
@@ -864,6 +911,7 @@ local function SlotButton(parent, id, name, box, setup)
     local over = CreateFrame("Frame", nil, parent)
     C.Place(over, nil, parent, box)
     over:SetFrameLevel(btn:GetFrameLevel() + 3)
+    RaiseArrow(btn, over)
     local ft = over:CreateTexture(nil, "ARTWORK")
     ft:SetAllPoints(over)
     C.ApplyTexture(ft, frameTex)
@@ -873,6 +921,7 @@ local function SlotButton(parent, id, name, box, setup)
         C.StyleText(btn.Count, C.TEXT.small)
         C.Paint(btn.Count, "text")
     end
+    CooldownText(btn)
     return btn, over
 end
 
@@ -922,209 +971,91 @@ local function BuildStacked(self, g)
     for _, btn in ipairs(self.buttons) do btn:UpdateAction() end
 end
 
-local PAD_SIZE, PAD_STEP, PAD_SIDE, PAD_GLYPH = 42, 43, 130, 14
-local PAD_LAYERS = {
-    { mod = "", show = "[mod:shift][mod:ctrl] hide; show" },
-    { mod = "SHIFT-", show = "[mod:ctrl] hide; [mod:shift] show; hide", shift = true },
-    { mod = "CTRL-", show = "[mod:shift] hide; [mod:ctrl] show; hide", ctrl = true },
-    { mod = "CTRL-SHIFT-", show = "[mod:ctrl,mod:shift] show; hide", shift = true, ctrl = true },
-}
-local PAD_CELLS = {
-    { "PADDLEFT", -PAD_SIDE - PAD_STEP, 0 }, { "PADDUP", -PAD_SIDE, -PAD_STEP },
-    { "PADDRIGHT", -PAD_SIDE + PAD_STEP, 0 }, { "PADDDOWN", -PAD_SIDE, PAD_STEP },
-    { "PAD3", PAD_SIDE - PAD_STEP, 0 }, { "PAD4", PAD_SIDE, -PAD_STEP },
-    { "PAD2", PAD_SIDE + PAD_STEP, 0 }, { "PAD1", PAD_SIDE, PAD_STEP },
-    { 1, -24, -43 }, { 2, 24, -43 },
-}
-local PAD_FIRST = { 61, 49, 25, 37, 145, 157, 169 }
-local PAD_LABEL = {
-    JUMP = "Jump", TARGETSCANENEMY = "Target", TARGETNEARESTENEMY = "Target", TARGETNEARESTFRIEND = "Friend",
-    INTERACTTARGET = "Interact", EXTRAACTIONBUTTON1 = "Extra", TOGGLEAUTORUN = "Run", TOGGLEWORLDMAP = "Map",
-    OPENALLBAGS = "Bags", TOGGLEGAMEMENU = "Menu", TOGGLESHEATH = "Sheathe", SITORSTAND = "Sit",
-    ["CLICK ConsolePortQuickMenu:LeftButton"] = "Menu", ["CLICK ConsolePortUtilityToggle:LeftButton"] = "Ring",
+local PAD_STICKS = {
+    PADLSTICK = "INTERACTTARGET", ["SHIFT-PADLSTICK"] = "TARGETNEARESTENEMY",
+    ["CTRL-PADLSTICK"] = "OPENALLBAGS", ["CTRL-SHIFT-PADLSTICK"] = "TOGGLECHARACTER0",
+    PADRSTICK = "TOGGLEGAMEMENU", ["SHIFT-PADRSTICK"] = "TOGGLEWORLDMAP",
+    ["CTRL-PADRSTICK"] = "CLICK ConsolePortRaidCursorToggle:LeftButton", ["CTRL-SHIFT-PADRSTICK"] = "TOGGLEAUTORUN",
 }
 
-local function PadCenter()
-    local a1, a8 = C.Get("action-1"), C.Get("action-" .. NUM)
-    return (a1 and a8) and (a1.x + a8.x + a8.w) / 2 or 960, (a1 and a1.y or 944) + 62
-end
-
-local function PadTriggers()
-    local used, free = { [ns.Pad.Modifier("Shift") or ""] = true, [ns.Pad.Modifier("Ctrl") or ""] = true }, {}
-    for _, k in ipairs({ "PADLSHOULDER", "PADLTRIGGER", "PADRSHOULDER", "PADRTRIGGER" }) do
-        if not used[k] then free[#free + 1] = k end
+local function PadSticks(owner)
+    local preset = ns.Pad.Preset()
+    for chord, action in pairs(PAD_STICKS) do
+        local own = preset and preset[chord] or ns.Pad.Binding(chord)
+        if own == "" then SetOverrideBinding(owner, false, chord, action) end
     end
-    if #free == 4 then return { free[1], free[3] } end
-    return free
 end
 
-local function PadLabel(binding)
-    if binding == "" then return "" end
-    if PAD_LABEL[binding] then return PAD_LABEL[binding] end
-    local what = binding:match("^SPELL (.+)") or binding:match("^MACRO (.+)") or binding:match("^ITEM (.+)")
-    return what or (GetBindingName and GetBindingName(binding)) or binding
-end
-
-PadRemap = function(self)
-    local triggers, exit, preset = PadTriggers(), nil, ns.Pad.Preset()
-    for _, cell in ipairs(self.pad) do
-        cell.key = type(cell.slot) == "number" and triggers[cell.slot] or type(cell.slot) == "string" and cell.slot or nil
-        cell.chord = cell.key and (cell.mod .. cell.key)
-        cell.preset = preset and cell.chord and preset[cell.chord] or nil
-        cell.binding = cell.preset or cell.chord and ns.Pad.Binding(cell.chord) or ""
-        local n = tonumber(cell.binding:match("^ACTIONBUTTON(%d+)$"))
-        if n and n > 6 and n <= 12 and n > (exit or 0) then exit = n end
-    end
-    for _, cell in ipairs(self.pad) do
-        local btn, b = cell.btn, cell.binding
-        local sig = b .. "|" .. (exit or 0)
-        if cell.sig ~= sig then
-            cell.sig = sig
-            local n = tonumber(b:match("^ACTIONBUTTON(%d+)$"))
-            local bar, m = b:match("^MULTIACTIONBAR(%d)BUTTON(%d+)$")
-            local first = bar and PAD_FIRST[tonumber(bar)]
-            cell.action = (n or first) and true or false
-            if n then
-                btn:SetState(0, "action", n)
-                for k = 1, 18 do btn:SetState(k, "action", (k - 1) * 12 + n) end
-                if n == exit then for k = 16, 18 do btn:SetState(k, "custom", EXIT_BUTTON) end end
-            elseif first then
-                for k = 0, 15 do btn:SetState(k, "action", first + tonumber(m) - 1) end
-                for k = 16, 18 do btn:SetState(k, "empty") end
-            else
-                for k = 0, 18 do btn:SetState(k, "empty") end
-            end
-            local cfg = ButtonConfig(1)
-            cfg.keyBoundTarget = cell.action and b or nil
-            btn:UpdateConfig(cfg)
-            btn.__binding = cell.action and b or nil
-            btn:EnableMouse(cell.action)
-            cell.label:SetText(cell.action and "" or PadLabel(b))
+local function PadPreset(self, owner)
+    self.padChord = {}
+    local preset = ns.Pad.Preset()
+    if not preset then return end
+    local mine = {}
+    for i, b in ipairs(self.buttons) do mine[b.__binding or ("ACTIONBUTTON" .. i)] = b end
+    for chord, action in pairs(preset) do
+        local mod, key = chord:match("^(.-)(PAD.+)$")
+        local btn = mine[action]
+        if btn and key then
+            SetOverrideBindingClick(owner, false, chord, btn:GetName(), "Keybind")
+            local cur = self.padChord[action]
+            if not cur or #mod < #cur.mod then self.padChord[action] = { key = key, mod = mod } end
+        elseif not action:match("^ACTIONBUTTON") then
+            SetOverrideBinding(owner, false, chord, action)
         end
     end
 end
 
-PadGlyphs = function(self)
-    for _, cell in ipairs(self.pad) do
-        cell.glyph:SetText(cell.key and (ns.Pad.Icon(cell.key) or ShortKey(cell.key)) or "")
-    end
-    for _, chip in ipairs(self.chips) do
-        local key = ns.Pad.Modifier(chip.mod)
-        chip.text:SetText(key and (ns.Pad.Icon(key) or ShortKey(key)) or "")
-        chip:SetShown(key ~= nil)
+local PAD_PAGES = { PADDRIGHT = "GonkastUIPageUp", PADDLEFT = "GonkastUIPageDown", PADDUP = "GonkastUIPageFirst" }
+
+local function PadPageButton(self)
+    if self.pageFirst or not self.bar then return end
+    local b = CreateFrame("Button", "GonkastUIPageFirst", self.bar, "SecureActionButtonTemplate")
+    b:SetAttribute("type", "actionbar")
+    b:SetAttribute("action", 1)
+    b:RegisterForClicks("AnyDown")
+    b:Hide()
+    self.pageFirst = b
+    local pm = C.Get("actionbar-page-medallion")
+    if not pm then return end
+    self.pageGlyphs = {}
+    for side, key in pairs({ LEFT = "PADDLEFT", RIGHT = "PADDRIGHT" }) do
+        local fs = self.bar:CreateFontString(nil, "OVERLAY")
+        C.StyleText(fs, C.TEXT.small)
+        C.Paint(fs, "text")
+        local x = side == "LEFT" and pm.x - 2 or pm.x + pm.w + 2
+        fs:SetPoint(side == "LEFT" and "RIGHT" or "LEFT", self.bar, "TOPLEFT",
+            x - (self.bar.canvasX or 0), -(pm.y + pm.h / 2 - (self.bar.canvasY or 0)))
+        fs.key = key
+        self.pageGlyphs[#self.pageGlyphs + 1] = fs
     end
 end
 
-PadBind = function(self)
-    local seen = {}
-    for _, cell in ipairs(self.pad) do
-        if cell.chord and not seen[cell.chord] then
-            seen[cell.chord] = true
-            if cell.action then SetOverrideBindingClick(self.bar, false, cell.chord, cell.btn:GetName(), "Keybind")
-            elseif cell.preset then SetOverrideBinding(self.bar, false, cell.chord, cell.preset) end
-        end
+local function PadPages(self, owner)
+    if not self.pageFirst then return end
+    for key, button in pairs(PAD_PAGES) do
+        if _G[button] then SetOverrideBindingClick(owner, false, key, button, "LeftButton") end
     end
-    for _, cell in ipairs(self.pad) do
-        for _, key in ipairs(cell.action and { GetBindingKey(cell.binding) } or {}) do
-            if key and key ~= "" and not seen[key] then
-                seen[key] = true
-                SetOverrideBindingClick(self.bar, false, key, cell.btn:GetName(), "Keybind")
-            end
-        end
+    for _, fs in ipairs(self.pageGlyphs or {}) do
+        fs:SetText(ns.Pad.Icon(fs.key) or ShortKey(fs.key))
     end
 end
 
-local CHIP_ON, CHIP_OFF, CHIP_HINT = { 1, 0.82, 0.36 }, { 0.43, 0.36, 0.26 }, { 0.25, 0.85, 1 }
-local function MakeChip(parent, mod, box)
-    local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    C.Place(f, nil, parent, box)
-    f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = C.SkinFile("inset_border.tga"), edgeSize = 8,
-                    insets = { left = 2, right = 2, top = 2, bottom = 2 } })
-    f.mod = mod
-    f.text = f:CreateFontString(nil, "OVERLAY")
-    C.StyleText(f.text, C.TEXT.small)
-    C.Paint(f.text, "text")
-    f.text:SetPoint("CENTER")
-    f.Light = function(on, hint)
-        local c = hint and CHIP_HINT or on and CHIP_ON or CHIP_OFF
-        f:SetBackdropBorderColor(c[1], c[2], c[3], 1)
-        if on then f:SetBackdropColor(0.38, 0.26, 0.10, 1) else f:SetBackdropColor(0.08, 0.07, 0.06, 0.88) end
-        f.text:SetAlpha((on or hint) and 1 or 0.7)
+local function UseSticks(self)
+    local owner = CreateFrame("Frame")
+    self.stickOwner = owner
+    PadPageButton(self)
+    local function Sticks()
+        if InCombatLockdown() then return end
+        ClearOverrideBindings(owner)
+        PadPreset(self, owner)
+        PadPages(self, owner)
+        PadSticks(owner)
+        UpdateKeys(self)
     end
-    f.Light(false)
-    return f
-end
-
-local function PadChips(self)
-    local now, hint = PAD_LAYERS[self.layer or 1], nil
-    local m = _G.AssistedCombatManager
-    local spell = m and GetCVarBool and GetCVarBool("assistedCombatHighlight") and m.lastNextCastSpellID
-    if spell then
-        for i, cell in ipairs(self.pad) do
-            if cell.action and cell.btn:GetSpellId() == spell then
-                local l = math.ceil(i / #PAD_CELLS)
-                if l == (self.layer or 1) then hint = nil break end
-                hint = hint or PAD_LAYERS[l]
-            end
-        end
-    end
-    self.chips[1].Light(now.shift, hint and hint.shift and not now.shift)
-    self.chips[2].Light(now.ctrl, hint and hint.ctrl and not now.ctrl)
-end
-
-local function BuildPad(self, g)
-    local cx, cy = PadCenter()
-    local w, h = 2 * (PAD_SIDE + PAD_STEP) + PAD_SIZE, 2 * PAD_STEP + PAD_SIZE
-    local area = { x = cx - w / 2, y = cy - h / 2, w = w, h = h }
-    local bar = CreateFrame("Frame", "GonkastUIActionBar", g, "SecureHandlerStateTemplate")
-    C.Place(bar, nil, g, area)
-    self.bar = bar
-    self.buttons, self.dots, self.pad, self.chips = {}, {}, {}, {}
-    self.chips[1] = MakeChip(bar, "Shift", { x = cx - 43, y = cy - 14, w = 38, h = 20 })
-    self.chips[2] = MakeChip(bar, "Ctrl", { x = cx + 5, y = cy - 14, w = 38, h = 20 })
-    for l, def in ipairs(PAD_LAYERS) do
-        local layer = CreateFrame("Frame", "GonkastUIPadLayer" .. l, bar, "SecureHandlerStateTemplate")
-        C.Place(layer, nil, bar, area)
-        layer:SetAttribute("_onstate-page", PAGE_SNIPPET)
-        for i, at in ipairs(PAD_CELLS) do
-            local cell = { slot = at[1], mod = def.mod }
-            local box = { x = cx + at[2] - PAD_SIZE / 2, y = cy + at[3] - PAD_SIZE / 2, w = PAD_SIZE, h = PAD_SIZE }
-            local btn, over = SlotButton(layer, (l - 1) * #PAD_CELLS + i, "GonkastUIPadButton" .. l .. "_" .. i, box, function(b)
-                b:UpdateConfig(ButtonConfig(1))
-            end)
-            cell.btn = btn
-            cell.label = over:CreateFontString(nil, "OVERLAY")
-            C.StyleText(cell.label, C.TEXT.small)
-            C.Paint(cell.label, "sub")
-            cell.label:SetPoint("CENTER", over, "CENTER", 0, -2)
-            cell.label:SetWidth(PAD_SIZE - 2)
-            cell.label:SetMaxLines(2)
-            cell.label:SetJustifyH("CENTER")
-            cell.glyph = over:CreateFontString(nil, "OVERLAY")
-            C.StyleText(cell.glyph, C.TEXT.small)
-            C.Paint(cell.glyph, "text")
-            cell.glyph:SetPoint("CENTER", over, "TOPRIGHT", -PAD_GLYPH * 0.62, -PAD_GLYPH * 0.62)
-            self.pad[#self.pad + 1] = cell
-            self.buttons[#self.buttons + 1] = btn
-        end
-        layer:HookScript("OnShow", function()
-            self.layer = l
-            PadChips(self)
-        end)
-    end
-    if _G.AssistedCombatManager and EventRegistry then
-        for _, e in ipairs({ "OnAssistedHighlightSpellChange", "OnSetUseAssistedHighlight" }) do
-            EventRegistry:RegisterCallback("AssistedCombatManager." .. e, function() PadChips(self) end, bar)
-        end
-    end
-    PadRemap(self)
-    for l, def in ipairs(PAD_LAYERS) do
-        local layer = _G["GonkastUIPadLayer" .. l]
-        RegisterStateDriver(layer, "page", PageDriver())
-        RegisterStateDriver(layer, "visibility", def.show)
-    end
-    RegisterStateDriver(bar, "visibility", "[petbattle] hide; show")
-    for _, btn in ipairs(self.buttons) do btn:UpdateAction() end
+    owner:RegisterEvent("UPDATE_BINDINGS")
+    owner:RegisterEvent("PLAYER_REGEN_ENABLED")
+    owner:SetScript("OnEvent", Sticks)
+    Sticks()
 end
 
 M.OnEnable = function(self)
@@ -1138,8 +1069,7 @@ M.OnEnable = function(self)
     end
     local g = C.Group("ActionBarGroup", "BOTTOM")
     local mode = C.BarMode()
-    if mode == "pad" then BuildPad(self, g)
-    elseif mode == "stacked" then BuildStacked(self, g)
+    if mode == "stacked" then BuildStacked(self, g)
     else BuildPaged(self, g) end
 
     HideBlizzard()
@@ -1150,9 +1080,11 @@ M.OnEnable = function(self)
         for _, b in ipairs(self.buttons) do ns.Pad.OwnKeys(b) end
         for _, b in ipairs(self.petButtons or {}) do ns.Pad.OwnKeys(b) end
         ns.Pad.OnChange(function()
-            if self.pad then ReassignBindings(self) else UpdateKeys(self); PetKeys(self) end
+            UpdateKeys(self); PetKeys(self)
         end)
     end
+    if mode == "pad" and ns.Pad then UseSticks(self) end
+    CooldownTicker()
     ReassignBindings(self)
     UpdatePage(self)
 

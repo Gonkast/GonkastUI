@@ -927,12 +927,6 @@ local function BuildSmall(self, d)
             C.Shift(g, right - ph.w - ph.x, a1.y - 2 - ph.y)
         end
     end
-    if d.key == "pet" and C.BarMode() == "pad" then
-        local ph, a1, a8 = C.Get("pet-health"), C.Get("action-1"), C.Get("action-8")
-        if ph and a1 and a8 then
-            C.Shift(g, (a1.x + a8.x + a8.w) / 2 - ph.w / 2 - ph.x, a1.y + 105 - ph.h / 2 - ph.y)
-        end
-    end
     if d.key == "focus" and C.Layout() == "split" then
         local fh, hl = C.Get("focus-health"), C.Get("player-health-left")
         if fh and hl then

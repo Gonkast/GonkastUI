@@ -258,7 +258,11 @@ M.BuildPlateText = function(self)
         if kind == "WOUND" or kind == "HEAL" then
             local crit = flag == "CRITICAL"
             local fs = Push(np, crit and P_CRIT or P_SIZE, kind == "HEAL" and HEAL or crit and CRIT or School(mask))
-            if fs and not Amount(fs, amount) then fs:Hide() end
+            if fs and not Amount(fs, amount) then
+                fs:Hide()
+                self.combatTextFailed = true
+                if self.ReturnDamageText then self:ReturnDamageText() end
+            end
         elseif NOTES[kind] then
             local fs = Push(np, P_NOTE, NOTE)
             if fs then fs:SetText(Safe(_G[kind]) or kind) end

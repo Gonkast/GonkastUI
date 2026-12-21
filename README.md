@@ -2,7 +2,7 @@
 
 Gonkast's complete interface for World of Warcraft Retail (12.1) and WoW Forever (1.60.1): unit frames, nameplates, action bars, cast bars, minimap, quest tracker, buffs and debuffs, chat, bags, tooltips and micro menu.
 
-Two skins, `walnut` (wood, the main one) and `iron` (black iron), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
+Three skins, `walnut` (wood, the main one), `iron` (black iron) and `dwarf` (Dwarf Mountaineer), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
 
 ## Commands
 
@@ -16,7 +16,7 @@ Two skins, `walnut` (wood, the main one) and `iron` (black iron), and four HUD l
 | `/gui reset` | Clears the settings of the current profile (then `/reload`) |
 | `/gui scale 60-120` | Size of the whole HUD in % (80 by default), applied at once. Also in Options > Look |
 | `/gui font` | Live text style: `soft`, `strong`, `outline`, `double`; font `friz`, `morpheus`, `arial`, `skurri`; color `parchment`, `gold`, `bone`, `white`; `bigger` / `smaller` / `default` (or `+` / `-`); opacity with a number from 30 to 100 (`/gui font 90`); `s` cycles the styles and `p` the colors. `/gui color` does the same |
-| `/gui skin` | Skin: `walnut` (wood, the main one) or `iron` (black iron). Also in Options > Skin. Needs `/reload` |
+| `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron) or `dwarf` (Dwarf Mountaineer). Also in Options > Skin. Needs `/reload` |
 | `/gui layout` | HUD layout: `classic` (target at the top, default), `split` (the right side of your frame is the target), `plates` (your frame follows your character and the target's sits on its nameplate; right-click the frame for the menu, Alt + right-click in combat; shoulder camera that follows the enemy) or `corners` (you at the bottom left, the target mirrored at the top right with its portrait; shoulder camera). Needs `/reload` |
 | `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (three bars of 12) or `pad` (two crosses for a controller; only with ConsolePort). Needs `/reload` |
 | `/gui combo` | Combo / class points: `gems` (default) or `classic` (diamonds). Needs `/reload` |
@@ -60,11 +60,13 @@ GonkastUI would not exist without the work of other authors. Thank you all.
 
 ### Addons it is based on
 
+* [AzeriteUI](https://github.com/GoldpawsStuff/AzeriteUI5) by Daniel Troko and Lars Norberg: the module architecture, HUD techniques and visual language GonkastUI is built on, including the combat, elite, rare and boss badges (`Media/Icons/Emblems`), used with their permission. Wouldn't exist without it.
+* [AzeriteUI JuNNeZ Edition](https://github.com/JuNNeZ/AzeriteUI5-JuNNeZ-Edition) by JuNNeZ: the Midnight-compatible fork GonkastUI was first built on. `Core/Private.lua` is based on its code (MIT, (c) 2026 Lars Norberg and Jonas "JuNNeZ" Andersen).
+
 | Addon | Authors | What GonkastUI takes from it |
 |---|---|---|
-| AzeriteUI and AzeriteUI5 JuNNeZ Edition | Daniel Troconis (Daniel Troko), Lars Norberg (GoldpawsStuff) and JuNNeZ | Module architecture, protected namespace, Forever detection, several HUD techniques and the combat, elite, rare and boss badges (`Media/Icons/Emblems`). Used with permission from its authors. `Core/Private.lua` is based on their code: MIT, (c) 2026 Lars Norberg and Jonas "JuNNeZ" Andersen. The artwork is not covered by any open license |
 | [Glass](https://github.com/mixxorz/Glass) and Glass Forever | Mitchel Cabuloy (mixxorz) and Nelson Abrantes (Rethz) | The chat engine, adapted. MIT: `Components/Chat/Glass/LICENSE` |
-| [Bartender4](https://www.wowace.com/projects/bartender4/) | Hendrik "nevcairiel" Leppkes | Action bars: paging by form or vehicle, pet bar, extra button and how to hide Blizzard's bars |
+| [Bartender4](https://github.com/Nevcairiel/Bartender4) | Hendrik "nevcairiel" Leppkes | Action bars: paging by form or vehicle, pet bar, extra button and how to hide Blizzard's bars |
 | MyCustomFrames | Gonkast | The previous addon: secret values, nameplates, cast bars, experience wheel and icons |
 
 ### Ideas and techniques

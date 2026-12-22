@@ -38,21 +38,18 @@ local function Summon(unit)
     if not (S and K and API.SafeBool(S.HasIncomingSummon, unit)) then return end
     local ok, s = pcall(S.IncomingSummonStatus, unit)
     if not (ok and API.IsSafeNumber(s)) then return end
-    return s == K.Pending and "RaidFrame-Icon-SummonPending" or s == K.Accepted and "RaidFrame-Icon-SummonAccepted"
-        or s == K.Declined and "RaidFrame-Icon-SummonDeclined" or nil
+    return s == K.Pending and "summon" or s == K.Accepted and "summonYes" or s == K.Declined and "summonNo" or nil
 end
 
-local function ShowStatus(u, state, atlas)
+local function ShowStatus(u, state)
     local t = u.status
     if state then
         t:SetTexture(STATUS[state])
         t:SetTexCoord(0, 1, 0, 1)
-    elseif atlas then
-        t:SetAtlas(atlas)
     end
-    local shown = (state or atlas) and true or false
+    local shown = state and true or false
     t:SetShown(shown)
-    u.statusShade:SetShown(shown and not u.role)
+    u.statusShade:SetShown(shown and (u.statusShade.round or not u.role))
     if u.role then C.FadeWithShadow(u.role, shown and 0 or 1) end
 end
 
@@ -60,9 +57,9 @@ local function PaintStatus(u)
     local state = ReadyState(u)
     if state and STATUS[state] then return ShowStatus(u, state) end
     local summon = Summon(u.unit)
-    if summon then return ShowStatus(u, nil, summon) end
+    if summon then return ShowStatus(u, summon) end
     if UnitHasIncomingResurrection and API.SafeBool(UnitHasIncomingResurrection, u.unit) then
-        return ShowStatus(u, nil, "RaidFrame-Icon-Rez")
+        return ShowStatus(u, "rez")
     end
     if UnitIsDeadOrGhost and API.SafeBool(UnitIsDeadOrGhost, u.unit) then
         return ShowStatus(u, "dead")
@@ -104,7 +101,12 @@ local function Attach(u, look)
     u.mark = top:CreateTexture(nil, "OVERLAY", nil, 3)
     u.mark:SetTexture(RAID_ICONS)
     u.mark:SetSize(ms, ms)
-    u.mark:SetPoint("TOPLEFT", top, "TOPLEFT", mx, -my)
+    local function Spot(beside)
+        u.mark:ClearAllPoints()
+        if beside then u.mark:SetPoint("TOP", top, "TOP", 0, -my) else u.mark:SetPoint("TOPLEFT", top, "TOPLEFT", mx, -my) end
+    end
+    Spot(u.leader and u.leader:IsShown())
+    if u.leader then u.leader.onSeal = Spot end
     u.mark:Hide()
     local bar = u.health.bar or u.button
     local spot = u.role or bar
@@ -118,6 +120,12 @@ local function Attach(u, look)
     u.status:SetSize(look.status, look.status)
     u.status:SetPoint("CENTER", spot, "CENTER", 0, 0)
     u.status:Hide()
+    local round = C.IconShadow(top, u.status, "OVERLAY", 1)
+    if round then
+        round.round = true
+        round:Hide()
+        u.statusShade = round
+    end
     u.private = {}
     local size, n, ax, ay = look.auras[1], look.auras[2], look.auras[3], look.auras[4]
     for i = 1, n do
@@ -229,7 +237,7 @@ M.Sample = function(u, i, small)
     local mark = ({ 8, nil, nil, 1 })[i]
     if mark then SetRaidTargetIconTexture(u.mark, mark) end
     u.mark:SetShown(mark ~= nil)
-    if i == 4 then ShowStatus(u, nil, "RaidFrame-Icon-Rez") else ShowStatus(u, ({ "ready", "waiting", "notready" })[i]) end
+    if i == 4 then ShowStatus(u, "rez") else ShowStatus(u, ({ "ready", "waiting", "notready" })[i]) end
 end
 
 M.OnEnable = function(self)

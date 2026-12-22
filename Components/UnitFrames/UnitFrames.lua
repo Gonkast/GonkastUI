@@ -415,11 +415,15 @@ end
 local STATUS_BADGE = 48
 local function StatusEmblem(tex, name)
     local e, k = C.Get("player-faction"), STATUS_BADGE
-    return e and C.Emblem(tex, name, { x = e.x + (e.w - k) / 2, y = e.y + (e.h - k) / 2, w = k, h = k }, C.STATUS_ICONS[name])
+    if not (e and C.Emblem(tex, name, { x = e.x + (e.w - k) / 2, y = e.y + (e.h - k) / 2, w = k, h = k }, C.STATUS_ICONS[name])) then return false end
+    tex.round = tex.round or C.IconShadow(tex:GetParent(), tex)
+    if tex.round then tex.round:Show() end
+    return true
 end
 
 local function UpdateFactionBadge(p, inCombat, unit)
     if not (p and p.faction) then return end
+    if p.faction.round then p.faction.round:Hide() end
     unit = unit or "player"
     if inCombat == nil then inCombat = API.SafeBool(UnitAffectingCombat, unit) and true or false end
     local key
@@ -454,9 +458,10 @@ end
 
 local PaintPortrait
 
-local function UpdatePortrait(p)
+local function UpdatePortrait(p, targetOnly)
     if not (p and p.model) then return end
     local unit = (UnitExists("target") and not InGroupContent() and not p.corner) and "target" or "player"
+    if targetOnly and unit == "player" and p.portraitUnit == "player" then return end
     PaintPortrait(p, unit)
 end
 
@@ -505,7 +510,9 @@ PaintPortrait = function(p, unit)
     if p.corner and unit == "target" and not p.__gonkRetry then
         p.__gonkRetry = true
         C_Timer.After(0.05, function()
-            if m:IsVisible() and UnitExists("target") then PaintPortrait(p, "target") end
+            local ok, id = pcall(m.GetModelFileID, m)
+            local loaded = ok and API.IsSafeNumber(id) and id > 0
+            if not loaded and m:IsVisible() and UnitExists("target") then PaintPortrait(p, "target") end
             p.__gonkRetry = nil
         end)
         C_Timer.After(0.6, function()
@@ -807,6 +814,7 @@ local function UpdateTargetBadge(t)
     local ok, cls = pcall(UnitClassification, "target")
     cls = TargetIsBoss() and "worldboss" or ok and API.IsSafeString(cls) and cls or nil
     local e, names = C.Get("player-faction"), ns:GetModule("NamePlates", true)
+    if t.faction.round then t.faction.round:Hide() end
     if e and names and names.TargetQuest and names:TargetQuest() then
         StatusEmblem(t.faction, "quest")
         t.faction:Show()
@@ -845,7 +853,7 @@ M.PaintClass = function(t, cls, wide)
     C.ClassEmblem(t.class, cls, { x = be.x + (be.w - k) / 2, y = be.y + be.h * 0.97 - k / 2, w = k, h = k })
 end
 
-local function UpdateTargetInfo(t)
+local function UpdateTargetInfo(t, sameFace)
     if not UnitExists("target") then
         if t and t.split then ClearSplitTarget(t) end
         UpdateTargetMark(t)
@@ -881,7 +889,7 @@ local function UpdateTargetInfo(t)
     C.SetFillColor(t.health.bar, c[1], c[2], c[3])
     if t.corner and t.model then
         t.reactionColor = c
-        PaintPortrait(t, "target")
+        if not sameFace then PaintPortrait(t, "target") end
         UpdateTargetBadge(t)
     end
 
@@ -1034,6 +1042,7 @@ end
 
 local ROLE_SEAL = { TANK = "roles/role_tank", HEALER = "roles/role_healer", DAMAGER = "roles/role_dps" }
 local OUT_OF_RANGE = 0.5
+local ROLE_UP, LEAD_X, LEAD_Y = 5, 23, 11
 
 local function BuildPartyPower(u, pre)
     local pe, bar = C.Get(pre .. "-power"), u.health.bar
@@ -1076,6 +1085,7 @@ M.SetSeal = function(tex, key)
         if not tex.shadow then tex.shadow = C.Shadow(tex:GetParent(), tex, key) end
     end
     tex:SetShown(key and true or false)
+    if tex.onSeal then tex.onSeal(key and true or false) end
     if tex.shadow then
         tex.shadow:SetShown(key and true or false)
         C.FadeWithShadow(tex, tex:GetAlpha())
@@ -1103,16 +1113,17 @@ M.PartyPieces = function(u, pre)
     top:SetAllPoints(b)
     top:SetFrameLevel(textLayer:GetFrameLevel() + 1)
     top.canvasX, top.canvasY = b.canvasX, b.canvasY
-    local dy = C.Get(pre .. "-health").y - C.Get("party-1-health").y
+    local he = C.Get(pre .. "-health")
+    local dy = he.y - C.Get("party-1-health").y
     local re, le = C.Get("party-1-role"), C.Get("party-1-leader")
     if re then
         u.role = top:CreateTexture(nil, "OVERLAY", nil, 1)
-        C.Place(u.role, nil, top, { x = re.x, y = re.y + dy, w = re.w, h = re.h })
+        C.Place(u.role, nil, top, C.SealBox({ x = re.x, y = re.y + dy - ROLE_UP, w = re.w, h = re.h }))
         u.role:Hide()
     end
     if le then
         u.leader = top:CreateTexture(nil, "OVERLAY", nil, 2)
-        C.Place(u.leader, nil, top, { x = le.x, y = le.y + dy, w = le.w, h = le.h })
+        C.Place(u.leader, nil, top, C.SealBox({ x = he.x + LEAD_X - le.w / 2, y = he.y + LEAD_Y - le.h / 2, w = le.w, h = le.h }))
         u.leader:Hide()
     end
 end
@@ -1217,8 +1228,12 @@ UpdatePartyMember = function(u)
     UpdatePartyRange(u)
     if u.role then
         local ok, role = pcall(UnitGroupRolesAssigned, unit)
-        local seal = ok and API.IsSafeString(role) and (u.seals or ROLE_SEAL)[role]
-        M.SetSeal(u.role, seal or nil)
+        if ok and API.IsSafeString(role) then
+            M.SetSeal(u.role, (u.seals or ROLE_SEAL)[role])
+            u.roleOf = unit
+        elseif u.roleOf ~= unit then
+            M.SetSeal(u.role)
+        end
     end
     M.SetSeal(u.leader, API.SafeBool(UnitIsGroupLeader, unit) and "roles/role_leader"
         or (UnitIsGroupAssistant and API.SafeBool(UnitIsGroupAssistant, unit) and "roles/role_assistant") or nil)
@@ -1359,7 +1374,7 @@ local function OnUnitEvent(self, event, unit)
             UpdateTargetBadge(self.target)
         else
             UpdateTargetInfo(self.target)
-            if event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_MODEL_CHANGED" then UpdatePortrait(self.player) end
+            if event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_MODEL_CHANGED" then UpdatePortrait(self.player, true) end
         end
     elseif unit == "focus" or unit == "pet" then
         local s = self.small and self.small[unit]
@@ -1466,7 +1481,7 @@ M.RaidPieces = function(u)
     top:SetAllPoints(text)
     top.canvasX, top.canvasY = text.canvasX, text.canvasY
     u.role = top:CreateTexture(nil, "OVERLAY", nil, 1)
-    C.Place(u.role, "raid-role", top)
+    C.Place(u.role, nil, top, C.SealBox(C.Get("raid-role")))
     u.role:Hide()
     u.seals = M.RAID_SEAL
 end
@@ -1850,6 +1865,7 @@ local function BuildArena(self)
     clicks:Hide()
     self.arenaGroup, self.arenaClicks, self.arena = g, clicks, {}
     self.arenaTitle = M.ArenaTitle(g)
+    self.arenaTitle:Hide()
     local e = C.Get("arena-health")
     for i = 1, ARENA_MAX do
         local u = M.ArenaPieces({ unit = "arena" .. i }, g, i)
@@ -1948,7 +1964,7 @@ M.OnEnable = function(self)
             UpdateTargetMark(self.target)
         elseif event == "PLAYER_TARGET_CHANGED" then
             UpdateTargetInfo(self.target)
-            UpdatePortrait(self.player)
+            UpdatePortrait(self.player, true)
             UpdateAllSmall(self)
             for _, u in pairs(self.party) do UpdateSelect(u) end
             for _, u in ipairs(self.raid or {}) do if u.unit then UpdateSelect(u) end end
@@ -1969,13 +1985,13 @@ M.OnEnable = function(self)
             end
         elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
             UpdateFactionBadge(self.player, event == "PLAYER_REGEN_DISABLED")
-            if event == "PLAYER_REGEN_ENABLED" then AfterCombat(self) end
+            if event == "PLAYER_REGEN_ENABLED" then AfterCombat(self); UpdateParty(self) end
         elseif event == "PLAYER_UPDATE_RESTING" or (event == "PLAYER_FLAGS_CHANGED" and unit == "player") then
             UpdateFactionBadge(self.player)
         elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_SPECIALIZATION_CHANGED" then
             UpdatePlayerPower(self.player); UpdateCombo(self.player)
         elseif event == "UNIT_TARGET" then
-            if unit == "target" then UpdateTargetInfo(self.target) end
+            if unit == "target" then UpdateTargetInfo(self.target, true) end
         else
             OnUnitEvent(self, event, unit)
         end
@@ -2024,14 +2040,18 @@ end
 
 M.Refresh = function(self)
     if not self.player then return end
-    UpdatePlayerInfo(self.player)
-    UpdatePlayerHealth(self.player)
-    UpdatePlayerPower(self.player)
-    UpdateCombo(self.player)
-    UpdateTargetInfo(self.target)
-    UpdateParty(self)
-    RaidRoster(self)
-    UpdateArena(self)
-    UpdateBosses(self)
-    UpdateAllSmall(self)
+    local function Step(fn, arg)
+        local ok, err = pcall(fn, arg)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
+    Step(UpdatePlayerInfo, self.player)
+    Step(UpdatePlayerHealth, self.player)
+    Step(UpdatePlayerPower, self.player)
+    Step(UpdateCombo, self.player)
+    Step(UpdateTargetInfo, self.target)
+    Step(UpdateParty, self)
+    Step(RaidRoster, self)
+    Step(UpdateArena, self)
+    Step(UpdateBosses, self)
+    Step(UpdateAllSmall, self)
 end

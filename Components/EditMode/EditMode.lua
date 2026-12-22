@@ -92,6 +92,8 @@ local PIECES = {
         local m = Mod("MirrorTimers")
         return { m and m.bars and m.bars[1] or nil }
     end },
+    { key = "loot", label = "Loot row", frames = Named("GonkastUILootRow") },
+    { key = "lootfeed", label = "Loot notices", frames = Named("GonkastUILootFeed") },
     { key = "errors", label = "Error messages", box = function()
         local a = _G.UIErrorsFrame and _G.UIErrorsFrame.__gonkAnchor
         local g = a and a:GetParent()

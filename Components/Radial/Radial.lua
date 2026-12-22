@@ -60,7 +60,7 @@ local function Micro(name)
                 local b = _G[n]
                 if b and b.Click then
                     local e = C.Get(m[3])
-                    return { id = "micro:" .. name, text = name, glyph = e and e.tex or m[4], noCombat = true, use = function() b:Click() end }
+                    return { id = "micro:" .. name, text = name, glyph = e and e.tex or m[4], noCombat = true, secure = { type = "click", clickbutton = b } }
                 end
             end
         end

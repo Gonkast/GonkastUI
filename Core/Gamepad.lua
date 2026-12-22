@@ -189,6 +189,15 @@ end)
 local STICK_MOVED = 0.35
 local MOVE_KEYS = { "MOVEFORWARD", "MOVEBACKWARD", "TURNLEFT", "TURNRIGHT", "STRAFELEFT", "STRAFERIGHT", "JUMP" }
 
+Pad.AnyDown = function()
+    local g = _G.C_GamePad
+    local state = g and g.GetDeviceMappedState and g.GetDeviceMappedState(g.GetActiveDeviceID())
+    for _, down in ipairs(state and state.buttons or {}) do
+        if down then return true end
+    end
+    return false
+end
+
 local function PadTouched()
     local g = _G.C_GamePad
     local state = g.GetDeviceMappedState and g.GetDeviceMappedState(g.GetActiveDeviceID())

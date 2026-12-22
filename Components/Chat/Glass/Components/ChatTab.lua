@@ -1653,6 +1653,7 @@ function ChatTabMixin:UpdateSelected(selected)
       done = k >= 1
     end
     self.glassAlpha = alpha
+    alphaFadingTabs[self] = waited >= 0 or nil
     if math.abs(self:GetAlpha() - alpha) > 0.001 then self:SetAlpha(alpha) end
     if done then
       self.glassLeftAt = nil

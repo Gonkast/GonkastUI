@@ -7,7 +7,36 @@ local SHADOW_OFFSET = 2
 local MEDIA = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
 C.WINDOW_SHADOW = MEDIA .. "FX\\tooltip_shadow.tga"
 C.RAID_ICONS = ns.Icons.RaidTargets
-C.STATUS_ICONS = ns.Icons.Status
+local ROUND = { disc = 104 / 128, seal = 0.96, spread = 0.9231 }
+local roundIcons
+C.RoundIcons = function()
+    if roundIcons ~= nil then return roundIcons end
+    local p = ns.db and ns.db.profile
+    if not p then return true end
+    roundIcons = p.iconStyle ~= "classic"
+    return roundIcons
+end
+C.STATUS_ICONS = setmetatable({}, { __index = function(_, k)
+    return C.RoundIcons() and ns.Icons.Round[k] or ns.Icons.Status[k]
+end })
+local ROUND_SHADOW = { path = "Icons\\Round\\shadow", u = 1, v = 1, fx = ROUND.spread, fy = ROUND.spread }
+local ROUND_ROLES = {}
+for _, k in ipairs({ "role_tank", "role_healer", "role_dps", "role_leader", "role_assistant" }) do
+    ROUND_ROLES["roles/" .. k] = { path = "Icons\\Round\\" .. k, w = 1, h = 1, cw = 1, ch = 1, shadow = ROUND_SHADOW }
+end
+C.SealBox = function(e)
+    if not C.RoundIcons() then return e end
+    local d = e.h * ROUND.seal / ROUND.disc
+    return { x = e.x + (e.w - d) / 2, y = e.y + (e.h - d) / 2, w = d, h = d }
+end
+C.IconShadow = function(owner, region, layer, sub)
+    if not C.RoundIcons() then return end
+    local tex = owner:CreateTexture(nil, layer or "BACKGROUND", nil, sub or -8)
+    tex:SetTexture(MEDIA .. ROUND_SHADOW.path)
+    C.PlaceShadow(tex, region, ROUND_SHADOW)
+    tex:SetAlpha(C.ShadowAlpha())
+    return tex
+end
 C.PaintRaidMark = function(tex, unit)
     if not tex then return false end
     local ok, idx = pcall(GetRaidTargetIndex, unit)
@@ -74,7 +103,7 @@ end
 
 C.Texture = function(key, skin)
     local tex = skin and ns.GetConfig("Textures", skin) or Textures()
-    local t = key and tex[key]
+    local t = key and (ROUND_ROLES[key] and C.RoundIcons() and ROUND_ROLES[key] or tex[key])
     if not t then return end
     return MEDIA .. t.path, 0, t.w / t.cw, 0, t.h / t.ch, t
 end
@@ -289,6 +318,8 @@ C.PIECES = {
     tooltip = { groups = { "TooltipGroup" } },
     mirror = { groups = { "MirrorGroup" } },
     errors = { groups = { "ErrorsGroup" } },
+    loot = { groups = { "LootGroup" } },
+    lootfeed = { groups = { "LootFeedGroup" } },
 }
 local pieceOf, liveGroups = {}, {}
 for key, p in pairs(C.PIECES) do
@@ -438,6 +469,30 @@ local function ApplyTexture(tex, key, skin)
     return true
 end
 C.ApplyTexture = ApplyTexture
+
+C.QUALITY = {
+    [0] = { 0.72, 0.72, 0.72 }, [1] = { 0.96, 0.90, 0.77 }, [2] = { 0.30, 0.90, 0.34 },
+    [3] = { 0.30, 0.62, 1.00 }, [4] = { 0.76, 0.42, 1.00 }, [5] = { 1.00, 0.56, 0.12 },
+    [6] = { 0.90, 0.80, 0.50 }, [7] = { 0.40, 0.85, 1.00 }, [8] = { 0.40, 0.85, 1.00 },
+}
+
+local SLOT, WHITE = "skin/slot_frame", "Interface\\Buttons\\WHITE8X8"
+C.Slot = function(owner, size, layer)
+    local _, _, _, _, _, art = C.Texture(SLOT)
+    local hole = size * ((art and art.rect and art.rect.w) or 0.8) + 2
+    local edge = owner:CreateTexture(nil, layer, nil, 0)
+    edge:SetSize(hole, hole)
+    edge:SetTexture(WHITE)
+    local icon = owner:CreateTexture(nil, layer, nil, 2)
+    icon:SetSize(hole - 5, hole - 5)
+    icon:SetPoint("CENTER", edge, "CENTER")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local frame = owner:CreateTexture(nil, layer, nil, 4)
+    frame:SetSize(size, size)
+    frame:SetPoint("CENTER", edge, "CENTER")
+    C.ApplyTexture(frame, SLOT)
+    return edge, icon, frame, hole
+end
 
 C.AURA_GAP = 11
 C.NAME_EDGE = 3

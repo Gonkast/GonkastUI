@@ -1,6 +1,6 @@
 # GonkastUI
 
-Gonkast's complete interface for World of Warcraft Retail (12.1) and WoW Forever (1.60.1): unit frames, nameplates, action bars, cast bars, minimap, quest tracker, buffs and debuffs, chat, bags, tooltips and micro menu.
+Gonkast's complete interface for World of Warcraft Retail (12.1) and WoW Forever (1.60.1): unit frames, nameplates, action bars, cast bars, minimap, quest tracker, buffs and debuffs, chat, bags, loot, tooltips and micro menu.
 
 Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster) and `hunter` (Hunter Survival), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
 
@@ -25,6 +25,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | `/gui castfill` | `on`: the cast runs over the health bar (yours and the target's), with no separate bar. `off` (default): normal cast bar. Also in Options > Unit Frames |
 | Alt + mouse wheel | Changes the action bar page ("Paged" mode) with the mouse anywhere, also in combat. Over the bar, the wheel alone is enough |
 | `/gchat` | Chat options (Glass Forever engine inside GonkastUI: tabs, edit box, messages, whispers, history). The chat only starts with Glass and Glassy disabled |
+| `/gui test` | Made-up units to check the interface: `party`, `boss`, `raid`, `arena`, `loot` or `off` |
 | `/gui explorer` | Explorer Mode (hides the HUD while you explore): `on`, `off`, `show` (everything visible until you reload) or `auto`. What is hidden and what brings it back is set on its `/gui` page. `/gui fade` does the same |
 | `/gui allies` | Friendly nameplates: `name` (class-colored name only) or `bar` (full bar); with no argument it toggles |
 | `/gui camera` | Centered dynamic camera: `on` / `off` (restores your previous camera); with no argument it toggles |
@@ -65,9 +66,14 @@ If your mouse has no side buttons, use Alt for bar 4 instead (Options, Action Ba
 
 You can keep every ConsolePort module enabled. The GonkastUI bar stays and ConsolePort's own bar is hidden; to use ConsolePort's bar instead, turn off the Action bars module in Options.
 
-## Loot window (Plumber)
+## Loot
 
-GonkastUI has no loot window of its own: install Plumber (by Peterodox and Raenore) and keep its Loot Window enabled. Without Plumber you get Blizzard's.
+- **Row**: what the enemy drops, in a row above your action bar. Click an item to take it, or Take all; Escape closes it. The rest of the interface hides while you loot, except in combat.
+- **Notices**: what you pick up shows on the right and fades away.
+
+Each one can be turned off, and has its own size, in `/gui`, Map & alerts, Loot. With the game's Auto loot on, the row only shows what did not fit in your bags. `/gui test loot` shows both with made-up items.
+
+If you use Plumber and its Loot Window is on, GonkastUI leaves the loot to it. Choose one or the other on the same page.
 
 ## Conversations (DialogueUI)
 
@@ -103,6 +109,7 @@ GonkastUI would not exist without the work of other authors. Thank you all.
 | Addon | Authors | What |
 |---|---|---|
 | DynamicCam | mpstark and LudiusMaximus | The dynamic camera |
+| [CameraOverShoulderFix](https://github.com/LudiusMaximus/CameraOverShoulderFix) | LudiusMaximus | The camera offset of each race, used to center your frame. MIT: `Components/PlateHUD/LICENSE` |
 | Sorted | Daft Vader | The idea of the list bag, without its code or artwork |
 | Platynator, Plater and EllesmereUI | Their authors | Nameplate and cast bar techniques |
 | Action Combat Mode | justice7ca and sampconrad | The method that makes your frame follow your character |

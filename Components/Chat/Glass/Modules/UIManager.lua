@@ -27,6 +27,8 @@ local UIParent = UIParent
 -- luacheck: pop
 
 local TABS_CHECK_EVERY = 0.03 -- seconds between checks of the selected tab
+local IDLE_CHECK_EVERY = 0.1
+local HIDE_CHECK_EVERY = 0.25
 
 ----
 -- UIManager Module
@@ -1136,9 +1138,9 @@ function UIManager:OnEnable()
   -- Start rendering
   self.timeElapsed = 0
   self.tickerFrame:SetScript("OnUpdate", function (_, elapsed)
-    -- (at once when the game shows one, otherwise about 30 times a second)
-    self.hideElapsed = (self.hideElapsed or TABS_CHECK_EVERY) + elapsed
-    if self.hideDue or self.hideElapsed >= TABS_CHECK_EVERY then
+    -- (at once when the game shows one, otherwise 4 times a second)
+    self.hideElapsed = (self.hideElapsed or HIDE_CHECK_EVERY) + elapsed
+    if self.hideDue or self.hideElapsed >= HIDE_CHECK_EVERY then
       self.hideDue, self.hideElapsed = nil, 0
       for _, smf in pairs(self.state.frames) do
         if smf.state and not smf.state.isCombatLog then
@@ -1156,7 +1158,8 @@ function UIManager:OnEnable()
     -- second, which feels instant; every frame only while the selected line
     -- slides to another tab.
     self.tabsElapsed = (self.tabsElapsed or 0) + elapsed
-    local tabsDue = self.tabsElapsed >= TABS_CHECK_EVERY
+    local over = self.container.state and self.container.state.mouseOver
+    local tabsDue = self.tabsElapsed >= (over and TABS_CHECK_EVERY or IDLE_CHECK_EVERY)
       or (Core.Components.TabLineMoving and Core.Components.TabLineMoving())
       or (Core.Components.TabAlerting and Core.Components.TabAlerting())
     local selected = _G.SELECTED_CHAT_FRAME
@@ -1165,7 +1168,7 @@ function UIManager:OnEnable()
     end
     -- (its own clock: the tabs' one restarts every frame while a tab alerts)
     self.revealElapsed = (self.revealElapsed or 0) + elapsed
-    if self.revealElapsed >= TABS_CHECK_EVERY then
+    if self.revealElapsed >= IDLE_CHECK_EVERY then
       self.revealElapsed = 0
       local now = GetTime()
       for _, smf in pairs(self.state.frames) do RevealWindow(smf, now) end
@@ -1175,6 +1178,7 @@ function UIManager:OnEnable()
     if selected ~= self.lastSelected then
       self.lastSelected = selected
       tabsDue = true
+      self.hideDue = true
     end
     if tabsDue then
       self.tabsElapsed = 0

@@ -26,6 +26,15 @@ local RACE = {
     Nightborne = 1.12, Draenei = 1.15, LightforgedDraenei = 1.15, Worgen = 1.15, Troll = 1.15, Tauren = 1.15,
     HighmountainTauren = 1.15, KulTiran = 1.2, Dracthyr = 1.2, ZandalariTroll = 1.25,
 }
+local REACH = {
+    Human = { 1.26, 1.458 }, Dwarf = { 1.15, 1.428 }, NightElf = { 1.2, 1.38 }, Gnome = { 1.392, 1.403 }, Worgen = { 0.936, 1.182 },
+    Orc = { 0.975, 1.229 }, MagharOrc = { 1, 1.229 }, Tauren = { 0.9, 1.1 }, Troll = { 0.98, 1.25 }, Goblin = { 1.31, 1.3 },
+    Vulpera = { 1.21, 1.21 }, Draenei = { 0.962, 1.28 }, VoidElf = { 1.337, 1.41 }, LightforgedDraenei = { 0.965, 1.28 },
+    DarkIronDwarf = { 1.14, 1.45 }, EarthenDwarf = { 1.15, 1.428 }, KulTiran = { 0.999, 1.2 }, Mechagnome = { 1.421, 1.453 },
+    Scourge = { 1.22, 1.362 }, BloodElf = { 1.337, 1.41 }, Nightborne = { 1.198, 1.267 }, HighmountainTauren = { 0.9, 1.1 },
+    ZandalariTroll = { 1.046, 1.077 }, Pandaren = { 0.95, 1.07 }, Dracthyr = { 0.721, 0.721 },
+}
+local FORM_REACH, MOUNT_REACH = { [16] = 0.758 }, 6
 local FORM = { [1] = 0.7, [3] = 0.8, [4] = 0.7, [5] = 0.9, [16] = 0.65, [27] = 0.8, [29] = 0.8 }
 local MOUNTED = 1.35
 
@@ -35,13 +44,17 @@ local function ActionCombat()
 end
 local function UnitFrames() return ns:GetModule("UnitFrames", true) end
 
-local tall, shoulder = 1, 0
+local tall, shoulder, reach = 1, 0, 1
 local function ReadBody()
     local ok, _, race = pcall(UnitRace, "player")
-    tall = ok and API.IsSafeString(race) and RACE[race] or 1
+    race = ok and API.IsSafeString(race) and race or nil
+    tall = RACE[race or ""] or 1
+    local okS, sex = pcall(UnitSex or function() end, "player")
+    local r = REACH[race or ""]
+    reach = r and r[okS and API.IsSafeNumber(sex) and sex == 3 and 2 or 1] or 1
     local okF, form = pcall(GetShapeshiftFormID or function() end)
-    if okF and API.IsSafeNumber(form) and FORM[form] then tall = FORM[form] end
-    if IsMounted and IsMounted() then tall = tall + MOUNTED - 1 end
+    if okF and API.IsSafeNumber(form) and FORM[form] then tall, reach = FORM[form], FORM_REACH[form] or 1 end
+    if IsMounted and IsMounted() then tall, reach = tall + MOUNTED - 1, MOUNT_REACH end
 end
 local function ReadShoulder()
     local get = (C_CVar and C_CVar.GetCVar) or GetCVar
@@ -65,7 +78,8 @@ M.ClearBelow = function(right)
     local edge = (math.min(p and p.x or 895, PET.x) - ME_X) * k
     local need = floor
     ReadShoulder()
-    local side = math.max(SHOULDER, shoulder)
+    local r = REACH[select(2, UnitRace("player")) or ""]
+    local side = math.max(SHOULDER, shoulder) / math.min(1, r and r[1] or 1)
     for i = 1, 45 do
         local x, y = Travel(i * 0.05, SHORTEST, side, h, floor)
         if w / 2 + x + edge < right then need = math.max(need, h / 2 - y) end
@@ -78,7 +92,7 @@ local function Spot(self)
     local ok, zoom = pcall(GetCameraZoom)
     zoom = ok and API.IsSafeNumber(zoom) and math.max(zoom, 0.5) or ZOOM
     local near = ZOOM / zoom
-    return Travel(near, tall, shoulder, h, self.floor)
+    return Travel(near, tall, shoulder / reach, h, self.floor)
 end
 
 local K = 1

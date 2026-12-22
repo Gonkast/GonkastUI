@@ -47,7 +47,9 @@ local KEEP = {
     GonkastUIMinimapGroup = true, GonkastUIMicroMenuGroup = true, GonkastUIXPWheelGroup = true,
     GonkastUITargetGroup = true, GonkastUICornerTargetGroup = true, GonkastUIBossGroup = true, GonkastUIBossBarGroup = true, GonkastUITargetAurasGroup = true, GonkastUITargetCastGroup = true,
     GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true, GonkastUITargetReserveGroup = true,
+    GonkastUILootGroup = true, GonkastUILootFeedGroup = true,
 }
+local LOOTING = { GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true, GonkastUILootGroup = true, GonkastUILootFeedGroup = true }
 local function ChatFrames()
     local list = { _G.GonkGlassFrame }
     for i = 1, (NUM_CHAT_WINDOWS or 10) do
@@ -195,7 +197,8 @@ end
 
 local function Apply(self, a)
     self.alpha = a
-    local d = self.dlg or 1
+    local clear = 1 - (self.loot or 0)
+    local d = (self.dlg or 1) * clear
     local u = 1 - (self.radial or 0)
     local parts = self.db.profile.parts
     local root = ns.Canvas.Root()
@@ -206,6 +209,7 @@ local function Apply(self, a)
             local mine = split and SPLIT[n]
             local ctx = parts[mine and "player" or CONTEXT[n] or ""] and a or 1
             if MAP[n] then ctx = (parts[MAP[n]] and a or 1) * (self.corner or 1) end
+            if (KEEP[n] and not mine) and not LOOTING[n] then ctx = ctx * clear end
             if n == "GonkastUIMinimapGroup" then ShowMap(ctx > 0.01) end
             g:SetAlpha(ctx * ((KEEP[n] and not mine) and 1 or d) * (UNITS[n] and u or 1))
         end
@@ -292,19 +296,19 @@ M.OnEnable = function(self)
         local now = GetTime()
         if Wanted(self) then self.lastWanted = now end
         local dTarget = (DialogOpen(self) and not InCombatLockdown()) and 0 or 1
-        local dMoving = false
+        local dMoving, dirty = false, false
         if self.dlg ~= dTarget then
             local step = dt / (dTarget < self.dlg and FADE_OUT or FADE_IN)
             self.dlg = (self.dlg < dTarget) and math.min(dTarget, self.dlg + step) or math.max(dTarget, self.dlg - step)
             dMoving = self.dlg ~= dTarget
-            Apply(self, self.alpha)
+            dirty = true
         end
         local cTarget = (dTarget == 0 and RightHalf(_G.DUIQuestFrame)) and 0 or 1
         if self.corner ~= cTarget then
             local step = dt / (cTarget < self.corner and FADE_OUT or FADE_IN)
             self.corner = (self.corner < cTarget) and math.min(cTarget, self.corner + step) or math.max(cTarget, self.corner - step)
             dMoving = dMoving or self.corner ~= cTarget
-            Apply(self, self.alpha)
+            dirty = true
         end
         if self.corner < 1 or next(dimmedTips) then pcall(FadeTips, self.corner) end
         local show = (now - self.lastWanted) < math.max(TICK * 2, self.db.profile.hold)
@@ -315,7 +319,7 @@ M.OnEnable = function(self)
                 local step = dt / (ct == 1 and FADE_IN or FADE_OUT)
                 self.chatAlpha = (self.chatAlpha < ct) and math.min(ct, self.chatAlpha + step) or math.max(ct, self.chatAlpha - step)
                 dMoving = dMoving or self.chatAlpha ~= ct
-                Apply(self, self.alpha)
+                dirty = true
             end
         end
         local hud = ns:GetModule("PlateHUD", true)
@@ -327,7 +331,7 @@ M.OnEnable = function(self)
                 local step = dt / (ft == 1 and FADE_IN or FADE_OUT)
                 self.feetAlpha = (fa < ft) and math.min(ft, fa + step) or math.max(ft, fa - step)
                 dMoving = dMoving or self.feetAlpha ~= ft
-                Apply(self, self.alpha)
+                dirty = true
             end
         end
         local target = show and 1 or low
@@ -339,6 +343,7 @@ M.OnEnable = function(self)
             Apply(self, a)
         else
             self.moving = dMoving
+            if dirty then Apply(self, a) end
         end
     end)
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -391,6 +396,11 @@ end
 
 M.SetRadial = function(self, hidden)
     self.radial = hidden > 0 and hidden or nil
+    Apply(self, self.alpha or 1)
+end
+
+M.SetLoot = function(self, hidden)
+    self.loot = hidden > 0 and hidden or nil
     Apply(self, self.alpha or 1)
 end
 

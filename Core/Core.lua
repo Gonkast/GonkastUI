@@ -56,6 +56,7 @@ local defaults = {
         shadowAlpha = 1,
         shadowSize = 4,
         innerShadow = true,
+        iconStyle = "round",
         skin = "walnut",
         layout = "classic",
         barMode = "paged",
@@ -197,7 +198,7 @@ local PrintHelp = function(self)
     print("  /gui allies  - friendly nameplates: /gui allies name | bar (no argument toggles)")
     print("  /gui camera  - dynamic centered camera: /gui camera on | off (no argument toggles)")
     print("  /gui bags    - open/close the bags | /gui bags scale <0.6-1.4> | /gui bags reset (position)")
-    print("  /gui test party | boss | raid | arena | off  - show made-up units to check the interface")
+    print("  /gui test party | boss | raid | arena | loot | off  - show made-up units to check the interface")
     print("  /gui explorer  - Explorer Mode: on | off | show (visible until /reload) | auto")
 end
 
@@ -438,7 +439,13 @@ ns.SlashCommand = function(self, input)
         local m = self:GetModule("MicroMenu", true)
         if m and m.Report and m:IsEnabled() then m:Report() else self:Print("The micro menu module is off.") end
     elseif cmd == "test" then
-        local m = self:GetModule("TestMode", true)
+        local m, loot = self:GetModule("TestMode", true), self:GetModule("Loot", true)
+        local which = arg and arg:lower()
+        if which == "loot" then
+            if loot and loot:IsEnabled() then loot:Test() else self:Print("The loot module is off.") end
+            return
+        end
+        if loot and loot.testing then loot:Test(false) end
         if m and m:IsEnabled() then m:SetScene(arg and arg:lower() or (m.scene and "off" or "party"))
         else self:Print("The test mode module is off.") end
     elseif cmd == "reset" then

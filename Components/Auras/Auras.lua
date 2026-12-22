@@ -617,6 +617,14 @@ M.CreatePlate = function(f)
             p.containers[#p.containers + 1] = c
         end
     end
+    p.Move = function(to)
+        if InCombatLockdown() and holder:IsProtected() then return false end
+        holder:SetParent(to)
+        holder:ClearAllPoints()
+        holder:SetAllPoints(to)
+        holder:SetFrameLevel(to:GetFrameLevel() + 6)
+        return true
+    end
     return Follow(p)
 end
 

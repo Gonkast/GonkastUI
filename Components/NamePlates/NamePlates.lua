@@ -129,7 +129,8 @@ local function Build(nameplate)
     f.quest.box = { x = he.x - QUEST_SIZE - 1, y = he.y + (he.h - QUEST_SIZE) / 2, w = QUEST_SIZE, h = QUEST_SIZE }
     f.quest.icon = f.quest:CreateTexture(nil, "OVERLAY")
     f.quest.icon:SetAllPoints(f.quest)
-    f.quest.icon:SetTexture(ns.Icons.Status.quest)
+    f.quest.icon:SetTexture(C.STATUS_ICONS.quest)
+    C.IconShadow(f.quest, f.quest.icon)
     f.quest:Hide()
     f.raid = f:CreateTexture(nil, "OVERLAY")
     PlaceRaid(f)
@@ -295,15 +296,43 @@ end
 
 local aurasOn, aurasTargetOnly, aurasBroken = true, true, false
 
+local panels = {}
+local function Panel(f)
+    if aurasTargetOnly then
+        for _, p in ipairs(panels) do
+            if not p.owner.aurasShown and p.Move(f) then
+                p.owner.auras = nil
+                p.owner = f
+                return p
+            end
+        end
+    end
+    local au = ns:GetModule("Auras", true)
+    local ok, p = xpcall(function() return au and au.CreatePlate(f) end, geterrorhandler())
+    if not (ok and p) then aurasBroken = true return end
+    p.owner = f
+    panels[#panels + 1] = p
+    return p
+end
+
+local function Warm()
+    if #panels > 0 or not aurasOn or aurasBroken then return end
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetSize(box.w, box.h)
+    f:SetPoint("CENTER")
+    f:Hide()
+    f.canvasX, f.canvasY = box.x, box.y
+    f.auras = Panel(f)
+    if f.auras then f.auras.Set(nil) end
+end
+
 local function UpdateAuras(f)
     local want = aurasOn and not aurasBroken and f ~= covered and f.unit and not f.nameOnly
         and (f.isTarget or not aurasTargetOnly) and API.SafeBool(UnitCanAttack, "player", f.unit) and true or false
     if want == (f.aurasShown or false) then return end
     if want and not f.auras then
-        local au = ns:GetModule("Auras", true)
-        local ok, p = xpcall(function() return au and au.CreatePlate(f) end, geterrorhandler())
-        if not (ok and p) then aurasBroken = true return end
-        f.auras = p
+        f.auras = Panel(f)
+        if not f.auras then return end
     end
     f.aurasShown = want
     f.auras.Set(want and f.unit or nil)
@@ -402,7 +431,10 @@ local function UpdateTarget()
         f.isTarget = tp ~= nil and f:GetParent() == tp
         Outline(f, f.isTarget)
         UpdateQuiet(f)
-        UpdateAuras(f)
+        if not f.isTarget then UpdateAuras(f) end
+    end
+    for _, f in pairs(plates) do
+        if f.isTarget then UpdateAuras(f) end
     end
 end
 
@@ -767,6 +799,7 @@ M.OnEnable = function(self)
     end)
     fighting = UnitAffectingCombat("player") and true or false
     ReadRoles()
+    C_Timer.After(2, Warm)
     for _, np in ipairs(C_NamePlate.GetNamePlates(true) or {}) do
         local u = np.namePlateUnitToken or np.unitToken
         if u then Added(u) end

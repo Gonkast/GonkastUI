@@ -36,11 +36,7 @@ local FRAME = "skin/slot_frame"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local GOLD = { 1, 0.78, 0.31 }
 
-local QUALITY = {
-    [0] = { 0.72, 0.72, 0.72 }, [1] = { 0.96, 0.90, 0.77 }, [2] = { 0.30, 0.90, 0.34 },
-    [3] = { 0.30, 0.62, 1.00 }, [4] = { 0.76, 0.42, 1.00 }, [5] = { 1.00, 0.56, 0.12 },
-    [6] = { 0.90, 0.80, 0.50 }, [7] = { 0.40, 0.85, 1.00 }, [8] = { 0.40, 0.85, 1.00 },
-}
+local QUALITY = C.QUALITY
 
 local GREEN = { 0.36, 0.92, 0.38 }
 local RED = { 1, 0.36, 0.30 }
@@ -92,22 +88,7 @@ local function Text(parent, size, role, justify)
     return fs
 end
 
-local function Slot(owner, size, layer)
-    local _, _, _, _, _, art = C.Texture(FRAME)
-    local hole = size * ((art and art.rect and art.rect.w) or 0.8) + 2
-    local edge = owner:CreateTexture(nil, layer, nil, 0)
-    edge:SetSize(hole, hole)
-    edge:SetTexture(WHITE)
-    local icon = owner:CreateTexture(nil, layer, nil, 2)
-    icon:SetSize(hole - 5, hole - 5)
-    icon:SetPoint("CENTER", edge, "CENTER")
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local frame = owner:CreateTexture(nil, layer, nil, 4)
-    frame:SetSize(size, size)
-    frame:SetPoint("CENTER", edge, "CENTER")
-    C.ApplyTexture(frame, FRAME)
-    return edge, icon, frame, hole
-end
+local Slot = C.Slot
 
 local function EdgeColor(edge, quality)
     local q = QUALITY[quality or 1]
@@ -166,11 +147,16 @@ local function LinkLevel(link)
     return Call((C_Item and C_Item.GetDetailedItemLevelInfo) or GetDetailedItemLevelInfo, link)
 end
 
+local worn = {}
 local function WornLevel(slot)
-    local link = GetInventoryItemLink("player", slot)
-    if link then return LinkLevel(link), link end
-    if GetInventoryItemID("player", slot) then return nil end
-    return 0
+    local w = worn[slot]
+    if not w then
+        local link = GetInventoryItemLink("player", slot)
+        w = { link = link }
+        if link then w.level = LinkLevel(link) elseif not GetInventoryItemID("player", slot) then w.level = 0 end
+        worn[slot] = w
+    end
+    return w.level, w.link
 end
 
 local function HasRanged()
@@ -192,9 +178,9 @@ local function IsUpgrade(it)
         return main ~= nil and off ~= nil and it.level > math.max(main, off)
     end
     for _, slot in ipairs(slots) do
-        local worn = WornLevel(slot)
-        if slot == 17 and twoHand then worn = main end
-        if worn and it.level > worn then return true end
+        local level = WornLevel(slot)
+        if slot == 17 and twoHand then level = main end
+        if level and it.level > level then return true end
     end
     return false
 end
@@ -220,12 +206,23 @@ local function Slots()
     return used, total
 end
 
+local known = {}
 local function ReadItem(bag, slot, ci)
     local link, count = ci.hyperlink, ci.stackCount or 1
     local it = {
         bag = bag, slot = slot, id = ci.itemID, link = link, icon = ci.iconFileID,
-        count = count, least = count, quality = ci.quality or 1, where = { { bag, slot } },
+        count = count, least = count, locked = ci.isLocked and true or false, quality = ci.quality or 1, where = { { bag, slot } },
     }
+    local k = link and known[link]
+    if k then
+        for key, v in pairs(k) do it[key] = v end
+        it.quality = ci.quality or k.quality
+        if ci.hasNoValue then it.price = 0 end
+        it.fav = IsFavorite(it.id)
+        it.red = CannotUse(it)
+        it.up = IsUpgrade(it)
+        return it
+    end
     local ok, name, _, quality, level, _, kind, sub, stack, _, _, price = pcall(ItemInfo, link or ci.itemID)
     if ok and name then
         it.name, it.kind, it.sub = name, kind, sub
@@ -235,7 +232,6 @@ local function ReadItem(bag, slot, ci)
     local okI, _, kindI, subI, equip, _, classID = pcall(ItemInstant, ci.itemID)
     if okI then it.class, it.kind, it.sub, it.equip = classID, it.kind or kindI, it.sub or subI, equip end
     it.name = it.name or ci.itemName or (link and link:match("%[(.-)%]")) or ("Item " .. ci.itemID)
-    if ci.hasNoValue then it.price = 0 end
     it.group = it.quality == 0 and "junk" or CLASS_GROUP[it.class or -1] or "misc"
     if it.class == 2 or it.class == 4 then
         it.level = link and LinkLevel(link) or it.level
@@ -243,15 +239,21 @@ local function ReadItem(bag, slot, ci)
         it.level = nil
     end
     it.spot = SLOTS[it.equip or ""] and _G[it.equip] or nil
+    it.search = (it.name .. " " .. (it.kind or "") .. " " .. (it.sub or "") .. " " .. (it.spot or "")):lower()
+    if link and it.known then
+        known[link] = { name = it.name, kind = it.kind, sub = it.sub, quality = it.quality, level = it.level, price = it.price,
+            maxStack = it.maxStack, known = true, class = it.class, equip = it.equip, group = it.group, spot = it.spot, search = it.search }
+    end
+    if ci.hasNoValue then it.price = 0 end
     it.fav = IsFavorite(it.id)
     it.red = CannotUse(it)
     it.up = IsUpgrade(it)
-    it.search = (it.name .. " " .. (it.kind or "") .. " " .. (it.sub or "") .. " " .. (it.spot or "")):lower()
     return it
 end
 
 local function Scan()
     wipe(items)
+    wipe(worn)
     local byLink = {}
     for _, bag in ipairs(BagList()) do
         for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
@@ -263,7 +265,7 @@ local function Scan()
                     local count = ci.stackCount or 1
                     it.count = it.count + count
                     it.where[#it.where + 1] = { bag, slot }
-                    if count < it.least then it.bag, it.slot, it.least = bag, slot, count end
+                    if count < it.least then it.bag, it.slot, it.least, it.locked = bag, slot, count, ci.isLocked and true or false end
                 else
                     it = ReadItem(bag, slot, ci)
                     items[#items + 1] = it
@@ -468,6 +470,7 @@ local function Over(row) return row:IsMouseOver() or (row.button and Pad and Pad
 local function RowEnter(btn)
     local row = btn.row
     if not row then return end
+    row.painted = nil
     PadFollow(btn)
     local it = row.item
     row.hover:Show()
@@ -482,6 +485,7 @@ end
 
 local function StarEnter(star)
     local row = star:GetParent()
+    row.painted = nil
     row.hover:Show()
     Star(row, true)
     TipBeside(star)
@@ -766,11 +770,14 @@ local function Cooldown(row)
     if not (ok and pcall(row.cd.SetCooldown, row.cd, start, duration)) then row.cd:Clear() end
 end
 
-local function Lock(row)
+local function Lock(row, read)
     local it = row.item
     if not (it and it.bag) then return end
-    local ci = Call(C_Container.GetContainerItemInfo, it.bag, it.slot)
-    local locked = ci and ci.isLocked and true or false
+    if not read then
+        local ci = Call(C_Container.GetContainerItemInfo, it.bag, it.slot)
+        it.locked = ci and ci.isLocked and true or false
+    end
+    local locked = it.locked
     row.icon:SetDesaturated(locked)
     row:SetAlpha(it.miss and 0.18 or locked and 0.5 or 1)
 end
@@ -835,11 +842,32 @@ local function FillRow(row, e)
     row.value:SetText(Worth(e) > 0 and Money(Worth(e), Worth(e) >= 1e6 and 1 or 2) or "")
 end
 
+local SHOWN = { "icon", "quality", "red", "new", "up", "fav", "count", "level" }
+local function Same(row, e)
+    local p = row.painted
+    if not p then return false end
+    for _, k in ipairs(SHOWN) do if p[k] ~= e[k] then return false end end
+    return true
+end
+
 local function FillCell(row, e)
     row.item = e
     row:Show()
     Attach(row, e)
-    FillItem(row, e, Over(row) and (F.scroll:IsMouseOver() or not row:IsMouseOver()))
+    local over = Over(row) and (F.scroll:IsMouseOver() or not row:IsMouseOver())
+    if not over and Same(row, e) then
+        Guard(row)
+        Cooldown(row)
+        Lock(row, true)
+        return
+    end
+    FillItem(row, e, over)
+    local p = not over and (row.last or {}) or nil
+    if p then
+        for _, k in ipairs(SHOWN) do p[k] = e[k] end
+        row.last = p
+    end
+    row.painted = p
     local level = e.level and e.level > 1 and e.level
     if e.count > 1 then
         row.count:SetText(e.count >= 10000 and math.floor(e.count / 1000) .. "k" or e.count)
@@ -1089,11 +1117,30 @@ Refresh = function(keep)
     Layout()
 end
 
-local queued
+local QUIET, LONGEST, SORTING = 0.15, 0.5, 6
+local queued, sortUntil, asked, started = nil, 0, 0, 0
 local function Queue()
-    if queued or not (F and F:IsShown()) then return end
-    queued = true
-    C_Timer.After(0.05, function() queued = nil; Refresh() end)
+    if not (F and F:IsShown()) then return end
+    asked = GetTime()
+    if queued then return end
+    queued, started = true, asked
+    local function Try()
+        local now = GetTime()
+        if now < sortUntil and now - asked < QUIET and now - started < LONGEST then C_Timer.After(0.05, Try) return end
+        queued = nil
+        Refresh()
+    end
+    C_Timer.After(0.05, Try)
+end
+
+local soon = {}
+local function Soon(fn)
+    if soon[fn] then return end
+    soon[fn] = true
+    C_Timer.After(0.05, function()
+        soon[fn] = nil
+        if F and F:IsShown() then Each(fn) end
+    end)
 end
 
 local function ArtButton(parent, widget, w, h)
@@ -1512,6 +1559,7 @@ local function BuildFooter()
             return
         end
         PlaySound(SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 or 856)
+        sortUntil = GetTime() + SORTING
         Call(CanSort)
     end)
     act:SetScript("OnEnter", function(b)
@@ -1573,6 +1621,7 @@ local function Build()
     Place()
 end
 
+local WARM_WAIT, WARM_STEP = 3, 4
 local blizzard = {}
 
 local function BlizzardOpen()
@@ -1609,6 +1658,38 @@ local function TakeOver()
     end
 end
 
+local warming
+local function Warm()
+    if warming or not F then return end
+    warming = true
+    local todo, at = {}, 0
+    for _, bag in ipairs(BagList()) do
+        for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do todo[#todo + 1] = { bag, slot } end
+    end
+    local function Go()
+        if InCombatLockdown() or F:IsShown() then warming = nil return end
+        local left, last = WARM_STEP, math.min(#todo, at + 30)
+        while left > 0 and at < last do
+            at = at + 1
+            local ci = Call(C_Container.GetContainerItemInfo, todo[at][1], todo[at][2])
+            if ci and ci.itemID then
+                if ci.hyperlink and not known[ci.hyperlink] then
+                    ReadItem(todo[at][1], todo[at][2], ci)
+                    left = left - 1
+                end
+                if IsGrid() and #F.cells < at then
+                    local cell = MakeCell(F.content, #F.cells + 1)
+                    cell:Hide()
+                    F.cells[#F.cells + 1] = cell
+                    left = left - 1
+                end
+            end
+        end
+        if at < #todo then C_Timer.After(0.03, Go) else warming = nil end
+    end
+    C_Timer.After(WARM_WAIT, Go)
+end
+
 M.Toggle = function()
     if F then F:SetShown(not F:IsShown()) end
 end
@@ -1628,7 +1709,10 @@ M.OnEnable = function()
     Build()
     Stock()
     TakeOver()
-    C.OnRestyle(Queue)
+    C.OnRestyle(function()
+        for _, cell in ipairs(F.cells) do cell.painted = nil end
+        Queue()
+    end)
     C.OnRescale(ApplyScale)
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "BAG_NEW_ITEMS_UPDATED", "GET_ITEM_INFO_RECEIVED",
@@ -1643,13 +1727,16 @@ M.OnEnable = function()
     local STOCK = { PLAYER_ENTERING_WORLD = true, PLAYER_REGEN_ENABLED = true, BAG_CONTAINER_UPDATE = true, BAG_UPDATE_DELAYED = true }
     ev:SetScript("OnEvent", function(_, event)
         if STOCK[event] then Stock() end
-        if RELEARN[event] then wipe(redCache) end
+        if RELEARN[event] then wipe(redCache) wipe(known) end
         if event == "PLAYER_LEVEL_UP" then C_Timer.After(1, function() wipe(redCache); Queue() end) end
-        if not F:IsShown() then return end
+        if not F:IsShown() then
+            if STOCK[event] or RELEARN[event] then Warm() end
+            return
+        end
         if event == "ITEM_LOCK_CHANGED" then
-            Each(Lock)
+            Soon(Lock)
         elseif event == "BAG_UPDATE_COOLDOWN" then
-            Each(Cooldown)
+            Soon(Cooldown)
         elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
             C_Timer.After(0, ApplyScale)
         else

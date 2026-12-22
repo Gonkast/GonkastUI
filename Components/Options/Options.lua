@@ -914,6 +914,8 @@ local function BuildSize(self, page, col)
         function(v) return math.floor(v + 0.5) .. " px" end, true, "How far it spreads"))
     col.Add(Toggle(self, page, "Inner shadows",
         function() return p.innerShadow ~= false end, function(v) p.innerShadow = v end, true, "Depth inside bars and icons"))
+    col.Add(Radio(self, page, "Icon style", { "round", "classic" }, { round = "Round", classic = "Original" },
+        function() return p.iconStyle == "classic" and "classic" or "round" end, function(v) p.iconStyle = v end, true))
     col.Add(ButtonRow(self, page, "Default look", "Shadows and text go back to how they came", "Reset Look",
         function() StaticPopup_Show("GONKASTUI_RESET_LOOK") end))
 end
@@ -1071,6 +1073,28 @@ local function BuildRadial(self, page, col)
     Note(page, col, "Right-click an entry of the menu to add it to Favorites or remove it.")
 end
 
+local function BuildLoot(self, page, col)
+    local m = Group("Loot")
+    if not m then return end
+    local p, plumber = m.db.profile, m.HasPlumber()
+    local list = plumber and { "row", "plumber", "game" } or { "row", "game" }
+    col.Add(Radio(self, page, "Loot window", list, { row = "GonkastUI row", plumber = "Plumber", game = "The game's own" },
+        function() return m:Window() end, function(v) m:SetWindow(v) end, plumber))
+    col.Add(Toggle(self, page, "Hide the rest while looting", function() return p.hide end,
+        function(v) p.hide = v end, nil, "Only with the GonkastUI row, and never in combat"))
+    col.Add(Toggle(self, page, "Loot notices", function() return p.notices end,
+        function(v) p.notices = v end, nil,
+        plumber and "What you pick up, on the right. Plumber shows its own" or "What you pick up shows on the right and fades away"))
+    col.Add(Toggle(self, page, "Auto loot", function() return GetCVarBool("autoLootDefault") end,
+        function(v) SetCVar("autoLootDefault", v and "1" or "0") end, nil, "The game's own setting: picks everything up for you"))
+    col.Add(Slider(self, page, "Row size", 0.5, 1.5, 0.05, function() return p.rowScale end,
+        function(v) m:SetSize("rowScale", v) end, Percent))
+    col.Add(Slider(self, page, "Notices size", 0.5, 1.5, 0.05, function() return p.feedScale end,
+        function(v) m:SetSize("feedScale", v) end, Percent))
+    col.Add(ButtonRow(self, page, "Try it", "Made-up loot, to see both. Escape closes it", "Test loot", function() m:Test() end))
+    Note(page, col, "To see the row, turn Auto loot off. With it on, only leftovers show.")
+end
+
 local function Modules(list)
     return function(self, page, col)
         for _, it in ipairs(list) do col.Add(Module(self, page, it[1], it[2], it[3])) end
@@ -1221,7 +1245,7 @@ local function BuildTest(self, page, col)
         col.Add(Check(self, page, o[2], function() return t.opt[o[1]] end,
             function(v) t.opt[o[1]] = v; t:Update() end), 0)
     end
-    Note(page, col, "Ends on its own when combat starts. Also: /gui test party, boss, raid, arena or off")
+    Note(page, col, "Ends on its own when combat starts. Also: /gui test party, boss, raid, arena, loot or off")
 end
 
 local THEMES = {
@@ -1251,7 +1275,8 @@ local THEMES = {
             { "MirrorTimers", "Breath and fatigue", "The bars that appear under water" },
             { "GroupAlerts", "Group alerts", "Ready checks, invitations and summons" },
             { "PadAlert", "Controller notice", "When your controller connects or disconnects" },
-            { "Tooltip", "Tooltips", "Same frame as the rest of the HUD" } }) } } },
+            { "Tooltip", "Tooltips", "Same frame as the rest of the HUD" } }) },
+        { "loot", "Loot", BuildLoot, "Loot" } } },
 }
 local ALIAS = {
     skin = { "look", "skin" }, look = { "look", "size" }, tooltips = { "minimap", "alerts" }, test = { "profiles", "test" },
@@ -1695,11 +1720,11 @@ local function BuildPages(self, box)
             end
             local name = d[4] or t.module
             if name and not self.moduleRows[name] then
-                local row = Module(self, hidden, name, name == "Radial" and "Radial menu" or t.label, "Turns this part of the interface on or off")
+                local row = Module(self, hidden, name, (name == "Radial" or name == "Loot") and d[2] or t.label, "Turns this part of the interface on or off")
                 if row then
                     self.moduleRows[name] = row
                     row.home = { hidden, 0, 0, CW }
-                    self.entries[#self.entries + 1] = { row = row, path = t.label .. (name == "Radial" and " > " .. d[2] or "") }
+                    self.entries[#self.entries + 1] = { row = row, path = t.label .. ((name == "Radial" or name == "Loot") and " > " .. d[2] or "") }
                 end
             end
         end
@@ -1958,7 +1983,7 @@ end
 
 M.Kit = {
     MAP_W = MAP_W, MAP_H = MAP_H, SCREEN = SCREEN, ICONS = SKIN_ICONS,
-    Window = Window, Text = Text, Piece = Piece, Strap = Strap, Switch = Switch, SkinButton = SkinButton,
+    Window = Window, Text = Text, Piece = Piece, Strap = Strap, Switch = Switch, ActionButton = ActionButton, SkinButton = SkinButton,
     Inset = Inset, Carved = Carved, SoftShadow = SoftShadow, SkinPiece = SkinPiece,
     DrawMap = DrawMap, DrawBar = DrawBar, DrawSlots = DrawSlots, Click = Click, ReloadButton = ReloadButton,
 }

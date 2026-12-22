@@ -292,6 +292,69 @@ local function CrystalGlow(btn)
     put(btn.GetPushedTexture and btn:GetPushedTexture(), 0.55)
 end
 
+local HEX_GLOW, HEX_GLOW_SPAN = ns.API.GetMedia("FX\\hex_glow"), 256 / 172
+local PROC_COLOR, ASSIST_COLOR = { 1, 0.80, 0.30 }, { 0.35, 0.75, 1 }
+local function HexGlow(btn, fe, color, level, low)
+    local f = CreateFrame("Frame", nil, btn)
+    f:Hide()
+    f:SetPoint("CENTER")
+    f:SetSize(fe.w * HEX_GLOW_SPAN, fe.h * HEX_GLOW_SPAN)
+    f:SetFrameLevel(btn:GetFrameLevel() + level)
+    f:EnableMouse(false)
+    local t = f:CreateTexture(nil, "OVERLAY")
+    t:SetAllPoints(f)
+    t:SetTexture(HEX_GLOW)
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(color[1], color[2], color[3])
+    local pulse = f:CreateAnimationGroup()
+    pulse:SetLooping("BOUNCE")
+    local a = pulse:CreateAnimation("Alpha")
+    a:SetFromAlpha(1)
+    a:SetToAlpha(low)
+    a:SetDuration(0.45)
+    a:SetSmoothing("IN_OUT")
+    f.Flipbook = { Anim = pulse }
+    return f
+end
+
+local LBG = LibStub("LibButtonGlow-1.0", true)
+local function SquareAway(btn)
+    local o = btn.__LBGoverlay
+    if not o then return end
+    if o.animIn then o.animIn:Stop() end
+    btn.__LBGoverlay = nil
+    o:Hide()
+    if LBG.unusedOverlays then table.insert(LBG.unusedOverlays, o) end
+end
+
+local procHooked
+local function WatchProcs()
+    if procHooked or not (LBG and LBG.ShowOverlayGlow and LBG.HideOverlayGlow) then return end
+    procHooked = true
+    hooksecurefunc(LBG, "ShowOverlayGlow", function(btn)
+        local f = btn and btn.gkProc
+        if not f then return end
+        SquareAway(btn)
+        if not f:IsShown() then
+            f:Show()
+            f.Flipbook.Anim:Play()
+        end
+    end)
+    hooksecurefunc(LBG, "HideOverlayGlow", function(btn)
+        local f = btn and btn.gkProc
+        if f and f:IsShown() then
+            f.Flipbook.Anim:Stop()
+            f:Hide()
+        end
+    end)
+end
+
+local function HexGlows(btn, fe)
+    btn.gkProc = HexGlow(btn, fe, PROC_COLOR, 5, 0.45)
+    btn.AssistedCombatHighlightFrame = HexGlow(btn, fe, ASSIST_COLOR, 6, 0.35)
+    WatchProcs()
+end
+
 local ASSIST = "ActionBarButtonAssistedCombatHighlightTemplate"
 local function AssistGlow(btn, out)
     if not (_G.AssistedCombatManager and C_XMLUtil and C_XMLUtil.GetTemplateInfo(ASSIST)) then return end
@@ -596,7 +659,7 @@ local function BuildPetBar(self, g)
     end
     RegisterStateDriver(bar, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; [@pet,dead] hide; [pet] show; hide")
     if ns.Blizzard then
-        ns.Blizzard.Hide("PetActionBar", "alpha")
+        ns.Blizzard.Hide("PetActionBar", "silent")
         for i = 1, PET_NUM do ns.Blizzard.Hide("PetActionButton" .. i, "alpha") end
     end
     local ev = CreateFrame("Frame")
@@ -761,7 +824,7 @@ local function BuildStanceBar(self, g)
     end
     RegisterStateDriver(bar, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; [@pet,dead] show; [pet] hide; show")
     if ns.Blizzard then
-        ns.Blizzard.Hide("StanceBar", "alpha")
+        ns.Blizzard.Hide("StanceBar", "silent")
         for i = 1, STANCE_NUM do ns.Blizzard.Hide("StanceButton" .. i, "alpha") end
     end
     local ev = CreateFrame("Frame")
@@ -843,6 +906,7 @@ local function ApplyModKeys(self)
     local pages = ExtraPages()
     bar:SetAttribute("altkey", keys and "1" or nil)
     for i = 1, PAIRS do bar:SetAttribute("pair" .. i, pages[i] and tostring(pages[i]) or nil) end
+    self.driver = driver
     RegisterStateDriver(bar, "page", driver)
 end
 
@@ -1060,6 +1124,28 @@ local function UpdateMods(self)
     end
 end
 
+local stuck, padSeen = 0, false
+local function Unstick(self)
+    if InCombatLockdown() or not self.driver then stuck = 0 return end
+    local bar = self.bar
+    local m4, m5 = bar:GetAttribute("hold1"), bar:GetAttribute("hold2")
+    local p4, p3 = bar:GetAttribute("hold3"), bar:GetAttribute("hold4")
+    local padDown = (p4 or p3) and ns.Pad and ns.Pad.AnyDown()
+    if padDown then padSeen = true elseif not (p4 or p3) then padSeen = false end
+    local lost = m4 and not IsMouseButtonDown("Button4") or m5 and not IsMouseButtonDown("Button5")
+        or padSeen and not padDown
+    local page
+    if not (m4 or m5 or p4 or p3) then
+        page = SecureCmdOptionParse(self.driver)
+        if not tonumber(page) or tostring(bar:GetAttribute("state")) == tostring(page) then page = nil end
+    end
+    if not (lost or page) then stuck = 0 return end
+    stuck = stuck + 1
+    if stuck < 3 then return end
+    stuck = 0
+    if lost then ClearHolds(self) else bar:SetAttribute("state-page", page) end
+end
+
 M.ApplyMouseHold = function(self)
     if not self.dynamic or not self.bar then return end
     if not InCombatLockdown() then ClearHolds(self) end
@@ -1105,6 +1191,7 @@ local function BuildModGems(self)
         wait = wait + el
         if wait < 0.05 then return end
         wait = 0
+        Unstick(self)
         UpdateMods(self)
     end)
     self:ApplyModGems()
@@ -1394,10 +1481,12 @@ local function BuildPaged(self, g)
             if nt then nt:SetAlpha(0) end
             FitStateTextures(btn)
             CrystalGlow(btn)
-            AssistGlow(btn, fe.w / ib.w)
             if comb then
                 bg:AddMaskTexture(HexMask(bar, ib))
                 HexButton(btn)
+                HexGlows(btn, fe)
+            else
+                AssistGlow(btn, fe.w / ib.w)
             end
             if btn.icon then
                 local u, v = 0.42, 0.42

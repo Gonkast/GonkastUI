@@ -392,6 +392,8 @@ end
 local function Seal(parent, e)
     local t = parent:CreateTexture(nil, "ARTWORK", nil, 3)
     C.Place(t, nil, parent, { x = e.x + (e.w - SEAL) / 2, y = e.y + (e.h - SEAL) / 2 + SEAL_DY, w = SEAL, h = SEAL })
+    t.shadow = C.IconShadow(parent, t)
+    if t.shadow then return t end
     local s = parent:CreateTexture(nil, "BACKGROUND", nil, -8)
     s:SetTexture(API.GetMedia("Icons\\Status\\seal_shadow"))
     local g = C.ShadowSize()

@@ -50,7 +50,13 @@ local function Alpha(frame)
     HookAlpha(frame)
 end
 
-B.How = { unit = UnitFrame, cast = CastBar, alpha = Alpha }
+local function Silent(frame)
+    if not frame then return end
+    frame:UnregisterAllEvents()
+    Alpha(frame)
+end
+
+B.How = { unit = UnitFrame, cast = CastBar, alpha = Alpha, silent = Silent }
 
 local function Run()
     waiting = false
@@ -59,7 +65,7 @@ local function Run()
         for _, item in ipairs(queue) do
             local frame = item[1]
             if type(frame) == "string" then frame = _G[frame] end
-            if type(frame) == "table" then pcall(Alpha, frame) end
+            if type(frame) == "table" then pcall(item[2] == "silent" and Silent or Alpha, frame) end
         end
         return
     end

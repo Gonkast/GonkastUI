@@ -83,9 +83,9 @@ local function Restore()
     g.cameraOrig = kept
 end
 
-local SHOULDER, GLIDE = 0.45, 0.45
+local SHOULDER, GLIDE = 0.45, 0.35
 local SHOULDER_CORNERS, SHOULDER_PLATES = 1.0, 1.2
-local TARGET_GAIN, TARGET_LOSS = 0.4, 1.5
+local TARGET_GAIN, TARGET_LOSS, TARGET_LOSS_COMBAT = 0.1, 0.35, 1
 
 local function Corners() return ns.Canvas.Layout() == "corners" end
 local function CameraOn(self) return self.db.profile.on or Corners() or Plates() end
@@ -98,16 +98,21 @@ local function Talking()
     return talk ~= nil or f and f:IsShown() or false
 end
 
+local function Resting(self)
+    if Corners() then return SHOULDER_CORNERS end
+    if Plates() then return SHOULDER_PLATES end
+    if self.db.profile.on and ns.Canvas.Layout() == "split" and not UnitExists("target") then return SHOULDER end
+    return 0
+end
+
+local function Patience()
+    if UnitExists("target") then return TARGET_GAIN end
+    return UnitAffectingCombat("player") and TARGET_LOSS_COMBAT or TARGET_LOSS
+end
+
 local function Shoulder(self)
     if Shared("test_cameraOverShoulder") or Talking() then return end
-    local want = 0
-    if Corners() then
-        want = SHOULDER_CORNERS
-    elseif Plates() then
-        want = SHOULDER_PLATES
-    elseif self.db.profile.on and ns.Canvas.Layout() == "split" and not UnitExists("target") then
-        want = SHOULDER
-    end
+    local want = Resting(self)
     local cur = tonumber(GetCVar("test_cameraOverShoulder")) or 0
     if math.abs(cur - want) < 0.01 then return end
     local from, t = cur, 0
@@ -268,6 +273,7 @@ local function TalkTick(self, el)
     end
     talk.closed = (talk.closed or 0) + el
     if talk.closed < LINGER then return end
+    if not Shared("test_cameraOverShoulder") then talk.shoulder = Resting(self) end
     local there = ZoomBack(el)
     local a = Ease("test_cameraOverShoulder", tonumber(talk.shoulder) or 0, GO_BACK, el)
     local b, c = Ease(TALK_YAW, 0, GO_BACK, el), Ease(TALK_PITCH, 0, GO_BACK, el)
@@ -365,7 +371,7 @@ M.OnEnable = function(self)
             end
             local ask = (self.targetAsk or 0) + 1
             self.targetAsk = ask
-            C_Timer.After(UnitExists("target") and TARGET_GAIN or TARGET_LOSS, function()
+            C_Timer.After(Patience(), function()
                 if self.targetAsk == ask and self:IsEnabled() and CameraOn(self) then Shoulder(self) end
             end)
         end)

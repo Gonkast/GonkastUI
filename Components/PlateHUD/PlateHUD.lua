@@ -139,6 +139,7 @@ local function BuildReserve(self, uf)
     end
 end
 
+local BUFFS, DEBUFFS = { x = 1279, y = 808 }, { x = 1035, y = 794 }
 local function BuildAuras(self, uf)
     local au = ns:GetModule("Auras", true)
     if not (au and au:IsEnabled() and au.CreateStrips) then return end
@@ -149,18 +150,22 @@ local function BuildAuras(self, uf)
     end
     if p.showPlayerRow then
         local s = Strips(uf.player.button, {
-            { set = "buffs", x = 1258, y = 772, side = "RIGHT", per = 3, size = 30, max = 6 },
-            { set = "debuffs", x = 1048, y = 772, side = "LEFT", per = 3, size = 30, max = 6 },
+            { set = "buffs", x = BUFFS.x, y = BUFFS.y, side = "LEFT", down = true, low = true, gap = 6, per = 3, size = 24, max = 6 },
+            { set = "debuffs", x = DEBUFFS.x, y = DEBUFFS.y, side = "LEFT", low = true, gap = 5, per = 3, size = 24, max = 3 },
         }, 1 / K)
         if s then
             s.Set("player")
             self.mine = s
             local f = uf.player.button
-            local hot = CreateFrame("Frame", nil, f)
-            hot:SetPoint("TOPLEFT", f, "TOPLEFT", 1030 - f.canvasX, -(704 - f.canvasY))
-            hot:SetSize(228, 68)
-            hot:EnableMouse(false)
-            self.auraHot = hot
+            local function Hot(x, y, h)
+                local hot = CreateFrame("Frame", nil, f)
+                hot:SetPoint("TOPLEFT", f, "TOPLEFT", x - f.canvasX, -(y - f.canvasY))
+                hot:SetSize(84, h)
+                hot:EnableMouse(false)
+                return hot
+            end
+            self.auraHot = Hot(BUFFS.x, BUFFS.y, 54)
+            self.debuffHot = Hot(DEBUFFS.x, DEBUFFS.y - 24, 24)
         end
     end
     if p.showTarget then

@@ -325,7 +325,7 @@ M.OnEnable = function(self)
         local hud = ns:GetModule("PlateHUD", true)
         if self.db.profile.parts.feet ~= false and hud and hud.auraHot then
             local p = self.db.profile
-            local ft = (show or (p.mouseover ~= false and Free() and Over(hud.auraHot))) and 1 or low
+            local ft = (show or (p.mouseover ~= false and Free() and (Over(hud.auraHot) or Over(hud.debuffHot)))) and 1 or low
             if self.feetAlpha ~= ft then
                 local fa = self.feetAlpha or 1
                 local step = dt / (ft == 1 and FADE_IN or FADE_OUT)

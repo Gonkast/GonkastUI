@@ -136,7 +136,8 @@ local function StyleButton(button, row, harmful, opts)
     local count = button:CreateFontString(nil, "OVERLAY")
     C.StyleText(count, h > 36 and C.TEXT.body or C.TEXT.small)
     C.Paint(count, "text")
-    count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 1)
+    if opts.low then count:SetPoint("TOPRIGHT", button, "TOPRIGHT", 1, 2)
+    else count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 1) end
     if opts.textK then C.TextScale(count, opts.textK) end
     Try(button.SetApplicationCount, button, count)
 
@@ -156,7 +157,10 @@ local function StyleButton(button, row, harmful, opts)
         C.Paint(time, "text")
         time:SetJustifyH("LEFT")
         time:SetWordWrap(false)
-        time:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 1)
+        if opts.low then
+            time:SetJustifyH("CENTER")
+            time:SetPoint("CENTER", button, "BOTTOM", 0, 0)
+        else time:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 1) end
         if opts.textK then C.TextScale(time, opts.textK) end
         if time.SetFixedColor then time:SetFixedColor(false) end
         if not Try(button.SetDurationText, button, time, { textFormatter = plateTimeFormatter }) then time:Hide() end
@@ -628,6 +632,7 @@ M.CreatePlate = function(f)
     return Follow(p)
 end
 
+local LOW = 0.68
 local STRIPS = {
     harm = PLATE_HARM, help = PLATE_HELP,
     buffs = { { key = "GonkastFollowBuffs", filter = "HELPFUL" } },
@@ -643,7 +648,7 @@ M.CreateStrips = function(f, list, textK)
     local p = { holder = holder, containers = {} }
     local below
     for _, s in ipairs(list) do
-        local row = { w = s.size, h = s.size, spacing = 4 }
+        local row = { w = s.size, h = s.size, spacing = s.gap or 4 }
         local groups = PlateGroups(STRIPS[s.set])
         for _, g in ipairs(groups) do
             g.max = s.max or g.max
@@ -651,7 +656,7 @@ M.CreateStrips = function(f, list, textK)
         if #groups > 0 then
             local right = s.side == "RIGHT"
             local c = CreateContainer(holder, nil, row, groups, right and "Left" or "Right", s.per,
-                { plate = true, up = true, textK = textK, tips = true, tooltip = s.tooltip or "ANCHOR_TOP" })
+                { plate = true, up = not s.down, low = s.low, textK = textK and textK * (s.low and LOW or 1), tips = true, tooltip = s.tooltip or "ANCHOR_TOP" })
             c:ClearAllPoints()
             if s.x then
                 c:SetPoint(c.anchor, holder, "TOPLEFT", s.x - f.canvasX, -(s.y - f.canvasY))

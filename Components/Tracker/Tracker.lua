@@ -26,6 +26,7 @@ local TINT = {
 local FAILED, LATE = { 0.85, 0.32, 0.26 }, { 1, 0.42, 0.34 }
 local LINE = { 0.80, 0.63, 0.30 }
 local ZONE_GAP = 16
+local SEAL, SEAL_DY, SEAL_HALO = 27, 1, 26.4
 local MORE_H = 18
 local CHAT_GAP = 14
 local INSTANCE_LINES = 11
@@ -386,6 +387,24 @@ local function Tint(tex, kind)
     if not tex then return end
     local c = TINT[kind] or TINT.norm
     tex:SetVertexColor(c[1], c[2], c[3])
+end
+
+local function Seal(parent, e)
+    local t = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+    C.Place(t, nil, parent, { x = e.x + (e.w - SEAL) / 2, y = e.y + (e.h - SEAL) / 2 + SEAL_DY, w = SEAL, h = SEAL })
+    local s = parent:CreateTexture(nil, "BACKGROUND", nil, -8)
+    s:SetTexture(API.GetMedia("Icons\\Status\\seal_shadow"))
+    local g = C.ShadowSize()
+    local m, dy = SEAL_HALO + g, g * 0.5
+    s:SetPoint("TOPLEFT", t, "TOPLEFT", -m, m - dy)
+    s:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", m, -m - dy)
+    s:SetAlpha(C.ShadowAlpha())
+    t.shadow = s
+    return t
+end
+
+local function SetSeal(tex, kind)
+    if tex then tex:SetTexture(C.STATUS_ICONS["seal_" .. (TINT[kind] and kind or "norm")]) end
 end
 
 local function FitTitle(fs, text, size)
@@ -776,7 +795,7 @@ local function Build(self)
             f:SetSize(1, 1)
             f.canvasX, f.canvasY = 0, q1.y
             local r = { frame = f }
-            if ic1 then r.icon = Gem(f, ic1.x, ic1.y, ic1.w, ic1.h) end
+            if ic1 then r.icon = Seal(f, ic1) end
             r.title = Text(f, "tracker-quest1", 0, "text", right - textX)
             r.count = Text(f, "tracker-quest1-count", 0, "sub")
             local ce = C.Get("tracker-quest1-count")
@@ -1077,7 +1096,7 @@ local function Update(self)
                 r.frame:SetPoint("TOPLEFT", self.body, "TOPLEFT", 0, -y)
                 y = y + L.step
                 r.button.entry = e
-                Tint(r.icon, e.kind)
+                SetSeal(r.icon, e.kind)
                 r.title:SetText(e.title)
                 C.Paint(r.title, "text")
                 if e.ready then Green(r.title) end

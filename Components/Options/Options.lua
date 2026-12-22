@@ -75,11 +75,12 @@ local function Carved(f, edge, back)
     })
 end
 
-local function SoftShadow(f)
+local function SoftShadow(f, reach)
+    reach = reach or 0
     local s = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    s:SetPoint("TOPLEFT", f, "TOPLEFT", -12, 10)
-    s:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 12, -14)
-    s:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 22 })
+    s:SetPoint("TOPLEFT", f, "TOPLEFT", -12 - reach, 10 + reach)
+    s:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 12 + reach, -14 - reach)
+    s:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 22 + reach })
     s:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
 end
 
@@ -393,9 +394,9 @@ local function Choice(self, page, label, list, names, get, set, desc)
     return row
 end
 
-local function ActionButton(parent, label, primary, width)
+local function ActionButton(parent, label, primary, width, template)
     local widget = primary and "action_btn_primary" or "action_btn_secondary"
-    local btn = SkinButton(CreateFrame("Button", nil, parent), widget)
+    local btn = SkinButton(CreateFrame("Button", nil, parent, template), widget)
     local e = Art()[widget] and Art()[widget].base
     local w = width or 170
     btn:SetSize(w, e and (w * e.h / e.w) or 30)
@@ -409,6 +410,15 @@ local function ActionButton(parent, label, primary, width)
     glow:SetBlendMode("ADD")
     glow:Hide()
     btn.glow = glow
+    return btn
+end
+
+local function ReloadButton(parent, label, width)
+    local btn = ActionButton(parent, label, true, width, "InsecureActionButtonTemplate")
+    btn:RegisterForClicks("AnyUp")
+    btn:SetAttribute("useOnKeyDown", false)
+    btn:SetAttribute("macrotext", "/reload")
+    btn.Arm = function(on) btn:SetAttribute("type", on and "macro" or nil) end
     return btn
 end
 
@@ -937,6 +947,10 @@ local function BuildLayout(self, page, col)
     col.y = col.y + h + 14
     col.Add(ButtonRow(self, page, "Move the pieces", "Drag any piece of the HUD where you want it", "Edit Mode",
         function() ns:SlashCommand("edit") end, true))
+    if self.Welcome then
+        col.Add(ButtonRow(self, page, "Welcome", "Choose layout, bars, casts and features step by step", "Open",
+            function() self:Welcome() end))
+    end
 end
 
 local function BuildYou(self, page, col)
@@ -1253,9 +1267,9 @@ local function Theme(key)
 end
 
 StaticPopupDialogs["GONKASTUI_RESET_ALL"] = {
-    text = "Reset every GonkastUI setting and reload the interface?",
+    text = "Reset every GonkastUI setting? Press Apply & Reload afterwards to finish.",
     button1 = YES or "Yes", button2 = NO or "No",
-    OnAccept = function() ns.db:ResetProfile() ReloadUI() end,
+    OnAccept = function() ns.db:ResetProfile() MarkReload(M, "profile") end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
@@ -1345,7 +1359,17 @@ local function DrawComb(area, skin)
     end
 end
 
-local function DrawMap(area, layout, bars)
+local function DrawMap(root, layout, bars, parts)
+    local area = root
+    local function Part(name)
+        if not parts then return end
+        if not parts[name] then
+            parts[name] = CreateFrame("Frame", nil, root)
+            parts[name]:SetAllPoints(root)
+        end
+        area = parts[name]
+    end
+    Part("frames")
     local skin = C.Skin()
     local el, k = (ns.GetConfig("Canvas", skin) or {}).el or {}, MAP_W / SCREEN
     local zones = {}
@@ -1381,30 +1405,38 @@ local function DrawMap(area, layout, bars)
         Zone("unitframes", "you", "Your frame", 765, 562, 420, 178)
         Zone("unitframes", "you", "Your target", 970, 192, 414, 178)
     end
+    Part("plates")
     Plate(layout == "plates" and -560 or 0, layout == "plates" and -30 or 40)
     Plate(-720, 90)
     Zone("nameplates", nil, "Nameplates", layout == "plates" and 560 or 1120, layout == "plates" and 210 or 280, 160, 66)
     Zone("nameplates", nil, "Nameplates", 400, 330, 160, 66)
+    Part("frames")
     local px, py = layout == "corners" and 0 or 1628, layout == "corners" and -240 or -310
     for i = 1, 4 do
         local n = "party-" .. i .. "-health"
         if el[n .. "-frame"] then DrawBar(area, skin, el, n, px, py, 1 - i * 0.12, GREEN) end
     end
     Zone("unitframes", "group", "Group", 34 + px, 675 + py, 196, 350)
+    Part("bars")
     if bars == "stacked" then
         for i = 0, 2 do DrawSlots(area, skin, 650, 912 + i * 54, 50, 53, 12) end
-        Zone("actionbars", nil, "Action bars", 640, 932, 650, 148)
+        Zone("actionbars", nil, "Action bars", 640, 904, 650, 170)
     else
         local m = el["actionbar-page-medallion"]
         local ab = Group("ActionBars")
         local comb = ab and layout == "plates" and ab.db.profile.comb ~= false
+        if parts and parts.comb ~= nil then comb = ab and layout == "plates" and parts.comb end
         local ox, oy = 0, 0
         if comb then ox, oy = ab.CombHub(m) end
         if m and bars ~= "dynamic" then SkinPiece(area, skin, m.tex, (m.x + ox - 6) * k, (m.y + oy - 6) * k, m.w * 1.3 * k, m.h * 1.3 * k, 2) end
         if bars == "dynamic" then
             for _, g in ipairs({ { 0, 14, "shift" }, { 17, 0, "ctrl" }, { 17, 28, "alt" }, { 34, 14, "fourth" } }) do
                 local t, c = SkinPiece(area, skin, "skin/05_diamond_badge", (636 + ox + g[1]) * k, (948 + oy + g[2]) * k, 24 * k, 26 * k, 3), SCHEME_COLOR[g[3]]
-                t:SetVertexColor(c[1], c[2], c[3])
+                local gem = area:CreateTexture(nil, "ARTWORK", nil, 4)
+                gem:SetSize(16 * k, 17 * k)
+                gem:SetPoint("CENTER", t, "CENTER", 0, 0)
+                gem:SetTexture(C.SkinTga("fx\\gem_seal"))
+                gem:SetVertexColor(c[1], c[2], c[3])
             end
         end
         if comb then
@@ -1415,6 +1447,7 @@ local function DrawMap(area, layout, bars)
             Zone("actionbars", nil, "Action bars", 624, 934, 610, 76)
         end
     end
+    Part("map")
     local ring = el["minimap-ring"]
     if ring then
         local x, y, w, h = ring.x * k, ring.y * k, ring.w * k, ring.h * k
@@ -1422,6 +1455,7 @@ local function DrawMap(area, layout, bars)
         SkinPiece(area, skin, ring.tex, x, y, w, h, 6)
         Zone("minimap", "map", "Minimap", 1630, 730, 256, 252)
     end
+    Part("quests")
     local badge = el["tracker-icon"]
     if badge then
         SkinPiece(area, skin, badge.tex, badge.x * k, badge.y * k, badge.w * k, badge.h * k, 2)
@@ -1499,6 +1533,22 @@ M.RefreshMap = function(self)
     end
 end
 
+local function Strap(parent, w, h)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    local shadow = ArtTex(b, "sidebar_nav_active", "shadow_outer", "BACKGROUND")
+    Fit(shadow, b, "sidebar_nav_active", "shadow_outer")
+    local idle = ArtTex(b, "sidebar_nav_inactive", "base", "ARTWORK", 0)
+    idle:SetAllPoints(b)
+    local act = ArtTex(b, "sidebar_nav_active", "base", "ARTWORK", 1)
+    act:SetAllPoints(b)
+    local hl = ArtTex(b, "sidebar_nav_inactive", "hover_add", "HIGHLIGHT")
+    Fit(hl, b, "sidebar_nav_inactive", "hover_add")
+    hl:SetBlendMode("ADD")
+    b.on = function(v) act:SetShown(v); idle:SetShown(not v) end
+    return b
+end
+
 M.MAP_HINT = "Click a piece of your screen to change it"
 
 local function BuildMap(self, f)
@@ -1538,18 +1588,8 @@ local function BuildMap(self, f)
     local bw, bh = MAP_W + 8, 52
     for i = 1, 4 do
         local t = THEMES[i]
-        local b = CreateFrame("Button", nil, f)
-        b:SetSize(bw, bh)
+        local b = Strap(f, bw, bh)
         b:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -72 - (i - 1) * (bh + 5))
-        local shadow = ArtTex(b, "sidebar_nav_active", "shadow_outer", "BACKGROUND")
-        Fit(shadow, b, "sidebar_nav_active", "shadow_outer")
-        local idle = ArtTex(b, "sidebar_nav_inactive", "base", "ARTWORK", 0)
-        idle:SetAllPoints(b)
-        local act = ArtTex(b, "sidebar_nav_active", "base", "ARTWORK", 1)
-        act:SetAllPoints(b)
-        local hl = ArtTex(b, "sidebar_nav_inactive", "hover_add", "HIGHLIGHT")
-        Fit(hl, b, "sidebar_nav_inactive", "hover_add")
-        hl:SetBlendMode("ADD")
         local icon = b:CreateTexture(nil, "OVERLAY")
         icon:SetSize(26, 26)
         icon:SetPoint("CENTER", b, "LEFT", 78, 0)
@@ -1560,7 +1600,7 @@ local function BuildMap(self, f)
         local sub = Text(b, 12, "sub")
         sub:SetPoint("RIGHT", b, "RIGHT", -34, 0)
         sub:SetText(t.sub)
-        b.key, b.on, b.text = t.key, function(v) act:SetShown(v); idle:SetShown(not v) end, name
+        b.key, b.text = t.key, name
         b:SetScript("OnClick", function() self:ClearSearch(); self:ShowSection(t.key, t.tabs[1][1]); Click() end)
         self.nav[i] = b
     end
@@ -1766,12 +1806,9 @@ local function BuildSearch(self, head, close, box)
     edit:SetScript("OnEscapePressed", function() edit:SetText(""); edit:ClearFocus() end)
 end
 
-M.Build = function(self)
-    if self.frame then return end
-    self.controls = {}
-    self.theme, self.tab = "unitframes", "you"
-    local f = CreateFrame("Frame", "GonkastUIOptionsFrame", UIParent, "BackdropTemplate")
-    f:SetSize(W, H)
+local function Window(name, w, h)
+    local f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
+    f:SetSize(w, h)
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
     f:SetClampedToScreen(true)
@@ -1789,8 +1826,16 @@ M.Build = function(self)
     shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 36 })
     shadow:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
     ns.EscClose(f)
-    self.frame = f
     if ns.Pad then ns.Pad.Window(f) end
+    return f
+end
+
+M.Build = function(self)
+    if self.frame then return end
+    self.controls = {}
+    self.theme, self.tab = "unitframes", "you"
+    local f = Window("GonkastUIOptionsFrame", W, H)
+    self.frame = f
 
     local pt = self.db.profile.point
     if type(pt) == "table" and pt[1] then
@@ -1846,9 +1891,9 @@ M.Build = function(self)
     BuildPages(self, box)
     BuildSearch(self, head, close, box)
 
-    local apply = ActionButton(f, "Apply & Reload", true, 190)
+    local apply = ReloadButton(f, "Apply & Reload", 190)
+    apply.Arm(true)
     apply:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 16)
-    apply:SetScript("OnClick", function() ReloadUI() end)
     self.applyBtn = apply
     self.reloadNote = Text(f, 14)
     MarkReload(self, "none", false)
@@ -1911,4 +1956,9 @@ function GonkastUI_ToggleOptions()
     if m then m:Toggle() end
 end
 
-M.OnEnable = function(self) end
+M.Kit = {
+    MAP_W = MAP_W, MAP_H = MAP_H, SCREEN = SCREEN, ICONS = SKIN_ICONS,
+    Window = Window, Text = Text, Piece = Piece, Strap = Strap, Switch = Switch, SkinButton = SkinButton,
+    Inset = Inset, Carved = Carved, SoftShadow = SoftShadow, SkinPiece = SkinPiece,
+    DrawMap = DrawMap, DrawBar = DrawBar, DrawSlots = DrawSlots, Click = Click, ReloadButton = ReloadButton,
+}

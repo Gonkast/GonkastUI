@@ -9,6 +9,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | Command | What it does |
 |---|---|
 | `/gui` or `/gui options` | Opens the options panel: click a piece of the small screen to change it, or search an option by name. It also has a key binding in Options > Keybindings > AddOns, and an entry in the addon compartment by the minimap (click: options, right-click: Edit Mode) |
+| `/gui welcome` | The welcome window: choose the layout, the action bar and the cast bar, and turn features on or off. It opens on its own the first time; also in Options > Layout |
 | `/gui edit` | Edit Mode: drag the HUD pieces. `/gui edit reset` puts them back in place. Also in Options > Layout |
 | `/gui status` | Client, secure snippets and the state of each module, with the reason |
 | `/gui on <module>` / `/gui off <module>` | Turns a module on or off (then `/reload`) |

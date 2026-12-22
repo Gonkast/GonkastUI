@@ -111,6 +111,7 @@ ns.OnInitialize = function(self)
     self.db = LibStub("AceDB-3.0"):New("GonkastUIDB", defaults, true)
 
     self.IsFreshInstall = (self.db.global.version == -1)
+    if self.IsFreshInstall then self.db.global.welcome = true end
     if self.db.global.version < ns.SETTINGS_VERSION then
         if not self.IsFreshInstall then
             self.db:ResetDB("Default")
@@ -183,6 +184,7 @@ end
 local PrintHelp = function(self)
     self:Print("Commands:")
     print("  /gui  (or /gui options) - open the options panel (layout, text, modules...)")
+    print("  /gui welcome - layouts, action bar, cast bar and features explained step by step")
     print("  /gui edit - Edit Mode: drag the pieces of the HUD | /gui edit reset")
     print("  /gui status - state of each module")
     print("  /gui on <module>  /  /gui off <module>  - turn on/off (needs /reload)")
@@ -263,6 +265,10 @@ ns.SlashCommand = function(self, input)
     if cmd == "" or cmd == "options" or cmd == "config" then
         local m = self:GetModule("Options", true)
         if m and m.Toggle then m:Toggle(arg and arg:lower() or nil) else PrintStatus(self) end
+    elseif cmd == "welcome" then
+        local m = self:GetModule("Options", true)
+        if m and m.Welcome then m:Welcome()
+        else self:Print("The welcome is new. Close the game completely and start it again.") end
     elseif cmd == "edit" or cmd == "move" then
         local m = self:GetModule("EditMode", true)
         if not m then self:Print("Edit Mode is new. Close the game completely and start it again.")

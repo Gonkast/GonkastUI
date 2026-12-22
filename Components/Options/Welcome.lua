@@ -65,9 +65,90 @@ local FEATURES = {
     { "explorer", "Fader", "Explorer Mode", "Hides the interface while you travel. It returns in combat.",
         "Choose what hides and what brings it back in /gui.", "Off: the interface is always visible." },
 }
-local TITLES = { "Where do you want your frames?", "How do you want your action bar?", "How do you want to see casts?", "Turn off what you don't need" }
-local STEPS = { "Layout", "Action bar", "Cast bar", "Features" }
-local CASTING, LAST = 3, 4
+local function Bound(...)
+    for i = 1, select("#", ...) do
+        local key = GetBindingKey((select(i, ...)))
+        if key then return GetBindingText and GetBindingText(key) or key end
+    end
+end
+
+local function ActionCombat()
+    local m = ns:GetModule("ActionCombat", true)
+    return m and m.Active and m.Active() or false
+end
+
+local function MouseHold()
+    local m = ns:GetModule("ActionBars", true)
+    return not (m and m.db) or m.db.profile.mouseHold ~= false
+end
+
+local LIMITS = {
+    { "In combat, those two frames take no clicks", function()
+        return ActionCombat() and "Action Combat Mode uses Alt + right-click for itself."
+            or "Alt + right-click: your target's menu, or yours."
+    end },
+    { "The action bar stays at the bottom", "The game doesn't let buttons move in combat." },
+    { "Far or hidden targets use a fixed frame", "Also allies in dungeons: their nameplates are locked." },
+}
+
+local RADIAL_KEY = "GONKASTUI_RADIAL"
+local CONTROLS = {
+    { "radial", "Radial menu", function()
+        local key = Bound(RADIAL_KEY)
+        if not key then
+            return "No key yet", "Mounts, group marks, emotes and game menus. It needs a key to open.",
+                "Set it here, or in the game's Options > Keybindings > AddOns."
+        end
+        return key, "Hold the key, point at an option and release. Or tap it and click.",
+            "The mouse wheel changes the theme. Right-click adds an option to Favorites."
+    end },
+    { "frames", "Menu of a frame", function(w)
+        return "Right-click", "Right-click a frame: invite, whisper, trade, inspect, set focus...",
+            w.layout == "plates" and "In combat, use the next one for you and your target." or "Left-click selects it. Your portrait opens your character."
+    end },
+    { "frames", "Menu in combat", function(w)
+        if w.layout ~= "plates" then
+            return "Right-click", "The same as out of combat: right-click the frame.", "With the Nameplates layout it is Alt + right-click."
+        elseif ActionCombat() then
+            return "Not available", "Action Combat Mode uses Alt + right-click for itself.", "Out of combat, free the cursor and right-click the frame."
+        end
+        return "Alt + right-click", "Opens your target's menu from anywhere on the screen, in combat too.", "With no target, it opens yours."
+    end },
+    { "bars", "Change bar", function(w)
+        if w.bar == "stacked" then
+            return "Not needed", "The three bars are always visible.", "Paged and Dynamic use one small bar that changes."
+        elseif w.bar == "pad" then
+            return "ConsolePort", "The buttons and modifiers are the ones you set in ConsolePort.", "Each button shows the controller button that casts it."
+        elseif w.bar == "dynamic" then
+            return "Hold a key", MouseHold() and "Shift: bar 2. Ctrl: bar 3. Mouse button 4: bar 4. Mouse button 5: bar 5."
+                or "Shift: bar 2. Ctrl: bar 3. Alt: bar 4.", "Hold two for more bars. With a controller: LT, LB, RT and RB."
+        end
+        return "Alt + wheel", "Turns the page with the mouse anywhere, in combat too.", "Over the bar, the wheel alone is enough."
+    end },
+    { "bags", "Bags", function()
+        return Bound("TOGGLEBACKPACK", "OPENALLBAGS") or "No key yet", "Opens and closes the bag window.", "/gui bags does the same."
+    end },
+    { "quests", "Quests", function()
+        return "Click", "Click a quest to see it on the map. Right-click to follow it.", "Shift + click removes it from the list."
+    end },
+    { "map", "Addon buttons", function()
+        return "Click", "Click the medallion on the minimap to see the buttons of your addons.",
+            "Right-click it to change between experience, reputation and honor."
+    end },
+    { "explorer", "Show the interface", function()
+        return Bound("GONKASTUI_PEEK") or "No key yet", "Explorer Mode hides the interface. Hold this key to see it.",
+            "Set it in the game's Options > Keybindings > AddOns."
+    end },
+    { "all", "Move the pieces", function()
+        return "/gui edit", "Drag each piece where you want it. Right-click puts it back.", "/gui edit reset puts them all back."
+    end },
+    { "all", "Options", function()
+        return Bound("GONKASTUI_OPTIONS") or "/gui", "Everything you chose here, and much more.", "/gui welcome opens this window again."
+    end },
+}
+local TITLES = { "Where do you want your frames?", "How do you want your action bar?", "How do you want to see casts?", "Turn off what you don't need", "How to use it" }
+local STEPS = { "Layout", "Action bar", "Cast bar", "Features", "Controls" }
+local CASTING, CHOOSING, LAST = 3, 4, 5
 local MARKS = {
     ["Your frame"] = { "frames", "You" }, ["Your target"] = { "frames", "Your target" },
     ["You and your target"] = { "frames", "You and your target" }, ["Group"] = { "frames", "Your group" },
@@ -293,16 +374,16 @@ local function Refresh(w)
     local list = w.step == 1 and LAYOUTS or w.step == 2 and w.bars or CASTS
     local pick = w.step == 1 and w.layout or w.step == 2 and w.bar or w.on.cast and w.cast or "off"
     local castPart = w.cast == "health" and "sweep" or "cast"
-    local def = FEATURES[w.feature]
-    local cur = w.step == LAST and def[1] or w.step == CASTING and "cast" or w.step == 2 and "bars" or "frames"
+    local def, control = FEATURES[w.feature], CONTROLS[w.control]
+    local cur = w.step == LAST and control[1] or w.step == CHOOSING and def[1] or w.step == CASTING and "cast" or w.step == 2 and "bars" or "frames"
     local shown = cur == "cast" and castPart or cur
     local s = Scene(w)
     for _, d in ipairs(FEATURES) do
         local part = s.parts[d[1] == "cast" and castPart or d[1]]
         if part then
             local alpha = 1
-            if w.step == LAST and cur ~= d[1] then alpha = cur == "explorer" and w.on.explorer and 0.12 or cur ~= "explorer" and 0.45 or 1 end
-            part:SetShown(w.on[d[1]] and not w.blocked[d[1]] and (not ON_DEMAND[d[1]] or w.step == LAST and cur == d[1]))
+            if w.step >= CHOOSING and cur ~= "all" and cur ~= d[1] then alpha = cur == "explorer" and w.on.explorer and 0.12 or cur ~= "explorer" and 0.45 or 1 end
+            part:SetShown(w.on[d[1]] and not w.blocked[d[1]] and (not ON_DEMAND[d[1]] or w.step >= CHOOSING and cur == d[1]))
             part:SetAlpha(alpha)
         end
     end
@@ -320,7 +401,7 @@ local function Refresh(w)
         b.light:SetShown(i <= w.step)
     end
     for i, b in ipairs(w.straps) do
-        local it = w.step < LAST and list[i]
+        local it = w.step < CHOOSING and list[i]
         b:SetShown(it and true or false)
         if it then
             local on = it[1] == pick
@@ -334,17 +415,40 @@ local function Refresh(w)
     end
     for i, r in ipairs(w.rows) do
         local d = FEATURES[i]
-        r:SetShown(w.step == LAST)
+        r:SetShown(w.step == CHOOSING)
         r.back:SetShown(i == w.feature)
         r.switch.Set(w.on[d[1]])
         C.Paint(r.text, i == w.feature and "title" or w.on[d[1]] and "text" or "muted")
     end
-    if w.step == LAST then
+    for i, r in ipairs(w.controls) do
+        r:SetShown(w.step == LAST)
+        if w.step == LAST then
+            local c = CONTROLS[i]
+            local off = w.on[c[1]] == false
+            local key, desc, why = c[3](w)
+            r.back:SetShown(i == w.control)
+            r.key:SetText(off and "Off" or key)
+            C.Paint(r.text, i == w.control and "title" or off and "muted" or "text")
+            C.Paint(r.key, off and "muted" or "title")
+            if i == w.control then
+                w.name:SetText(c[2])
+                w.desc:SetText(desc)
+                w.why:SetText(off and "Turned off in the Features step." or why)
+            end
+        end
+    end
+    if w.step == CHOOSING then
         w.name:SetText(def[3])
         w.desc:SetText(def[4])
         w.why:SetText(not w.on[cur] and (def[6] or "Off: the game shows its own.")
             or w.blocked[cur] and ("Not running while " .. w.blocked[cur] .. " is on.") or def[5])
     end
+    local asks = w.step == LAST and w.control == 1 and w.on.radial ~= false
+    w.bind:SetShown(asks)
+    if not asks then w.catch:Hide() end
+    w.bind.label:SetText(w.catch:IsShown() and "Press a key..." or Bound(RADIAL_KEY) and "Change key" or "Set key")
+    if asks and w.hint then w.why:SetText(w.hint) end
+    w.limits:SetShown(w.step == 1 and w.layout == "plates")
     w.combRow:SetShown(w.step == 2 and w.layout == "plates" and w.bar ~= "stacked" and Module(FEATURES[4]) ~= nil)
     w.combRow.switch.Set(w.comb)
     w.back:SetShown(w.step > 1)
@@ -372,10 +476,93 @@ local function Apply(w)
     end
 end
 
+local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+    LMETA = true, RMETA = true, UNKNOWN = true, PRINTSCREEN = true }
+
+local function StopAsking(w, hint)
+    w.clash, w.hint = nil, hint
+    w.catch:Hide()
+    Refresh(w)
+end
+
+local function Take(w, key)
+    if MODIFIERS[key] then return end
+    if key == "ESCAPE" then return StopAsking(w) end
+    if InCombatLockdown() then return StopAsking(w, "Keys can't be changed in combat.") end
+    if w.bar == "dynamic" and MouseHold() and (key == "BUTTON4" or key == "BUTTON5") then
+        w.clash, w.hint = nil, "The Dynamic bar uses that button. Press another one, or Esc to cancel."
+        return Refresh(w)
+    end
+    key = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
+    local used = GetBindingAction(key)
+    if used and used ~= "" and used ~= RADIAL_KEY and w.clash ~= key then
+        w.clash = key
+        w.hint = ("%s is used by: %s. Press it again to replace it, or Esc to cancel."):format(
+            GetBindingText and GetBindingText(key) or key, _G["BINDING_NAME_" .. used] or used)
+        return Refresh(w)
+    end
+    local old = { GetBindingKey(RADIAL_KEY) }
+    if not SetBinding(key, RADIAL_KEY) then return StopAsking(w, "The game doesn't allow that key. Try another one.") end
+    for _, k in ipairs(old) do if k ~= key then SetBinding(k) end end
+    SaveBindings(GetCurrentBindingSet())
+    StopAsking(w)
+end
+
+local function BuildBind(self, w)
+    local b = self.ActionButton(w, "Set key", false, 160)
+    b:SetPoint("TOPRIGHT", w, "TOPRIGHT", -PAD, -500)
+    local catch = CreateFrame("Frame", nil, w)
+    catch:Hide()
+    catch:SetAllPoints(UIParent)
+    catch:SetFrameStrata("FULLSCREEN_DIALOG")
+    catch:EnableMouse(true)
+    catch:EnableKeyboard(true)
+    if catch.EnableGamePadButton then catch:EnableGamePadButton(true) end
+    catch:SetScript("OnKeyDown", function(_, key) Take(w, key) end)
+    catch:SetScript("OnGamePadButtonDown", function(_, key) Take(w, key) end)
+    catch:SetScript("OnMouseDown", function(_, button)
+        local n = button == "MiddleButton" and "3" or button:match("^Button(%d+)$")
+        if n then Take(w, "BUTTON" .. n) else StopAsking(w) end
+    end)
+    catch:RegisterEvent("PLAYER_REGEN_DISABLED")
+    catch:SetScript("OnEvent", function(f)
+        if f:IsShown() then StopAsking(w, "Keys can't be changed in combat.") end
+    end)
+    b:SetScript("OnClick", function()
+        Kit.Click()
+        if InCombatLockdown() then return StopAsking(w, "Keys can't be changed in combat.") end
+        w.clash, w.hint = nil, "Press a key or a mouse button. Esc cancels."
+        catch:Show()
+        Refresh(w)
+    end)
+    w.bind, w.catch = b, catch
+end
+
+local function Row(w, i, top, name)
+    local r = CreateFrame("Button", nil, w)
+    r:SetSize(SIDE_W, ROW)
+    r:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, top - (i - 1) * ROW)
+    r.back = r:CreateTexture(nil, "BACKGROUND")
+    r.back:SetAllPoints(r)
+    r.back:SetColorTexture(1, 0.78, 0.35, 0.13)
+    local hl = r:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(r)
+    hl:SetColorTexture(1, 0.9, 0.6, 0.08)
+    local line = r:CreateTexture(nil, "BORDER")
+    line:SetHeight(1)
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    C.PaintLine(line, 0.3)
+    r.text = Text(r, 15)
+    r.text:SetPoint("LEFT", r, "LEFT", 10, 0)
+    r.text:SetText(name)
+    return r
+end
+
 local function Build(self)
     local w = Kit.Window("GonkastUIWelcomeFrame", W, H)
     w:SetPoint("CENTER", UIParent, "CENTER", 0, 10)
-    w.scenes, w.steps, w.straps, w.rows = {}, {}, {}, {}
+    w.scenes, w.steps, w.straps, w.rows, w.controls = {}, {}, {}, {}, {}
     self.welcome = w
 
     local title = Text(w, 24, "title")
@@ -451,6 +638,23 @@ local function Build(self)
         end)
         w.straps[i] = b
     end
+    local limits = CreateFrame("Frame", nil, w)
+    limits:SetSize(SIDE_W, 170)
+    limits:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, -374)
+    limits.title = Text(limits, 16, "title")
+    limits.title:SetPoint("TOPLEFT")
+    limits.title:SetText("Its limits")
+    limits.lines = {}
+    for i, l in ipairs(LIMITS) do
+        local name = Text(limits, 14)
+        name:SetPoint("TOPLEFT", limits, "TOPLEFT", 0, -28 - (i - 1) * 46)
+        name:SetText(l[1])
+        local why = Text(limits, 13, "sub")
+        why:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
+        why:SetText(type(l[2]) == "function" and l[2]() or l[2])
+        limits.lines[i] = { name = name, why = why }
+    end
+    w.limits = limits
     local comb = CreateFrame("Button", nil, w)
     comb:SetSize(SIDE_W, 56)
     comb:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, -138 - #w.bars * 58)
@@ -470,23 +674,7 @@ local function Build(self)
     comb.switch:SetScript("OnClick", Flip)
     w.combRow = comb
     for i, d in ipairs(FEATURES) do
-        local r = CreateFrame("Button", nil, w)
-        r:SetSize(SIDE_W, ROW)
-        r:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, -122 - (i - 1) * ROW)
-        r.back = r:CreateTexture(nil, "BACKGROUND")
-        r.back:SetAllPoints(r)
-        r.back:SetColorTexture(1, 0.78, 0.35, 0.13)
-        local hl = r:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints(r)
-        hl:SetColorTexture(1, 0.9, 0.6, 0.08)
-        local line = r:CreateTexture(nil, "BORDER")
-        line:SetHeight(1)
-        line:SetPoint("BOTTOMLEFT")
-        line:SetPoint("BOTTOMRIGHT")
-        C.PaintLine(line, 0.3)
-        r.text = Text(r, 15)
-        r.text:SetPoint("LEFT", r, "LEFT", 10, 0)
-        r.text:SetText(d[3])
+        local r = Row(w, i, -122, d[3])
         r.switch = Kit.Switch(r)
         r.switch:SetPoint("RIGHT", r, "RIGHT", -8, 0)
         r:SetScript("OnClick", function() w.feature = i; Refresh(w); Kit.Click() end)
@@ -498,7 +686,18 @@ local function Build(self)
         end)
         w.rows[i] = r
     end
+    for i, c in ipairs(CONTROLS) do
+        local r = Row(w, i, -122, c[2])
+        r.key = Text(r, 14, "title")
+        r.key:SetPoint("RIGHT", r, "RIGHT", -10, 0)
+        r.key:SetWidth(150)
+        r.key:SetJustifyH("RIGHT")
+        r.key:SetWordWrap(false)
+        r:SetScript("OnClick", function() w.control, w.hint = i, nil; Refresh(w); Kit.Click() end)
+        w.controls[i] = r
+    end
 
+    BuildBind(self, w)
     w.go = Kit.ReloadButton(w, "Next", 180)
     w.go:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -PAD, 26)
     w.go:SetScript("PreClick", function()
@@ -524,6 +723,8 @@ local function Build(self)
     skip:SetScript("OnClick", function() w:Hide() end)
     w.skip = skip
 
+    w:RegisterEvent("UPDATE_BINDINGS")
+    w:SetScript("OnEvent", function() if w:IsShown() and w.was then Refresh(w) end end)
     w:SetScript("OnHide", function() if not w:IsShown() then ns.db.global.welcome = nil end end)
     return w
 end
@@ -531,7 +732,8 @@ end
 M.Welcome = function(self)
     if self.frame then self.frame:Hide() end
     local w = self.welcome or Build(self)
-    w.step, w.feature = 1, 1
+    w.step, w.feature, w.control, w.hint = 1, 1, 1, nil
+    w.catch:Hide()
     w.layout, w.bar = C.Layout(), C.BarMode()
     local ab = Module(FEATURES[4])
     w.comb = (ab and ab.db and ab.db.profile.comb ~= false) and true or false

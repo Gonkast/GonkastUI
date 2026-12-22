@@ -27,10 +27,12 @@ end
 local function Data() return ns.GetConfig("Canvas") end
 local function Textures() return ns.GetConfig("Textures") end
 
+local moved = {}
 C.Get = function(name)
     local d = Data()
-    return d and d.el[name]
+    return moved[name] or d and d.el[name]
 end
+C.Override = function(name, box) moved[name] = box end
 
 C.Skins = { { "walnut", "Walnut" }, { "iron", "Black Iron" }, { "dwarf", "Dwarf Mountaineer" }, { "rexxar", "Rexxar Beastmaster" }, { "hunter", "Hunter Survival" } }
 C.SkinName = function(key)

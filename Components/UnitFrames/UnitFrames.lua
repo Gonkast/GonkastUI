@@ -243,14 +243,6 @@ local function BuildPortrait(b, p)
     end
     p.ring = C.Image(ringLayer, "player-portrait-frame", "ARTWORK")
     p.faction = C.Image(ringLayer, "player-faction", "OVERLAY")
-    do
-        local rest = ringLayer:CreateTexture(nil, "OVERLAY", nil, 2)
-        rest:SetTexture(C.STATUS_ICONS.resting)
-        rest:SetSize(26, 26)
-        rest:SetPoint("TOPRIGHT", p.ring or ringLayer, "TOPRIGHT", -4, -4)
-        rest:Hide()
-        p.rest = rest
-    end
     return pf, he, ringLayer
 end
 
@@ -420,13 +412,22 @@ local function CombatPulse(p, on)
     end
 end
 
+local STATUS_BADGE = 48
+local function StatusEmblem(tex, name)
+    local e, k = C.Get("player-faction"), STATUS_BADGE
+    return e and C.Emblem(tex, name, { x = e.x + (e.w - k) / 2, y = e.y + (e.h - k) / 2, w = k, h = k }, C.STATUS_ICONS[name])
+end
+
 local function UpdateFactionBadge(p, inCombat, unit)
     if not (p and p.faction) then return end
     unit = unit or "player"
     if inCombat == nil then inCombat = API.SafeBool(UnitAffectingCombat, unit) and true or false end
     local key
     local e = C.Get("player-faction")
+    local resting = unit == "player" and not inCombat and IsResting and API.SafeBool(IsResting)
     if inCombat and C.Emblem(p.faction, "combat", e) then
+        key = true
+    elseif resting and StatusEmblem(p.faction, "resting") then
         key = true
     else
         local ok, faction = pcall(UnitFactionGroup, unit)
@@ -441,11 +442,8 @@ local function UpdateFactionBadge(p, inCombat, unit)
     p.faction:SetShown(key and true or false)
     CombatPulse(p, inCombat and true or false)
     if p.faction.shadow then
-        p.faction.shadow:SetShown(key and not inCombat and true or false)
+        p.faction.shadow:SetShown(key and not inCombat and not resting and true or false)
         C.FadeWithShadow(p.faction, p.faction:GetAlpha())
-    end
-    if p.rest then
-        p.rest:SetShown(unit == "player" and not inCombat and IsResting and API.SafeBool(IsResting) and true or false)
     end
 end
 
@@ -802,7 +800,6 @@ local function TargetIsBoss()
     return ok and API.IsSafeString(cls) and cls == "worldboss" or false
 end
 
-local QUEST_BADGE = 48
 local function UpdateTargetBadge(t)
     if not (t and t.faction) then return end
     if not t.plates then return UpdateFactionBadge(t, nil, "target") end
@@ -811,14 +808,12 @@ local function UpdateTargetBadge(t)
     cls = TargetIsBoss() and "worldboss" or ok and API.IsSafeString(cls) and cls or nil
     local e, names = C.Get("player-faction"), ns:GetModule("NamePlates", true)
     if e and names and names.TargetQuest and names:TargetQuest() then
-        local k = QUEST_BADGE
-        C.Emblem(t.faction, "quest", { x = e.x + (e.w - k) / 2, y = e.y + (e.h - k) / 2, w = k, h = k }, ns.Icons.Status.quest)
+        StatusEmblem(t.faction, "quest")
         t.faction:Show()
     else
         C.ClassEmblem(t.faction, cls, e)
     end
     if t.faction.shadow then t.faction.shadow:Hide() end
-    if t.rest then t.rest:Hide() end
 end
 
 M.RefreshTargetBadge = function(self)

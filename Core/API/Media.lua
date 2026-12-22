@@ -61,6 +61,8 @@ ns.Icons = {
         resting  = NoExt("Icons\\Status\\resting"),
         dead     = NoExt("Icons\\Status\\dead"),
         quest    = NoExt("Icons\\Status\\quest"),
+        controller = NoExt("Icons\\Status\\controller"),
+        controllerOff = NoExt("Icons\\Status\\controller_off"),
     },
     AddonIcon = API.GetMedia("addon_icon"),
 }

@@ -1022,6 +1022,11 @@ local function BuildBars(self, page, col)
         function() return C.BarMode() end, function(v) p.barMode = v end)
     page.cards = cards.cards
     col.y = col.y + h + 8
+    if ab then
+        local b = ab.db.profile
+        col.Add(Toggle(self, page, "Honeycomb", function() return b.comb ~= false end,
+            function(v) b.comb = v end, true, "Hexagonal buttons; only in the Nameplates layout and not with Stacked"))
+    end
     local blocker, _
     if ab and ab.GetStandDown then _, blocker = ab:GetStandDown() end
     if blocker then
@@ -1231,6 +1236,7 @@ local THEMES = {
         { "alerts", "Alerts & tooltips", Modules({
             { "MirrorTimers", "Breath and fatigue", "The bars that appear under water" },
             { "GroupAlerts", "Group alerts", "Ready checks, invitations and summons" },
+            { "PadAlert", "Controller notice", "When your controller connects or disconnects" },
             { "Tooltip", "Tooltips", "Same frame as the rest of the HUD" } }) } } },
 }
 local ALIAS = {
@@ -1321,6 +1327,24 @@ local function DrawSlots(area, skin, x, y, size, step, n)
     end
 end
 
+local function DrawComb(area, skin)
+    local k, key = MAP_W / SCREEN, "skin/hex_frame"
+    local file = C.SkinFile("hexagon", skin)
+    for i = 1, 8 do
+        local box = Group("ActionBars").CombBox(i)
+        local mask = area:CreateMaskTexture()
+        mask:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        local icon = area:CreateTexture(nil, "ARTWORK", nil, 1)
+        icon:SetTexture("Interface\\Icons\\" .. SKIN_ICONS[(i - 1) % #SKIN_ICONS + 1])
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        icon:SetSize(box.w * 0.74 * k, box.h * 0.74 * k)
+        icon:SetPoint("CENTER", area, "TOPLEFT", (box.x + box.w / 2) * k, -(box.y + box.h / 2) * k)
+        mask:SetAllPoints(icon)
+        icon:AddMaskTexture(mask)
+        SkinPiece(area, skin, key, box.x * k, box.y * k, box.w * k, box.h * k, 2)
+    end
+end
+
 local function DrawMap(area, layout, bars)
     local skin = C.Skin()
     local el, k = (ns.GetConfig("Canvas", skin) or {}).el or {}, MAP_W / SCREEN
@@ -1372,15 +1396,24 @@ local function DrawMap(area, layout, bars)
         Zone("actionbars", nil, "Action bars", 640, 932, 650, 148)
     else
         local m = el["actionbar-page-medallion"]
-        if m and bars ~= "dynamic" then SkinPiece(area, skin, m.tex, (m.x - 6) * k, (m.y - 6) * k, m.w * 1.3 * k, m.h * 1.3 * k, 2) end
+        local ab = Group("ActionBars")
+        local comb = ab and layout == "plates" and ab.db.profile.comb ~= false
+        local ox, oy = 0, 0
+        if comb then ox, oy = ab.CombHub(m) end
+        if m and bars ~= "dynamic" then SkinPiece(area, skin, m.tex, (m.x + ox - 6) * k, (m.y + oy - 6) * k, m.w * 1.3 * k, m.h * 1.3 * k, 2) end
         if bars == "dynamic" then
             for _, g in ipairs({ { 0, 14, "shift" }, { 17, 0, "ctrl" }, { 17, 28, "alt" }, { 34, 14, "fourth" } }) do
-                local t, c = SkinPiece(area, skin, "skin/05_diamond_badge", (636 + g[1]) * k, (948 + g[2]) * k, 24 * k, 26 * k, 3), SCHEME_COLOR[g[3]]
+                local t, c = SkinPiece(area, skin, "skin/05_diamond_badge", (636 + ox + g[1]) * k, (948 + oy + g[2]) * k, 24 * k, 26 * k, 3), SCHEME_COLOR[g[3]]
                 t:SetVertexColor(c[1], c[2], c[3])
             end
         end
-        DrawSlots(area, skin, 701, 944, 56, 66, 8)
-        Zone("actionbars", nil, "Action bars", 624, 934, 610, 76)
+        if comb then
+            DrawComb(area, skin)
+            Zone("actionbars", nil, "Action bars", 735, 918, 380, 144)
+        else
+            DrawSlots(area, skin, 701, 944, 56, 66, 8)
+            Zone("actionbars", nil, "Action bars", 624, 934, 610, 76)
+        end
     end
     local ring = el["minimap-ring"]
     if ring then

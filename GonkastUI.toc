@@ -2,7 +2,7 @@
 ## Title: |cfff06018Gonkast|r|cff60c43eUI|r
 ## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, cast bars, bags, chat, radial menu, minimap, quest tracker, tooltips, game menu and 5 skins.
 ## Author: Gonkast
-## Version: 0.5.1
+## Version: 0.6.0
 ## Category: User Interface
 ## IconTexture: Interface\AddOns\GonkastUI\Media\addon_icon.tga
 ## OptionalDeps: Plumber, CombatMode
@@ -60,6 +60,7 @@ Components\Chat\Chat.lua
 Components\Chat\Glass\Glass.xml
 Components\Auras\Auras.lua
 Components\GroupAlerts\GroupAlerts.lua
+Components\PadAlert\PadAlert.lua
 Components\Bags\Bags.lua
 Components\MicroMenu\MicroMenu.lua
 Components\Radial\Radial.lua

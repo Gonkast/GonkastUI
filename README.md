@@ -58,6 +58,8 @@ A stick click you have bound yourself keeps your binding.
 
 Classes that use extra bars for their forms or stances have fewer free bars: the last pairs then show the bar of the mouse button (or trigger).
 
+In the `plates` layout, the Paged, Dynamic and Controller bars are a honeycomb of 8 hexagons. Turn it off in Options, Action Bars, Honeycomb.
+
 If your mouse has no side buttons, use Alt for bar 4 instead (Options, Action Bars). A slot with no usable key gets its own number when that number is free. ConsolePort is optional for this bar. With a controller, the D-pad, X, Y, B and the right stick click cast the 8 buttons and A jumps; without ConsolePort, a button you have bound to something else in the game keeps its binding.
 
 You can keep every ConsolePort module enabled. The GonkastUI bar stays and ConsolePort's own bar is hidden; to use ConsolePort's bar instead, turn off the Action bars module in Options.

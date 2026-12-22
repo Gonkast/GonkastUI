@@ -7,11 +7,53 @@ M.defaults = { profile = {
     pages = 3,
     modGems = true,
     mouseHold = true,
+    comb = true,
 } }
 
 local C = ns.Canvas
 local LAB = LibStub("LibActionButton-1.0", true)
 local NUM = 8
+
+local HEX = "skin/hex_frame"
+local COMB = { x = 960, y = 928, w = 62, stepX = 64, stepY = 56, hub = 45 }
+local comb
+
+M.CombBox = function(i)
+    local _, _, _, _, _, t = C.Texture(HEX)
+    local h = COMB.w * (t and t.h / t.w or 87 / 76)
+    local row, col = math.floor((i - 1) / 4), (i - 1) % 4
+    local left = COMB.x - (3.5 * COMB.stepX + COMB.w) / 2
+    return { x = left + (col + row / 2) * COMB.stepX, y = COMB.y + row * COMB.stepY, w = COMB.w, h = h }
+end
+
+M.CombHub = function(pm)
+    local a, z = M.CombBox(1), M.CombBox(NUM)
+    return a.x - COMB.hub - (pm.x + pm.w / 2), (a.y + z.y + z.h) / 2 - (pm.y + pm.h / 2)
+end
+
+local function MoveToComb()
+    local pm = C.Get("actionbar-page-medallion")
+    if not pm then return end
+    comb = true
+    local dx, dy = M.CombHub(pm)
+    for _, n in ipairs({ "medallion", "number", "up", "down", "dot-1", "dot-2", "dot-3" }) do
+        local e = C.Get("actionbar-page-" .. n)
+        if e then
+            local m = {}
+            for k, v in pairs(e) do m[k] = v end
+            m.x, m.y = e.x + dx, e.y + dy
+            C.Override("actionbar-page-" .. n, m)
+        end
+    end
+    for i = 1, NUM do
+        local b, key = M.CombBox(i), C.Get("action-" .. i .. "-key")
+        C.Override("action-" .. i, b)
+        C.Override("action-" .. i .. "-frame", { x = b.x, y = b.y, w = b.w, h = b.h, tex = HEX })
+        if key then
+            C.Override("action-" .. i .. "-key", { x = b.x, y = b.y + 7, w = b.w, h = 0, font = key.font, align = "CENTER" })
+        end
+    end
+end
 
 local EXIT_BUTTON = {
     func = function() if VehicleExit then VehicleExit() end end,
@@ -167,8 +209,8 @@ local function CountPos()
     return {
         font = { font = C.FontPath(), size = e and e.font or 11, flags = "OUTLINE" },
         color = C.Color("text"),
-        position = { anchor = "BOTTOMRIGHT", relAnchor = "BOTTOMRIGHT", offsetX = -1, offsetY = 2 },
-        justifyH = "RIGHT",
+        position = { anchor = comb and "BOTTOM" or "BOTTOMRIGHT", relAnchor = comb and "BOTTOM" or "BOTTOMRIGHT", offsetX = comb and 0 or -1, offsetY = 2 },
+        justifyH = comb and "CENTER" or "RIGHT",
     }
 end
 
@@ -203,6 +245,37 @@ local function FitStateTextures(btn)
     fit(btn.GetHighlightTexture and btn:GetHighlightTexture())
     fit(btn.GetCheckedTexture and btn:GetCheckedTexture())
     for _, k in ipairs(STATE_KEYS) do fit(btn[k]) end
+end
+
+local function HexMask(parent, box)
+    local m = parent:CreateMaskTexture()
+    m:SetTexture(C.SkinTga("hexagon"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    C.Place(m, nil, parent, box)
+    return m
+end
+
+local function HexButton(btn)
+    local mask = btn:CreateMaskTexture()
+    mask:SetTexture(C.SkinTga("hexagon"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(btn)
+    local seen = {}
+    local function Cut(t)
+        if not t or seen[t] or not t.AddMaskTexture then return end
+        seen[t] = true
+        pcall(t.AddMaskTexture, t, mask)
+    end
+    Cut(btn.icon)
+    Cut(btn.GetPushedTexture and btn:GetPushedTexture())
+    Cut(btn.GetHighlightTexture and btn:GetHighlightTexture())
+    Cut(btn.GetCheckedTexture and btn:GetCheckedTexture())
+    for _, k in ipairs(STATE_KEYS) do Cut(btn[k]) end
+    local cd = btn.cooldown
+    if cd and cd.SetSwipeTexture then
+        cd:SetSwipeTexture(C.SkinTga("hexagon"))
+        cd:SetSwipeColor(0, 0, 0, 0.8)
+        if cd.SetDrawBling then cd:SetDrawBling(false) end
+        if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+    end
 end
 
 local GLOW = "skin/action_glow"
@@ -353,6 +426,11 @@ local PET_FRAME = "skin/04_square_frame"
 local petAutocast
 
 local function PetBox(i)
+    if comb then
+        local a, z = M.CombBox(1), M.CombBox(NUM)
+        local c, r = (i - 1) % 5, math.floor((i - 1) / 5)
+        return { x = z.x + z.w + 14 + c * 34, y = (a.y + z.y + z.h) / 2 - 32 + r * 34, w = 30, h = 30 }
+    end
     if C.BarMode() == "stacked" then
         local a1 = C.Get("action-1")
         local cx = 960
@@ -541,6 +619,7 @@ local STANCE_NUM = 10
 local PET_CLASS = { HUNTER = true, WARLOCK = true, DEATHKNIGHT = true, MAGE = true }
 
 local function StanceBox(i, n)
+    if comb then return PetBox(i) end
     if C.BarMode() == "stacked" then
         local row = math.floor((i - 1) / 5)
         local inRow = math.min(5, n - row * 5)
@@ -647,7 +726,8 @@ local function StanceLayout(self)
     if n > 0 then
         local a, z = StanceBox(1, n), StanceBox(n, n)
         local x0, x1 = a.x, z.x + z.w
-        if n > 5 and C.BarMode() == "stacked" then x1 = StanceBox(5, n).x + a.w; x0 = math.min(x0, StanceBox(6, n).x) end
+        if n > 5 and comb then x1 = StanceBox(5, n).x + a.w; x0 = a.x
+        elseif n > 5 and C.BarMode() == "stacked" then x1 = StanceBox(5, n).x + a.w; x0 = math.min(x0, StanceBox(6, n).x) end
         C.Place(bar, nil, bar:GetParent(), { x = x0, y = a.y, w = x1 - x0, h = z.y + z.h - a.y })
     end
     for i, b in ipairs(self.stanceButtons) do
@@ -897,6 +977,7 @@ local function BuildPeek(self)
     if not (first and first.frameBox and first.iconBox) then return end
     local fe = first.frameBox
     local gap = second and second.frameBox and math.max(4, second.frameBox.x - (fe.x + fe.w)) or 6
+    local base = list[#list].frameBox
     local peek = CreateFrame("Frame", nil, bar)
     peek:SetAllPoints(bar)
     peek.canvasX, peek.canvasY = bar.canvasX, bar.canvasY
@@ -907,6 +988,10 @@ local function BuildPeek(self)
         local f, ib = btn.frameBox, btn.iconBox
         local w, h = f.w * PEEK_SCALE, f.h * PEEK_SCALE
         local box = { x = f.x + (f.w - w) / 2, y = f.y - gap - h, w = w, h = h }
+        if comb then
+            box.x = COMB.x + (f.x - COMB.x) * PEEK_SCALE
+            box.y = fe.y - gap - (base.y + base.h - f.y) * PEEK_SCALE
+        end
         local m = CreateFrame("Frame", nil, peek)
         C.Place(m, nil, peek, box)
         local ibox = { x = box.x + (ib.x - f.x) * PEEK_SCALE, y = box.y + (ib.y - f.y) * PEEK_SCALE, w = ib.w * PEEK_SCALE, h = ib.h * PEEK_SCALE }
@@ -916,6 +1001,11 @@ local function BuildPeek(self)
         m.icon = m:CreateTexture(nil, "ARTWORK")
         C.Place(m.icon, nil, m, ibox)
         if btn.crop then m.icon:SetTexCoord(unpack(btn.crop)) end
+        if comb then
+            local mask = HexMask(m, ibox)
+            bg:AddMaskTexture(mask)
+            m.icon:AddMaskTexture(mask)
+        end
         local art = m:CreateTexture(nil, "OVERLAY")
         C.Place(art, nil, m, box)
         C.ApplyTexture(art, f.tex)
@@ -1146,6 +1236,7 @@ local function SetupExtra(self)
     local a = CreateFrame("Frame", nil, eg)
     local box = EXTRA_BOX
     if C.BarMode() == "stacked" then box = { x = 1272, y = EXTRA_BOX.y, w = EXTRA_BOX.w, h = EXTRA_BOX.h } end
+    if comb then box = { x = 1300, y = EXTRA_BOX.y + 22, w = EXTRA_BOX.w, h = EXTRA_BOX.h } end
     C.Place(a, nil, eg, box)
     self.extraAnchor = a
     self.extraClear = c.ClearAllPointsBase or c.ClearAllPoints
@@ -1194,6 +1285,7 @@ local function BuildDismount(self)
     if self.dismount then return end
     if C.BarMode() ~= "stacked" then DISMOUNT_BOX.y = 946 end
     if C.BarMode() == "dynamic" then DISMOUNT_BOX.x = 565 end
+    if comb then DISMOUNT_BOX.x, DISMOUNT_BOX.y = 660, 966 end
     local holder = CreateFrame("Frame", "GonkastUIDismount", C.Group("DismountGroup", "BOTTOM", "MEDIUM"))
     C.Place(holder, nil, holder:GetParent(), DISMOUNT_BOX)
     holder.canvasX, holder.canvasY = DISMOUNT_BOX.x, DISMOUNT_BOX.y
@@ -1284,6 +1376,7 @@ local function BuildPaged(self, g)
         local fe = C.Get("action-" .. i .. "-frame")
         if e and fe then
             local ib = IconBox(fe, fe.tex)
+            if comb then ib = { x = ib.x - 1, y = ib.y - 1, w = ib.w + 2, h = ib.h + 2 } end
             local bg = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
             C.Place(bg, nil, bar, ib)
             bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
@@ -1302,6 +1395,10 @@ local function BuildPaged(self, g)
             FitStateTextures(btn)
             CrystalGlow(btn)
             AssistGlow(btn, fe.w / ib.w)
+            if comb then
+                bg:AddMaskTexture(HexMask(bar, ib))
+                HexButton(btn)
+            end
             if btn.icon then
                 local u, v = 0.42, 0.42
                 if ib.w > ib.h then v = v * ib.h / ib.w else u = u * ib.w / ib.h end
@@ -1324,6 +1421,13 @@ local function BuildPaged(self, g)
                     ke.x + ke.w - (over.canvasX or 0), -(ke.y - (over.canvasY or 0) + size * 0.1 - 1))
                 btn.keyText.__gonkFixed = math.max(ke.w, 34)
                 btn.keyText:SetWidth(btn.keyText.__gonkFixed)
+                if comb then
+                    btn.keyText.__gonkFixed = nil
+                    btn.keyText:SetWidth(0)
+                    btn.keyText:ClearAllPoints()
+                    btn.keyText:SetPoint("TOP", over, "TOP", 0, over.canvasY - ke.y)
+                    btn.keyText:SetJustifyH("CENTER")
+                end
             end
             if btn.Count then
                 C.StyleText(btn.Count, C.TEXT.small)
@@ -1723,6 +1827,7 @@ M.OnEnable = function(self)
     local g = C.Group("ActionBarGroup", "BOTTOM")
     local mode = C.BarMode()
     self.dynamic = mode == "dynamic"
+    if C.Layout() == "plates" and mode ~= "stacked" and self.db.profile.comb ~= false then MoveToComb() end
     if mode == "stacked" then BuildStacked(self, g)
     else BuildPaged(self, g) end
 

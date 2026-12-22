@@ -54,6 +54,75 @@ Pad.Modifier = function(mod)
     return type(v) == "string" and v:match("^PAD") and v or nil
 end
 
+local HOLD = { Shift = "PADLTRIGGER", Ctrl = "PADLSHOULDER", Alt = "PADRTRIGGER" }
+local function TellConsolePort()
+    local db = Try("GetData")
+    local pad = type(db) == "table" and db.Gamepad
+    if not (pad and pad.IsMapped and pad.ReindexModifiers) then return end
+    pcall(pad.ReindexModifiers, pad)
+    if db.Layers and db.Layers.SetModifiers then pcall(db.Layers.SetModifiers, db.Layers) end
+    pcall(db.TriggerEvent, db, "OnModifierChanged")
+end
+
+Pad.HoldKeys = function(on)
+    local g, set = ns.db.global, C_CVar and C_CVar.SetCVar or SetCVar
+    local now, todo = {}, {}
+    for mod in pairs(HOLD) do now[mod] = GetCVar("GamePadEmulate" .. mod) end
+    if on then
+        local saved = g.padModifiers or {}
+        for mod, key in pairs(HOLD) do
+            if now[mod] ~= nil and now[mod] ~= key then
+                saved[mod] = saved[mod] or now[mod]
+                todo[mod] = key
+            end
+        end
+        g.padModifiers = next(saved) and saved or nil
+    elseif g.padModifiers then
+        for mod, old in pairs(g.padModifiers) do
+            if now[mod] == HOLD[mod] then todo[mod] = old end
+        end
+        g.padModifiers = nil
+    end
+    for mod, key in pairs(todo) do pcall(set, "GamePadEmulate" .. mod, key) end
+    if next(todo) then TellConsolePort() end
+end
+Pad.EachHold = function(fn)
+    for mod, key in pairs(HOLD) do fn(key, mod:upper() .. "-") end
+end
+
+local function Layers()
+    local l = _G.ConsolePortLayers
+    return type(l) == "table" and type(l.Claim) == "function" and type(l.ReleaseAll) == "function" and l or nil
+end
+
+Pad.Apply = function(owner, map)
+    local keys, sig = {}, {}
+    for key in pairs(map) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for i, key in ipairs(keys) do
+        local e = map[key]
+        sig[i] = key .. "=" .. (e.click or e.action) .. ":" .. (e.button or "")
+    end
+    sig = table.concat(sig, ";")
+    if owner.padSignature == sig then return end
+    owner.padSignature = sig
+    local layers, name = Layers(), owner:GetName()
+    ClearOverrideBindings(owner)
+    if layers then pcall(layers.ReleaseAll, layers, name) end
+    for _, key in ipairs(keys) do
+        local e = map[key]
+        local ok, done = false, nil
+        if layers then
+            ok, done = pcall(layers.Claim, layers, name, "OVERRIDE", key, e.click and "click" or "binding",
+                e.click or e.action, e.click and e.button or nil)
+        end
+        if not (ok and done) then
+            if e.click then SetOverrideBindingClick(owner, false, key, e.click, e.button)
+            else SetOverrideBinding(owner, false, key, e.action) end
+        end
+    end
+end
+
 local FACE = { "PAD1", "PAD2", "PAD3", "PAD4" }
 local SHOULDERS = { "PADLSHOULDER", "PADLTRIGGER", "PADRSHOULDER", "PADRTRIGGER" }
 local function Acts(set)

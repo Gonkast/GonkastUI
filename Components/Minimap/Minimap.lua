@@ -483,6 +483,8 @@ M.OnEnable = function(self)
     Minimap:SetFrameStrata("LOW")
     Minimap:SetFrameLevel(g:GetFrameLevel() + 2)
     FitMap(self)
+    local hot = CreateFrame("Frame", "GonkastUIMinimapHot", g)
+    C.Place(hot, nil, g, self.mapBox)
     Minimap:HookScript("OnSizeChanged", function() FitMap(self) end)
     _G.GetMinimapShape = function() return "ROUND" end
 

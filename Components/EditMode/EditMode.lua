@@ -40,7 +40,7 @@ local PIECES = {
     { key = "targetcast", label = "Target cast bar", frames = Cast("target") },
     { key = "focus", label = "Focus", frames = Named("GonkastUIFocusFrame") },
     { key = "tot", label = "Target of target", frames = Named("GonkastUIToTFrame") },
-    { key = "bars", label = "Action bars", frames = Named("GonkastUIActionBar", "GonkastUIActionBar2", "GonkastUIPetBar") },
+    { key = "bars", label = "Action bars", frames = Named("GonkastUIActionBar", "GonkastUIActionBar2", "GonkastUIPetBar", "GonkastUIStanceBar") },
     { key = "pet", label = "Pet", frames = Named("GonkastUIPetFrame") },
     { key = "extra", label = "Extra button", frames = function()
         local ab = Mod("ActionBars")

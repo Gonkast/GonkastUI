@@ -877,13 +877,19 @@ local function BuildLayout(self, page, cw)
     }, function() return C.Layout() end, function(v) p.layout = v end) + 14
     MoldingH(page, y, 0, 0)
     y = y + 20
-    local hdr2 = SectionHeader(page, "ACTION BARS", "How your action buttons are laid out. Applied on reload.")
+    local barsModule = ns:GetModule("ActionBars", true)
+    local blocker, _
+    if barsModule and barsModule.GetStandDown then _, blocker = barsModule:GetStandDown() end
+    local hdr2 = SectionHeader(page, "ACTION BARS", blocker
+        and ("Hidden while " .. blocker .. " is on. Turn it off in the game's AddOns list and reload.")
+        or "How your action buttons are laid out. Applied on reload.")
     hdr2:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -y)
     y = y + hdr2:GetHeight() + 16
     local bars = {
         { "paged", "Paged", "8 buttons; Alt + mouse wheel changes the page" },
         { "stacked", "Stacked", "3 bars of 12 buttons" },
-        { "dynamic", "Dynamic", "Hold Shift, Ctrl or Alt to show another bar" },
+        { "dynamic", "Dynamic", _G.ConsolePort and "Hold Shift, Ctrl, Alt or LT, LB, RT to show another bar"
+            or "Hold Shift, Ctrl or Alt to show another bar" },
     }
     if _G.ConsolePort then bars[4] = { "pad", "Controller", "Like Paged, played with your controller" } end
     ChoiceCards(self, page, y, cw, bars, function() return C.BarMode() end, function(v) p.barMode = v end)

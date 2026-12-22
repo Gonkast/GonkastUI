@@ -19,7 +19,7 @@ local CONTEXT = {
     GonkastUIAurasGroup = "buffs", GonkastUIPetGroup = "pet", GonkastUITrackerGroup = "tracker",
 }
 local HOVER = {
-    GonkastUIActionBar = "bars", GonkastUIActionBar2 = "bars", GonkastUIPetBar = "bars", GonkastUIPlayerFrame = "player",
+    GonkastUIActionBar = "bars", GonkastUIActionBar2 = "bars", GonkastUIPetBar = "bars", GonkastUIStanceBar = "bars", GonkastUIPlayerFrame = "player",
     GonkastUIPetFrame = "pet", GonkastUIAurasHot = "buffs", GonkastUITrackerHot = "tracker", GonkGlassFrame = "chat",
 }
 local SPLIT = { GonkastUITargetAurasGroup = true, GonkastUITotGroup = true, GonkastUITargetCastGroup = true }
@@ -27,7 +27,7 @@ local SPLIT_HOVER = { "GonkastUITargetFrame", "GonkastUIToTFrame" }
 local FADE_IN, FADE_OUT = 0.2, 0.3
 local CHAT_HOLD = 10
 local REACH = 14
-local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true }
+local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true, GonkastUIStanceBar = true }
 local TICK = 0.1
 
 local MAP = { GonkastUIMinimapGroup = "minimap", GonkastUIMicroMenuGroup = "micro", GonkastUIXPWheelGroup = "minimap" }
@@ -86,7 +86,7 @@ local function Hovered(parts)
             if Over(_G[n]) then return true end
         end
     end
-    if parts.minimap and Over(_G.Minimap, MAP_REACH) then return true end
+    if parts.minimap and Over(_G.GonkastUIMinimapHot or _G.Minimap, MAP_REACH) then return true end
     if parts.micro then
         local micro = ns:GetModule("MicroMenu", true)
         for _, b in ipairs(micro and micro.buttons or {}) do
@@ -155,6 +155,39 @@ local function PetModel()
     return hud and hud.pet and hud.pet.model
 end
 
+local function RightHalf(f)
+    if not (f and f:IsShown()) then return false end
+    local l, r = f:GetLeft(), f:GetRight()
+    if not (Safe(l) and Safe(r)) then return false end
+    local w = GetScreenWidth() * UIParent:GetEffectiveScale()
+    return (l + r) / 2 * f:GetEffectiveScale() > w / 2
+end
+
+local dimmedTips = {}
+local function FadeTips(a)
+    local pool = _G.HelpTip and _G.HelpTip.framePool
+    if a < 1 and pool and pool.EnumerateActive then
+        for tip in pool:EnumerateActive() do
+            if dimmedTips[tip] or RightHalf(tip) then dimmedTips[tip] = true end
+        end
+    end
+    for tip in pairs(dimmedTips) do tip:SetAlpha(a) end
+    if a >= 1 then wipe(dimmedTips) end
+end
+
+local mapHidden
+local function ShowMap(on)
+    local map = _G.Minimap
+    if not map or on == not mapHidden or (InCombatLockdown() and map:IsProtected()) then return end
+    if on then
+        mapHidden = nil
+        map:Show()
+    elseif map:IsShown() then
+        mapHidden = true
+        map:Hide()
+    end
+end
+
 local function Apply(self, a)
     self.alpha = a
     local d = self.dlg or 1
@@ -166,7 +199,8 @@ local function Apply(self, a)
         if n then
             local mine = split and SPLIT[n]
             local ctx = parts[mine and "player" or CONTEXT[n] or ""] and a or 1
-            if MAP[n] then ctx = parts[MAP[n]] and a or 1 end
+            if MAP[n] then ctx = (parts[MAP[n]] and a or 1) * (self.corner or 1) end
+            if n == "GonkastUIMinimapGroup" then ShowMap(ctx > 0.01) end
             g:SetAlpha(ctx * ((KEEP[n] and not mine) and 1 or d))
         end
     end
@@ -239,6 +273,7 @@ M.OnEnable = function(self)
     self.alpha = 1
     self.chatAlpha = 1
     self.dlg = 1
+    self.corner = 1
     self.open = {}
     self.lastWanted = GetTime()
     local f = CreateFrame("Frame")
@@ -258,6 +293,14 @@ M.OnEnable = function(self)
             dMoving = self.dlg ~= dTarget
             Apply(self, self.alpha)
         end
+        local cTarget = (dTarget == 0 and RightHalf(_G.DUIQuestFrame)) and 0 or 1
+        if self.corner ~= cTarget then
+            local step = dt / (cTarget < self.corner and FADE_OUT or FADE_IN)
+            self.corner = (self.corner < cTarget) and math.min(cTarget, self.corner + step) or math.max(cTarget, self.corner - step)
+            dMoving = dMoving or self.corner ~= cTarget
+            Apply(self, self.alpha)
+        end
+        if self.corner < 1 or next(dimmedTips) then pcall(FadeTips, self.corner) end
         local show = (now - self.lastWanted) < math.max(TICK * 2, self.db.profile.hold)
         local low = self.db.profile.hiddenAlpha or 0
         if self.db.profile.parts.chat then

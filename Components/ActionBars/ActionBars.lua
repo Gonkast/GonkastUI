@@ -2,7 +2,7 @@ local _, ns = ...
 
 local M = ns:NewModule("ActionBars")
 M.label = "Action bar"
-M.standDowns = { "MyCustomFrames", "Bartender4", "Dominos", "ConsolePort_Bar" }
+M.standDowns = { "MyCustomFrames", "Bartender4", "Dominos" }
 M.defaults = { profile = {
     pages = 3,
     modGems = true,
@@ -281,6 +281,19 @@ local function KeyText(fs, binding)
     fs:SetText(pad or ShortKey(GetBindingKey(binding)))
 end
 
+local MOD_KEY_SIZE, MOD_PAD_SIZE = 9, 16
+local MOD_GEM_SIZE, MOD_KEY_DROP = 32, 20
+local MOD_PAD_DROP, MOD_PAD_OUT, MOD_PAD_DOWN = 25, 6, 5
+
+local function PlaceModGem(self, g, pad)
+    local pm, k = C.Get("actionbar-page-medallion"), MOD_GEM_SIZE
+    local x = g.x + (pad and g.x ~= 0 and (g.x > 0 and MOD_PAD_OUT or -MOD_PAD_OUT) or 0)
+    local y = g.y + (pad and MOD_PAD_DOWN or 0)
+    C.Place(g, nil, self.bar, { x = pm.x + pm.w / 2 + x - k / 2, y = pm.y + pm.h / 2 + y - k / 2, w = k, h = k })
+    g.text:ClearAllPoints()
+    g.text:SetPoint("CENTER", g, "CENTER", 0, -(pad and MOD_PAD_DROP or MOD_KEY_DROP))
+end
+
 local function UpdateKeys(self)
     for i, btn in ipairs(self.buttons) do
         if btn.keyText then
@@ -294,6 +307,13 @@ local function UpdateKeys(self)
                 KeyText(btn.keyText, b)
             end
         end
+    end
+    for _, g in ipairs(self.modGems or {}) do
+        local key = self.padHold and ns.Pad.Modifier(g.mod)
+        local icon = key and ns.Pad.Icon(key)
+        C.StyleText(g.text, icon and MOD_PAD_SIZE or MOD_KEY_SIZE)
+        g.text:SetText(icon or g.key)
+        PlaceModGem(self, g, icon)
     end
 end
 
@@ -487,13 +507,180 @@ local function BuildPetBar(self, g)
     PetUpdateAll(self)
 end
 
+local STANCE_NUM = 10
+local PET_CLASS = { HUNTER = true, WARLOCK = true, DEATHKNIGHT = true, MAGE = true }
+
+local function StanceBox(i, n)
+    if C.BarMode() == "stacked" then
+        local row = math.floor((i - 1) / 5)
+        local inRow = math.min(5, n - row * 5)
+        return PetBox(row * 5 + 5 - inRow + (i - 1) % 5 + 1)
+    end
+    local p, a1, a8 = PetBox(1), C.Get("action-1"), C.Get("action-" .. NUM)
+    local step = PetBox(2).x - p.x
+    local cx = a1 and a8 and (a1.x + a8.x + a8.w) / 2 or 960
+    return { x = cx - ((n - 1) * step + p.w) / 2 + (i - 1) * step, y = p.y, w = p.w, h = p.h }
+end
+
+local function StanceUpdate(b)
+    local texture, active, castable = GetShapeshiftFormInfo(b:GetID())
+    b.icon:SetTexture(texture)
+    b.icon:SetDesaturated(not castable)
+    b:SetChecked(false)
+    b.gkOn:SetShown(active and true or false)
+    local v = active and 1 or 0.7
+    b.icon:SetVertexColor(v, v, v)
+    if b.cooldown and GetShapeshiftFormCooldown then
+        local start, duration = GetShapeshiftFormCooldown(b:GetID())
+        b.cooldown:SetCooldown(start, duration)
+    end
+end
+
+local function StanceUpdateAll(self)
+    for i = 1, self.stanceCount or 0 do pcall(StanceUpdate, self.stanceButtons[i]) end
+end
+
+local function StanceKeys(self)
+    for i, b in ipairs(self.stanceButtons or {}) do
+        local cmd = "SHAPESHIFTBUTTON" .. i
+        b.keyText:SetText(ns.Pad and ns.Pad.Key(cmd) or ShortKey(GetBindingKey(cmd)))
+    end
+end
+
+local function MakeStanceButton(bar, i)
+    local bg = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
+    bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
+    local b = CreateFrame("CheckButton", "GonkastUIStanceButton" .. i, bar, "ActionButtonTemplate, SecureActionButtonTemplate")
+    b:SetID(i)
+    b:SetAttribute("type", "spell")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b.icon = b.icon or b:CreateTexture(nil, "ARTWORK")
+    local nt = b:GetNormalTexture()
+    if nt then nt:SetAlpha(0) end
+    if b.SlotBackground then b.SlotBackground:SetAlpha(0) end
+    if b.SlotArt then b.SlotArt:SetAlpha(0) end
+    if b.IconMask and b.icon.RemoveMaskTexture then b.icon:RemoveMaskTexture(b.IconMask) end
+    b.icon:ClearAllPoints()
+    b.icon:SetAllPoints(b)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.icon:Show()
+    FitStateTextures(b)
+    CrystalGlow(b)
+    if b.cooldown then
+        b.cooldown:ClearAllPoints()
+        b.cooldown:SetAllPoints(b)
+    end
+    local over = CreateFrame("Frame", nil, bar)
+    over:SetFrameLevel(b:GetFrameLevel() + 3)
+    local box = StanceBox(1, 1)
+    over:SetSize(box.w, box.h)
+    local ft = over:CreateTexture(nil, "ARTWORK")
+    ft:SetAllPoints(over)
+    C.ApplyTexture(ft, PET_FRAME)
+    C.Shadow(over, over, PET_FRAME)
+    C.InnerShadow(over, ft, PET_FRAME, "ARTWORK", -1)
+    local on = CreateFrame("Frame", nil, over)
+    on:SetAllPoints(over)
+    local c = C.SELECT_COLOR
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local t = on:CreateTexture(nil, "OVERLAY")
+        t:SetColorTexture(c[1], c[2], c[3], 0.95)
+        t:SetPoint(e[1], b, e[1])
+        t:SetPoint(e[2], b, e[2])
+        if e[1]:sub(1, 3) == e[2]:sub(1, 3) then t:SetHeight(2) else t:SetWidth(2) end
+    end
+    on:Hide()
+    local key = over:CreateFontString(nil, "OVERLAY")
+    C.StyleText(key, C.TEXT.small)
+    C.Paint(key, "text")
+    key:SetPoint("TOPRIGHT", over, "TOPRIGHT", -5, -4)
+    key:SetJustifyH("RIGHT")
+    if b.HotKey then b.HotKey:SetAlpha(0) end
+    b.gkOver, b.gkBack, b.gkOn, b.keyText = over, bg, on, key
+    b:SetScript("PostClick", function() b:SetChecked(false) end)
+    b:SetScript("OnEnter", function()
+        if not GameTooltip then return end
+        GameTooltip_SetDefaultAnchor(GameTooltip, b)
+        GameTooltip:SetShapeshift(i)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    return b
+end
+
+local function StanceLayout(self)
+    if InCombatLockdown() then self.pendingStances = true return end
+    self.pendingStances = false
+    local n = math.min(GetNumShapeshiftForms() or 0, #self.stanceButtons)
+    self.stanceCount = n
+    local bar = self.stanceBar
+    if n > 0 then
+        local a, z = StanceBox(1, n), StanceBox(n, n)
+        local x0, x1 = a.x, z.x + z.w
+        if n > 5 and C.BarMode() == "stacked" then x1 = StanceBox(5, n).x + a.w; x0 = math.min(x0, StanceBox(6, n).x) end
+        C.Place(bar, nil, bar:GetParent(), { x = x0, y = a.y, w = x1 - x0, h = z.y + z.h - a.y })
+    end
+    for i, b in ipairs(self.stanceButtons) do
+        local shown = i <= n
+        if shown then
+            local box = StanceBox(i, n)
+            local ib = IconBox(box, PET_FRAME)
+            C.Place(b, nil, bar, ib)
+            C.Place(b.gkBack, nil, bar, ib)
+            C.Place(b.gkOver, nil, bar, box)
+            local _, _, _, spell = GetShapeshiftFormInfo(i)
+            b:SetAttribute("spell", spell)
+        end
+        b:SetShown(shown)
+        b.gkBack:SetShown(shown)
+        b.gkOver:SetShown(shown)
+    end
+    StanceUpdateAll(self)
+end
+
+local function BuildStanceBar(self, g)
+    local _, class = UnitClass("player")
+    if PET_CLASS[class] or not (_G.GetNumShapeshiftForms and _G.GetShapeshiftFormInfo) then return end
+    local bar = CreateFrame("Frame", "GonkastUIStanceBar", g, "SecureHandlerStateTemplate")
+    C.Place(bar, nil, g, StanceBox(1, 1))
+    self.stanceBar, self.stanceButtons = bar, {}
+    for i = 1, STANCE_NUM do
+        local ok, b = pcall(MakeStanceButton, bar, i)
+        if not ok then break end
+        self.stanceButtons[i] = b
+    end
+    RegisterStateDriver(bar, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; [@pet,dead] show; [pet] hide; show")
+    if ns.Blizzard then
+        ns.Blizzard.Hide("StanceBar", "alpha")
+        for i = 1, STANCE_NUM do ns.Blizzard.Hide("StanceButton" .. i, "alpha") end
+    end
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_FORM",
+                         "UPDATE_SHAPESHIFT_USABLE", "UPDATE_SHAPESHIFT_COOLDOWN", "PLAYER_REGEN_ENABLED" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_ENTERING_WORLD" or event == "UPDATE_SHAPESHIFT_FORMS"
+            or (event == "PLAYER_REGEN_ENABLED" and self.pendingStances) then
+            StanceLayout(self)
+        else StanceUpdateAll(self) end
+    end)
+    StanceLayout(self)
+end
+
+local function PadKey(self, key)
+    return self.dynamic and _G.ConsolePort and (key:find("^PAD") or key:find("%-PAD")) and true or false
+end
+
 local function ReassignBindings(self)
     if InCombatLockdown() then self.pendingBindings = true return end
     self.pendingBindings = false
     ClearOverrideBindings(self.bar)
     for i, btn in ipairs(self.buttons) do
         for _, key in ipairs({ GetBindingKey(btn.__binding or ("ACTIONBUTTON" .. i)) }) do
-            if key and key ~= "" then SetOverrideBindingClick(self.bar, false, key, btn:GetName(), "Keybind") end
+            if key and key ~= "" and not PadKey(self, key) then
+                SetOverrideBindingClick(self.bar, false, key, btn:GetName(), "Keybind")
+            end
         end
     end
     for i, b in ipairs(self.petButtons or {}) do
@@ -501,10 +688,17 @@ local function ReassignBindings(self)
             if key and key ~= "" then SetOverrideBindingClick(self.bar, false, key, b:GetName()) end
         end
     end
+    for i, b in ipairs(self.stanceButtons or {}) do
+        for _, key in ipairs({ GetBindingKey("SHAPESHIFTBUTTON" .. i) }) do
+            if key and key ~= "" and not PadKey(self, key) then
+                SetOverrideBindingClick(self.bar, false, key, b:GetName(), "Keybind")
+            end
+        end
+    end
     if self.dynamic then
         for i, btn in ipairs(self.buttons) do
             for _, key in ipairs({ GetBindingKey("ACTIONBUTTON" .. i) }) do
-                if key ~= "" and not key:find("^%u+%-.") then
+                if key ~= "" and not key:find("^%u+%-.") and not PadKey(self, key) then
                     for _, m in ipairs(MODS) do
                         SetOverrideBindingClick(self.bar, false, m.keys .. key, btn:GetName(), "Keybind")
                     end
@@ -517,6 +711,7 @@ local function ReassignBindings(self)
     end
     UpdateKeys(self)
     PetKeys(self)
+    StanceKeys(self)
 end
 
 local NUM_PAGES = 6
@@ -625,12 +820,10 @@ local function BuildPeek(self)
 end
 
 local MOD_GEMS = {
-    { key = "S", x = -24, y = 42, color = { 0.42, 0.72, 1 }, down = function() return IsShiftKeyDown() end },
-    { key = "C", x = 0, y = 54, color = { 0.45, 1, 0.5 }, down = function() return IsControlKeyDown() end },
-    { key = "A", x = 24, y = 42, color = { 1, 0.62, 0.25 }, down = function() return IsAltKeyDown() end },
+    { key = "S", mod = "Shift", x = -24, y = 42, color = { 0.42, 0.72, 1 }, down = function() return IsShiftKeyDown() end },
+    { key = "C", mod = "Ctrl", x = 0, y = 54, color = { 0.45, 1, 0.5 }, down = function() return IsControlKeyDown() end },
+    { key = "A", mod = "Alt", x = 24, y = 42, color = { 1, 0.62, 0.25 }, down = function() return IsAltKeyDown() end },
 }
-local MOD_GEM_SIZE, MOD_KEY_SIZE, MOD_KEY_DROP = 32, 9, 20
-
 local function UpdateMods(self)
     local number = tonumber((SecureCmdOptionParse(self.modNumber))) or 0
     local held = number > 0
@@ -661,7 +854,8 @@ local function BuildModGems(self)
         local k = MOD_GEM_SIZE
         local g = CreateFrame("Frame", nil, self.bar)
         g:SetFrameLevel(self.bar:GetFrameLevel() + 7)
-        C.Place(g, nil, self.bar, { x = pm.x + pm.w / 2 + d.x - k / 2, y = pm.y + pm.h / 2 + d.y - k / 2, w = k, h = k })
+        g:SetSize(k, k)
+        g.x, g.y = d.x, d.y
         local function Layer(file, draw, sub)
             local t = g:CreateTexture(nil, draw, nil, sub)
             t:SetAllPoints(g)
@@ -678,9 +872,9 @@ local function BuildModGems(self)
         g.glow:SetVertexColor(d.color[1], d.color[2], d.color[3])
         g.text = g:CreateFontString(nil, "OVERLAY")
         C.StyleText(g.text, MOD_KEY_SIZE)
-        g.text:SetPoint("CENTER", g, "CENTER", 0, -MOD_KEY_DROP)
         g.text:SetText(d.key)
-        g.color, g.down = d.color, d.down
+        PlaceModGem(self, g, false)
+        g.color, g.down, g.key, g.mod = d.color, d.down, d.key, d.mod
         self.modGems[i] = g
     end
     self:ApplyModGems()
@@ -1201,15 +1395,19 @@ local PAD_STICKS = {
     ["CTRL-PADRSTICK"] = "CLICK ConsolePortRaidCursorToggle:LeftButton", ["CTRL-SHIFT-PADRSTICK"] = "TOGGLEAUTORUN",
 }
 
-local function PadSticks(owner)
+local function PadClick(map, key, name, button) map[key] = { click = name, button = button } end
+local function PadAction(map, key, action) map[key] = { action = action } end
+local function OnBar(action) return action:find("^ACTIONBUTTON") or action:find("^MULTIACTIONBAR") end
+
+local function PadSticks(map)
     local preset = ns.Pad.Preset()
     for chord, action in pairs(PAD_STICKS) do
         local own = preset and preset[chord] or ns.Pad.Binding(chord)
-        if own == "" then SetOverrideBinding(owner, false, chord, action) end
+        if own == "" then PadAction(map, chord, action) end
     end
 end
 
-local function PadPreset(self, owner)
+local function PadPreset(self, map)
     self.padChord = {}
     local preset = ns.Pad.Preset()
     if not preset then return end
@@ -1219,13 +1417,46 @@ local function PadPreset(self, owner)
         local mod, key = chord:match("^(.-)(PAD.+)$")
         local btn = mine[action]
         if btn and key then
-            SetOverrideBindingClick(owner, false, chord, btn:GetName(), "Keybind")
+            PadClick(map, chord, btn:GetName(), "Keybind")
             local cur = self.padChord[action]
             if not cur or #mod < #cur.mod then self.padChord[action] = { key = key, mod = mod } end
         elseif not action:match("^ACTIONBUTTON") then
-            SetOverrideBinding(owner, false, chord, action)
+            PadAction(map, chord, action)
         end
     end
+end
+
+local PAD_SLOTS = { "PADDLEFT", "PADRSHOULDER", "PAD3", "PAD4", "PAD2", "PADDUP", "PADDRIGHT", "PADDDOWN" }
+
+local function PadDynamic(self, map)
+    self.padChord = {}
+    for i, key in ipairs(PAD_SLOTS) do
+        local btn = self.buttons[i]
+        if btn then
+            PadClick(map, key, btn:GetName(), "Keybind")
+            for _, m in ipairs(MODS) do PadClick(map, m.keys .. key, btn:GetName(), "Keybind") end
+            self.padChord[btn.__binding or ("ACTIONBUTTON" .. i)] = { key = key, mod = "" }
+        end
+    end
+    local preset = ns.Pad.Preset()
+    local function Jump(chord)
+        local own = ns.Pad.Binding(chord)
+        if own ~= "" and not OnBar(own) then return end
+        local action = own == "" and preset and preset[chord]
+        PadAction(map, chord, action and not OnBar(action) and action or "JUMP")
+    end
+    Jump("PAD1")
+    for _, m in ipairs(MODS) do Jump(m.keys .. "PAD1") end
+    if not _G.GonkastUIPadVoid then CreateFrame("Button", "GonkastUIPadVoid", UIParent):Hide() end
+    ns.Pad.EachHold(function(key, own)
+        local function Mute(prefix)
+            if not prefix:find(own, 1, true) and OnBar(ns.Pad.Binding(prefix .. key)) then
+                PadClick(map, prefix .. key, "GonkastUIPadVoid", "LeftButton")
+            end
+        end
+        Mute("")
+        for _, m in ipairs(MODS) do Mute(m.keys) end
+    end)
 end
 
 local PAD_PAGES = { PADDRIGHT = "GonkastUIPageUp", PADDLEFT = "GonkastUIPageDown", PADDUP = "GonkastUIPageFirst" }
@@ -1253,10 +1484,10 @@ local function PadPageButton(self)
     end
 end
 
-local function PadPages(self, owner)
+local function PadPages(self, map)
     if not self.pageFirst then return end
     for key, button in pairs(PAD_PAGES) do
-        if _G[button] then SetOverrideBindingClick(owner, false, key, button, "LeftButton") end
+        if _G[button] then PadClick(map, key, button, "LeftButton") end
     end
     for _, fs in ipairs(self.pageGlyphs or {}) do
         fs:SetText(ns.Pad.Icon(fs.key) or ShortKey(fs.key))
@@ -1264,21 +1495,57 @@ local function PadPages(self, owner)
 end
 
 local function UseSticks(self)
-    local owner = CreateFrame("Frame")
+    local owner = CreateFrame("Frame", "GonkastUIPadBindings")
     self.stickOwner = owner
-    PadPageButton(self)
+    if not self.dynamic then PadPageButton(self) end
     local function Sticks()
         if InCombatLockdown() then return end
-        ClearOverrideBindings(owner)
-        PadPreset(self, owner)
-        PadPages(self, owner)
-        PadSticks(owner)
+        local map = {}
+        if self.dynamic then
+            self.padHold, self.padChord = ns.Pad.Connected(), nil
+            if self.padHold then
+                ns.Pad.HoldKeys(true)
+                PadDynamic(self, map)
+                PadSticks(map)
+            end
+        else
+            PadPreset(self, map)
+            PadPages(self, map)
+            PadSticks(map)
+        end
+        ns.Pad.Apply(owner, map)
         UpdateKeys(self)
     end
     owner:RegisterEvent("UPDATE_BINDINGS")
     owner:RegisterEvent("PLAYER_REGEN_ENABLED")
     owner:SetScript("OnEvent", Sticks)
+    if self.dynamic then ns.Pad.OnChange(Sticks) end
     Sticks()
+end
+
+local function MuteConsolePortBar(self)
+    local bar = _G.ConsolePortBarManager
+    if self.padBarMuted or not bar then return end
+    bar.RegisterOverride = function() end
+    if InCombatLockdown() then return end
+    self.padBarMuted = true
+    if bar.hasEnvironment and bar.ClearOverrides then pcall(bar.ClearOverrides, bar) end
+    local attic = CreateFrame("Frame", nil, UIParent)
+    attic:Hide()
+    bar:SetParent(attic)
+end
+
+local function WatchConsolePortBar(self)
+    if not _G.ConsolePort then return end
+    MuteConsolePortBar(self)
+    if self.padBarMuted then return end
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("ADDON_LOADED")
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:SetScript("OnEvent", function()
+        MuteConsolePortBar(self)
+        if self.padBarMuted then ev:UnregisterAllEvents() end
+    end)
 end
 
 M.OnEnable = function(self)
@@ -1297,17 +1564,23 @@ M.OnEnable = function(self)
     else BuildPaged(self, g) end
 
     HideBlizzard()
+    WatchConsolePortBar(self)
     BuildPetBar(self, g)
+    BuildStanceBar(self, g)
     SetupExtra(self)
     BuildDismount(self)
     if ns.Pad then
         for _, b in ipairs(self.buttons) do ns.Pad.OwnKeys(b) end
         for _, b in ipairs(self.petButtons or {}) do ns.Pad.OwnKeys(b) end
+        for _, b in ipairs(self.stanceButtons or {}) do ns.Pad.OwnKeys(b) end
         ns.Pad.OnChange(function()
-            UpdateKeys(self); PetKeys(self)
+            UpdateKeys(self); PetKeys(self); StanceKeys(self)
         end)
     end
-    if mode == "pad" and ns.Pad then UseSticks(self) end
+    if ns.Pad then
+        if not self.dynamic and not InCombatLockdown() then ns.Pad.HoldKeys(false) end
+        if mode == "pad" or (self.dynamic and _G.ConsolePort) then UseSticks(self) end
+    end
     if self.dynamic then BuildModGems(self) end
     CooldownTicker()
     ReassignBindings(self)

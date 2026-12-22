@@ -18,7 +18,7 @@ Four skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | `/gui font` | Live text style: `outline` or `soft`; font `friz`, `morpheus`, `arial`, `skurri`; color `parchment`, `gold`, `bone`, `white`; `bigger` / `smaller` / `default` (or `+` / `-`); opacity with a number from 30 to 100 (`/gui font 90`); `s` cycles the styles and `p` the colors. `/gui color` does the same |
 | `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer) or `rexxar` (Rexxar Beastmaster). Also in Options > Skin. Needs `/reload` |
 | `/gui layout` | HUD layout: `classic` (target at the top, default), `split` (the right side of your frame is the target), `plates` (your frame follows your character and the target's sits on its nameplate; right-click the frame for the menu, Alt + right-click in combat; shoulder camera that follows the enemy) or `corners` (you at the bottom left, the target mirrored at the top right with its portrait; shoulder camera). Needs `/reload` |
-| `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (three bars of 12), `dynamic` (hold Shift, Ctrl or Alt to show another bar) or `pad` (like `paged`, played with a controller; only with ConsolePort). Needs `/reload` |
+| `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (three bars of 12), `dynamic` (hold Shift, Ctrl or Alt to show another bar; with ConsolePort and a controller, hold LT, LB or RT) or `pad` (like `paged`, played with a controller; only with ConsolePort). Needs `/reload` |
 | `/gui combo` | Combo / class points: `gems` (default) or `classic` (diamonds). Needs `/reload` |
 | `/gui castfill` | `on`: the cast runs over the health bar (yours and the target's), with no separate bar. `off` (default): normal cast bar. Also in Options > Unit Frames |
 | Alt + mouse wheel | Changes the action bar page ("Paged" mode) with the mouse anywhere, also in combat. Over the bar, the wheel alone is enough |
@@ -40,7 +40,9 @@ The controller bar is `/gui bars pad` ("Controller" in Options): the same 8 butt
 
 A stick click you have bound yourself keeps your binding.
 
-To see the GonkastUI bars, disable the "ConsolePort: Action Bar" addon: if it is enabled, ours stands down.
+`/gui bars dynamic` also works with a controller: hold LT, LB, RT or any combination to show another bar. The D-pad, X, Y, B and RB cast the 8 buttons and A jumps.
+
+You can keep every ConsolePort module enabled. The GonkastUI bar stays and ConsolePort's own bar is hidden; to use ConsolePort's bar instead, turn off the Action bars module in Options.
 
 ## Loot window (Plumber)
 
@@ -48,7 +50,7 @@ GonkastUI has no loot window of its own: install Plumber (by Peterodox and Raeno
 
 ## Conversations (DialogueUI)
 
-While a DialogueUI window is open, the camera moves in, tilts towards the NPC and frames the scene in the free side of the screen, then returns to where it was. It steps aside while mounted, in first person, and when DialogueUI's own Camera Movement is on. Turn it off in the options, under Camera.
+While a DialogueUI window is open, the camera moves in, tilts towards the NPC and frames the scene in the free side of the screen, then returns to where it was. If the window is on the right, the minimap corner hides until you close it. It steps aside while mounted, in first person, and when DialogueUI's own Camera Movement is on. Turn it off in the options, under Camera.
 
 ## Action Combat Mode
 

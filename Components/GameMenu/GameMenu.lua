@@ -91,7 +91,7 @@ end
 
 local function BuildPanel(f)
     local p = CreateFrame("Frame", nil, f)
-    p:SetAllPoints(f)
+    p:SetPoint("CENTER", f, "CENTER", 0, 0)
     p:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
     local dim = p:CreateTexture(nil, "BACKGROUND", nil, -8)
     dim:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
@@ -168,20 +168,21 @@ local function Arrange(self)
         s.bg:SetDesaturated(not b:IsEnabled())
         b:ClearAllPoints()
         b:SetSize(g.btnW * k, g.btnH * k)
-        b:SetPoint("TOP", f, "TOP", 0, -y * k)
+        b:SetPoint("TOP", self.panel, "TOP", 0, -y * k)
         y = y + g.step
     end
     local h = (y - g.step + g.btnH) + g.bottom
     if #ordered == 0 then h = g.panelH end
-    f:SetSize(g.panelW * k, h * k)
-
     local p = self.panel
+    p:SetSize(g.panelW * k, h * k)
+    if not InCombatLockdown() then f:SetSize(g.panelW * k, h * k) end
+
     local ps = g.panelW / (p.spriteW or 458)
     if p.parts[1] then
         local top, bot = CAP_TOP * ps * k, CAP_BOTTOM * ps * k
         local a, m, z = p.parts[1], p.parts[2], p.parts[3]
-        a:ClearAllPoints(); a:SetPoint("TOPLEFT", f, "TOPLEFT"); a:SetPoint("TOPRIGHT", f, "TOPRIGHT"); a:SetHeight(top)
-        z:ClearAllPoints(); z:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT"); z:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT"); z:SetHeight(bot)
+        a:ClearAllPoints(); a:SetPoint("TOPLEFT", p, "TOPLEFT"); a:SetPoint("TOPRIGHT", p, "TOPRIGHT"); a:SetHeight(top)
+        z:ClearAllPoints(); z:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT"); z:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT"); z:SetHeight(bot)
         m:ClearAllPoints(); m:SetPoint("TOPLEFT", a, "BOTTOMLEFT"); m:SetPoint("BOTTOMRIGHT", z, "TOPRIGHT")
     end
     local set = C.FontSettings()
@@ -189,9 +190,38 @@ local function Arrange(self)
     p.title:SetAlpha(set.alpha)
     C.Paint(p.title, "title")
     p.title:ClearAllPoints()
-    p.title:SetPoint("CENTER", f, "TOPLEFT", PLAQUE.cx * ps * k, -PLAQUE.cy * ps * k)
+    p.title:SetPoint("CENTER", p, "TOPLEFT", PLAQUE.cx * ps * k, -PLAQUE.cy * ps * k)
     p.title:SetWidth(PLAQUE.w * ps * k)
     p.title:SetWordWrap(false)
+end
+
+local LOGO_GAP = 4
+
+local function PlaceLogo(panel)
+    local logo = _G.GameMenuFrameConsolePort
+    if not logo or logo.__gonkPlaced then return end
+    logo.__gonkPlaced = true
+    local busy
+    local function Put()
+        if busy then return end
+        busy = true
+        logo:ClearAllPoints()
+        logo:SetPoint("BOTTOM", panel, "TOP", 0, LOGO_GAP)
+        busy = false
+    end
+    hooksecurefunc(logo, "SetPoint", Put)
+    Put()
+end
+
+local ringHooked
+local function HideConsolePortArt()
+    local art, ring = _G.ConsolePortMenu, _G.ConsolePortMenuRing
+    if not (art and ring) then return end
+    if not ringHooked then
+        ringHooked = true
+        ring:HookScript("OnShow", function() art:SetAlpha(1) end)
+    end
+    art:SetAlpha(0)
 end
 
 M.OnEnable = function(self)
@@ -202,5 +232,14 @@ M.OnEnable = function(self)
     self.panel = BuildPanel(f)
     hooksecurefunc(f, "Layout", function() Arrange(self) end)
     C.OnRestyle(function() if f:IsShown() then Arrange(self) end end)
-    if f:IsShown() then Arrange(self) end
+    local function Shown()
+        PlaceLogo(self.panel)
+        HideConsolePortArt()
+    end
+    f:HookScript("OnShow", Shown)
+    PlaceLogo(self.panel)
+    if f:IsShown() then
+        Shown()
+        Arrange(self)
+    end
 end

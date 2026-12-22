@@ -497,9 +497,14 @@ local function Build(self)
 
     if self.partyFade then
         local FADE_IN, FADE_OUT = 0.15, 0.35
-        local f = CreateFrame("Frame")
+        local f = CreateFrame("Frame", "GonkastUIPartyAuraFade")
+        local wait, moving = 0, false
         f:SetScript("OnUpdate", function(_, el)
+            wait = wait + el
+            if wait < 0.05 and not moving then return end
+            el, wait = moving and wait or math.min(wait, 1 / 30), 0
             if self.testing then return end
+            moving = false
             for _, m in ipairs(self.partyFade) do
                 local b = _G[m.button]
                 local want = (b and b:IsVisible() and b:IsMouseOver()) or m.hot:IsMouseOver()
@@ -510,9 +515,24 @@ local function Build(self)
                     local step = el / (want and FADE_IN or FADE_OUT)
                     m.alpha = want and math.min(1, m.alpha + step) or math.max(0, m.alpha - step)
                     m.holder:SetAlpha(m.alpha)
+                    moving = moving or m.alpha ~= t
                 end
             end
         end)
+        local function Grouped()
+            local on = IsInGroup() or UnitExists("party1")
+            f:SetShown(on and true or false)
+            if on then return end
+            moving = false
+            for _, m in ipairs(self.partyFade) do
+                m.alpha = 0
+                m.holder:SetAlpha(0)
+            end
+        end
+        f:RegisterEvent("GROUP_ROSTER_UPDATE")
+        f:RegisterEvent("PLAYER_ENTERING_WORLD")
+        f:SetScript("OnEvent", Grouped)
+        Grouped()
     end
 
     HideBlizzard(self)

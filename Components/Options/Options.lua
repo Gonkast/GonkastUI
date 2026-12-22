@@ -55,9 +55,7 @@ local function Text(parent, size, role, layer)
     return fs
 end
 
-local function SkinFile(name)
-    return C.SkinFile(name .. ".tga")
-end
+local SkinFile = C.SkinTga
 
 local function Inset(parent)
     local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")

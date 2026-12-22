@@ -44,9 +44,7 @@ local function Engine()
     if g then return g[1], g[2] end
 end
 
-local function SkinFile(name)
-    return C.SkinFile(name .. ".tga")
-end
+local SkinFile = C.SkinTga
 
 local function FontName()
     local face = C.FontFaces[C.FontSettings().face]

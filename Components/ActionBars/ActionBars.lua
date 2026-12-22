@@ -239,7 +239,8 @@ local KEY_SIZE = 12
 local CD_SIZE = 17
 local CD_LOW = 5000
 local CD_RED = { 1, 0.35, 0.25 }
-local cdButtons = {}
+local cdActive = {}
+local cdTicker
 
 local function CooldownText(btn)
     local cd = btn.cooldown
@@ -250,18 +251,27 @@ local function CooldownText(btn)
     C.StyleText(fs, CD_SIZE)
     C.Paint(fs, "title")
     btn.cdText = fs
-    cdButtons[#cdButtons + 1] = btn
+    local function Start()
+        cdActive[btn] = true
+        if cdTicker then cdTicker:Show() end
+    end
+    cd:HookScript("OnShow", Start)
+    for _, set in ipairs({ "SetCooldown", "SetCooldownFromDurationObject" }) do
+        if cd[set] then hooksecurefunc(cd, set, Start) end
+    end
+    Start()
 end
 
 local function CooldownTicker()
     local API, wait = ns.API, 0
-    local f = CreateFrame("Frame")
+    local f = CreateFrame("Frame", "GonkastUICooldownWatch")
+    cdTicker = f
     f:SetScript("OnUpdate", function(_, elapsed)
         wait = wait - elapsed
         if wait > 0 then return end
         wait = 0.1
         local now = GetTime() * 1000
-        for _, btn in ipairs(cdButtons) do
+        for btn in pairs(cdActive) do
             local cd = btn.cooldown
             local ok, shown = pcall(cd.IsShown, cd)
             if ok and API.IsSafeBool(shown) and shown then
@@ -271,11 +281,15 @@ local function CooldownTicker()
                     btn.cdLow = low
                     if low then btn.cdText:SetTextColor(CD_RED[1], CD_RED[2], CD_RED[3]) else C.Paint(btn.cdText, "title") end
                 end
-            elseif btn.cdLow then
-                btn.cdLow = false
-                C.Paint(btn.cdText, "title")
+            else
+                if btn.cdLow then
+                    btn.cdLow = false
+                    C.Paint(btn.cdText, "title")
+                end
+                if ok and API.IsSafeBool(shown) then cdActive[btn] = nil end
             end
         end
+        if not next(cdActive) then f:Hide() end
     end)
 end
 
@@ -933,9 +947,11 @@ local MOD_GEMS = {
 }
 local AWAY = "[vehicleui][overridebar][possessbar][shapeshift][bonusbar:5]"
 
+local lit = {}
 local function UpdateMods(self)
     local free = SecureCmdOptionParse(AWAY .. "1;0") ~= "1"
-    local bar, keys, lit = self.bar, self.modKeys, {}
+    local bar, keys = self.bar, self.modKeys
+    wipe(lit)
     if free then
         lit.shift = IsShiftKeyDown()
         lit.ctrl = IsControlKeyDown()
@@ -994,7 +1010,13 @@ local function BuildModGems(self)
         g.glow:SetVertexColor(tint[1], tint[2], tint[3])
         self.modGems[i] = g
     end
-    CreateFrame("Frame", "GonkastUIModGemWatch", self.bar):SetScript("OnUpdate", function() UpdateMods(self) end)
+    local wait = 0
+    CreateFrame("Frame", "GonkastUIModGemWatch", self.bar):SetScript("OnUpdate", function(_, el)
+        wait = wait + el
+        if wait < 0.05 then return end
+        wait = 0
+        UpdateMods(self)
+    end)
     self:ApplyModGems()
 end
 

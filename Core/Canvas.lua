@@ -47,6 +47,7 @@ C.Skin = function()
     return k
 end
 C.SkinFile = function(file, other) return MEDIA .. "Theme\\" .. (other or C.Skin()) .. "\\" .. file end
+C.SkinTga = function(name) return C.SkinFile(name .. ".tga") end
 C.Art = function(field)
     local d = ns.GetConfig("Skin")
     return d and d[field]
@@ -885,9 +886,4 @@ end
 C.Tint = function(fillName)
     local fe = C.Get(fillName)
     return fe and fe.color
-end
-
-C.SampleText = function(name)
-    local e = C.Get(name)
-    return e and e.text
 end

@@ -1081,8 +1081,13 @@ function UIManager:OnEnable()
   -- (e.g. creating a new tab) show it without going through our Show hook,
   -- which made messages appear twice. HideChatFrame leaves the Glass panel
   -- itself alone.
+  local watched = {}
   local function HideBlizzardFrame(smf)
     local chatFrame = smf.chatFrame
+    if chatFrame and not watched[chatFrame] then
+      watched[chatFrame] = true
+      chatFrame:HookScript("OnShow", function () self.hideDue = true end)
+    end
     if smf.state and smf.state.detached then return end -- a separate window, leave it
     -- A Details! window in it (Chat Tab Embed): shown with its tab
     if smf.state and smf.state.embedHost and chatFrame then
@@ -1131,13 +1136,18 @@ function UIManager:OnEnable()
   -- Start rendering
   self.timeElapsed = 0
   self.tickerFrame:SetScript("OnUpdate", function (_, elapsed)
-    for _, smf in pairs(self.state.frames) do
-      if smf.state and not smf.state.isCombatLog then
+    -- (at once when the game shows one, otherwise about 30 times a second)
+    self.hideElapsed = (self.hideElapsed or TABS_CHECK_EVERY) + elapsed
+    if self.hideDue or self.hideElapsed >= TABS_CHECK_EVERY then
+      self.hideDue, self.hideElapsed = nil, 0
+      for _, smf in pairs(self.state.frames) do
+        if smf.state and not smf.state.isCombatLog then
+          HideBlizzardFrame(smf)
+        end
+      end
+      for _, smf in pairs(self.state.temporaryFrames) do
         HideBlizzardFrame(smf)
       end
-    end
-    for _, smf in pairs(self.state.temporaryFrames) do
-      HideBlizzardFrame(smf)
     end
 
     -- Show the panel of the selected tab and hide all the others. Use the tab

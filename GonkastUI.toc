@@ -1,8 +1,8 @@
 ## Interface: 120100, 120105, 16001
 ## Title: |cfff06018Gonkast|r|cff60c43eUI|r
-## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, cast bars, bags, chat, radial menu, minimap, quest tracker, tooltips, game menu and 4 skins.
+## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, cast bars, bags, chat, radial menu, minimap, quest tracker, tooltips, game menu and 5 skins.
 ## Author: Gonkast
-## Version: 0.5.0
+## Version: 0.5.1
 ## Category: User Interface
 ## IconTexture: Interface\AddOns\GonkastUI\Media\addon_icon.tga
 ## OptionalDeps: Plumber, CombatMode

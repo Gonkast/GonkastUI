@@ -85,6 +85,34 @@ B.Hide = function(frame, how)
     if UnitAffectingCombat("player") then Run() else C_Timer.After(0, Run) end
 end
 
+local function NoMouse(f)
+    if InCombatLockdown() and f.IsProtected and f:IsProtected() then return end
+    if f.EnableMouse then pcall(f.EnableMouse, f, false) end
+end
+
+B.Quarantine = function(f)
+    if not f then return end
+    f.__gonkAlpha = true
+    f:SetAlpha(0)
+    f.__gonkAlpha = nil
+    NoMouse(f)
+    if f.__gonkQuarantined then return end
+    f.__gonkQuarantined = true
+    hooksecurefunc(f, "SetAlpha", function(s)
+        if s.__gonkAlpha then return end
+        s.__gonkAlpha = true
+        s:SetAlpha(0)
+        s.__gonkAlpha = nil
+    end)
+    hooksecurefunc(f, "EnableMouse", function(s, on)
+        if on and not s.__gonkMouse then
+            s.__gonkMouse = true
+            NoMouse(s)
+            s.__gonkMouse = nil
+        end
+    end)
+end
+
 local EDGE = 12
 local HIGH = { DIALOG = true, FULLSCREEN = true, FULLSCREEN_DIALOG = true, TOOLTIP = true }
 

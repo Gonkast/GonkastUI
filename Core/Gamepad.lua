@@ -202,16 +202,29 @@ local function PadTouched()
     return false
 end
 
+local boardKeys
+local function BoardKeys(bindings)
+    local list, seen = {}, {}
+    for _, group in ipairs({ MOVE_KEYS, bindings }) do
+        for _, binding in ipairs(group) do
+            local key = Pad.BoardKey(binding) or (#binding == 1 and binding)
+            key = key and (key:match("([^%-]+)$") or key)
+            if key and not key:find("^MOUSEWHEEL") and not seen[key] then
+                seen[key] = true
+                list[#list + 1] = key
+            end
+        end
+    end
+    return list
+end
+
 local function BoardTouched(bindings)
     if IsMouseButtonDown and IsMouseButtonDown() then return true end
     if IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() then return true end
     if not IsKeyDown then return false end
-    for _, list in ipairs({ MOVE_KEYS, bindings }) do
-        for _, binding in ipairs(list) do
-            local key = Pad.BoardKey(binding) or (#binding == 1 and binding)
-            key = key and (key:match("([^%-]+)$") or key)
-            if key and not key:find("^MOUSEWHEEL") and IsKeyDown(key) then return true end
-        end
+    boardKeys = boardKeys or BoardKeys(bindings)
+    for _, key in ipairs(boardKeys) do
+        if IsKeyDown(key) then return true end
     end
     return false
 end
@@ -219,7 +232,11 @@ end
 Pad.WatchDevice = function(bindings, changed)
     if not _G.C_GamePad then return end
     local wait, quiet = 0, 0
-    CreateFrame("Frame", "GonkastUIDeviceWatch", UIParent):SetScript("OnUpdate", function(_, el)
+    local watch = CreateFrame("Frame", "GonkastUIDeviceWatch", UIParent)
+    watch:RegisterEvent("UPDATE_BINDINGS")
+    watch:RegisterEvent("PLAYER_ENTERING_WORLD")
+    watch:SetScript("OnEvent", function() boardKeys = nil end)
+    watch:SetScript("OnUpdate", function(_, el)
         wait, quiet = wait + el, quiet + el
         if wait < 0.05 then return end
         wait = 0

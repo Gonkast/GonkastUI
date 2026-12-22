@@ -15,33 +15,7 @@ local RESTED_COLOR = { 0.30, 0.55, 0.95 }
 local HONOR_COLOR = { 0.85, 0.28, 0.22 }
 local SPAN = 100
 
-local function NoMouse(f)
-    if InCombatLockdown() and f.IsProtected and f:IsProtected() then return end
-    if f.EnableMouse then pcall(f.EnableMouse, f, false) end
-end
-
-local function Quarantine(f)
-    if not f then return end
-    f.__gonkAlpha = true
-    f:SetAlpha(0)
-    f.__gonkAlpha = nil
-    NoMouse(f)
-    if f.__gonkQuarantined then return end
-    f.__gonkQuarantined = true
-    hooksecurefunc(f, "SetAlpha", function(s)
-        if s.__gonkAlpha then return end
-        s.__gonkAlpha = true
-        s:SetAlpha(0)
-        s.__gonkAlpha = nil
-    end)
-    hooksecurefunc(f, "EnableMouse", function(s, on)
-        if on and not s.__gonkMouse then
-            s.__gonkMouse = true
-            NoMouse(s)
-            s.__gonkMouse = nil
-        end
-    end)
-end
+local Quarantine = ns.Blizzard.Quarantine
 
 local function XPState()
     local level = UnitLevel("player")

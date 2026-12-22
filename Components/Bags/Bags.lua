@@ -81,7 +81,7 @@ end
 local function ItemInfo(link) return ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(link) end
 local function ItemInstant(id) return ((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant)(id) end
 
-local function SkinFile(name) return C.SkinFile(name .. ".tga") end
+local SkinFile = C.SkinTga
 
 local function Text(parent, size, role, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY")

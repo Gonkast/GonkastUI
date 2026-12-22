@@ -41,9 +41,7 @@ local EDGE, INSET = 18, 5
 local BAR_H, BAR_Y, BAR_ROOM = 3, 2, 4
 local SHADOW_EDGE, SHADOW_OUT = 32, 18
 
-local function SkinFile(name)
-    return C.SkinFile(name .. ".tga")
-end
+local SkinFile = C.SkinTga
 
 local function BuildFrame(self, tt)
     local shadow = CreateFrame("Frame", nil, tt, "BackdropTemplate")

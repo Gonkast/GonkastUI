@@ -20,7 +20,7 @@ local CONTEXT = {
 }
 local HOVER = {
     GonkastUIActionBar = "bars", GonkastUIActionBar2 = "bars", GonkastUIPetBar = "bars", GonkastUIStanceBar = "bars", GonkastUIPlayerFrame = "player",
-    GonkastUIPetFrame = "pet", GonkastUIAurasHot = "buffs", GonkastUITrackerHot = "tracker", GonkGlassFrame = "chat", BirdyPerch = "birdy",
+    GonkastUIPetFrame = "pet", GonkastUIAurasHot = "buffs", GonkastUITrackerHot = "tracker", GonkGlassFrame = "chat",
 }
 local SPLIT = { GonkastUITargetAurasGroup = true, GonkastUITotGroup = true, GonkastUITargetCastGroup = true }
 local SPLIT_HOVER = { "GonkastUITargetFrame", "GonkastUIToTFrame" }
@@ -91,6 +91,7 @@ local function Hovered(parts)
     for n, part in pairs(HOVER) do
         if parts[part] and Over(_G[n], BARS[n] and REACH) then return true end
     end
+    if parts.player and parts.birdy ~= false and Over(_G.BirdyPerch) then return true end
     local layout = ns.Canvas.Layout()
     if parts.player and layout == "split" then
         for _, n in ipairs(SPLIT_HOVER) do
@@ -199,6 +200,12 @@ local function ShowMap(on)
     end
 end
 
+local BIRD_LEVEL = 100
+local function Lower(f, level)
+    f:SetFrameStrata("LOW")
+    f:SetFrameLevel(level)
+end
+
 local bird
 local function FindBird()
     local perch = _G.BirdyPerch
@@ -208,11 +215,13 @@ local function FindBird()
         if f:GetObjectType() == "PlayerModel" then bird = { perch = perch, model = f } break end
     end
     if not bird then return bird end
+    Lower(perch, BIRD_LEVEL)
     for _, f in ipairs({ UIParent:GetChildren() }) do
         if not (f.IsForbidden and f:IsForbidden()) and f:GetObjectType() == "Button" and not f:GetName() then
             local ok, _, to = pcall(f.GetPoint, f, 1)
             if ok and to == perch then
                 bird.icon = f
+                Lower(f, BIRD_LEVEL + 10)
                 f:HookScript("OnShow", function() if bird.away then f:Hide() end end)
                 break
             end
@@ -285,8 +294,8 @@ local function Apply(self, a)
         self.chatTouched = chat < 1
         for _, cf in ipairs(ChatFrames()) do cf:SetAlpha(chat) end
     end
-    FadeBird(self.birdBusy and 1 or (parts.birdy ~= false and a or 1) * d * u)
     a = (parts.player and a or 1) * d * u
+    FadeBird((self.birdBusy or parts.birdy == false) and 1 or a)
     local m = PlayerModel()
     if m then
         m:SetAlpha(a)
@@ -339,6 +348,7 @@ M.OnEnable = function(self)
     self.corner = 1
     self.open = {}
     self.lastWanted = GetTime()
+    FindBird()
     local f = CreateFrame("Frame")
     local acc = 0
     f:SetScript("OnUpdate", function(_, elapsed)

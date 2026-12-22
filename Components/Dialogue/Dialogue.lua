@@ -7,12 +7,13 @@ M.defaults = { profile = { npc = true, birdy = true, scale = 0.75 } }
 local C = ns.Canvas
 local API = ns.API
 local SHADE = "Interface\\AddOns\\" .. Addon .. "\\Media\\FX\\dialogue_shade.tga"
-local SLICE, PAD_X, PAD_Y = 28, 34, 24
+local SLICE, PAD_X, PAD_Y, DIM = 28, 34, 24, 0.91
 local MID, WIDTH, HEIGHT, SIZE, SPACING = 960, 640, 96, 19, 3
 local NPC_Y, BIRDY_Y = 500, 300
 local IN, OUT, LENGTH, PACE = 0.35, 0.6, 30, 45
 local LINGER, CUT = 1, 2000
 local SHOW, CENTERED = 30, 10
+local READ, GLANCE, SHORTEST = 20, 1.5, 2.5
 local REQUEST = "TALKINGHEAD_REQUESTED"
 
 local function Leave(f) if f:IsShown() then f.leaving = true end end
@@ -53,7 +54,10 @@ local function Tick(f, dt)
     end
     if f.left then
         f.left = f.left - dt
-        if f.left <= 0 then f.left, f.leaving = nil, true end
+        if f.left <= 0 and not (f.close and f.box:IsMouseOver()) then
+            f.left, f.leaving = nil, true
+            if f.close then f.close() end
+        end
     end
     if f.leaving then
         f.v = f.v - dt / OUT
@@ -85,6 +89,7 @@ local function Build(name, group, anchor, piece)
     end)
     local shade = box:CreateTexture(nil, "BACKGROUND")
     shade:SetTexture(SHADE)
+    shade:SetAlpha(DIM)
     if shade.SetTextureSliceMargins then shade:SetTextureSliceMargins(SLICE, SLICE, SLICE, SLICE) end
     shade:SetPoint("TOPLEFT", box, "TOPLEFT", -PAD_X, PAD_Y)
     shade:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", PAD_X, -PAD_Y)
@@ -222,6 +227,12 @@ end
 
 M.HasBirdy = function() return Bubble() ~= nil and Bubble().text ~= nil end
 
+local function ReadingTime(text)
+    local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+    local k = _G.BirdyDB and _G.BirdyDB.bubbleTime
+    return math.max(SHORTEST, GLANCE + strlenutf8(plain) / READ) * (API.IsSafeNumber(k) and k or 1)
+end
+
 local function BirdySays(self)
     local bub = Bubble()
     if not (self.db.profile.birdy and bub:IsVisible()) then return end
@@ -233,6 +244,7 @@ local function BirdySays(self)
     Say(self.birdy, not text:find("^|cffffd100") and "Birdy" or nil, text, {
         color = (r < 0.99 or g < 0.99 or b < 0.99) and { r, g, b } or nil,
         font = font ~= self.birdyFont and font or nil,
+        stay = ReadingTime(text),
     })
 end
 
@@ -250,6 +262,7 @@ end
 local function BuildBirdy(self)
     local bub = Bubble()
     self.birdy = Build("GonkastUIBirdy", "BirdyDialogueGroup", "TOP", "birdy")
+    self.birdy.close = function() if self.db.profile.birdy then bub:Hide() end end
     self.birdyFont = bub.text:GetFont()
     self.birdy.box:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     self.birdy.box:SetScript("OnClick", function(_, button)

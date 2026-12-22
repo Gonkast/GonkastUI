@@ -1146,7 +1146,7 @@ local function BuildHides(self, page, col)
         { "pet", "Pet frame" }, { "buffs", layout == "plates" and "Top-right buffs" or "Buffs and debuffs" },
         layout == "plates" and { "feet", "Buffs at your feet" } or false,
         { "tracker", "Quest tracker" }, { "chat", "Chat" }, { "minimap", "Minimap" }, { "micro", "Menu buttons" },
-        _G.BirdyPerch and { "birdy", "Birdy" } or false,
+        _G.BirdyPerch and { "birdy", "Birdy, with your frame" } or false,
     }, function(it)
         return Check(self, page, it[2], function() return p.parts[it[1]] ~= false end,
             function(v) p.parts[it[1]] = v; m:Reapply() end)

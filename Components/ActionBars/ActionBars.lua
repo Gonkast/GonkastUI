@@ -5,6 +5,7 @@ M.label = "Action bar"
 M.standDowns = { "MyCustomFrames", "Bartender4", "Dominos", "ConsolePort_Bar" }
 M.defaults = { profile = {
     pages = 3,
+    modGems = true,
 } }
 
 local C = ns.Canvas
@@ -49,9 +50,42 @@ local STANCE_PAGES = {
     WARRIOR = ns.IsForever and { battle = 7, def = 8, berserker = 9 } or nil,
 }
 
-local function PageDriver()
+local MODS = {
+    { cond = "[mod:shift,mod:ctrl,mod:alt]", keys = "ALT-CTRL-SHIFT-", number = 8 },
+    { cond = "[mod:ctrl,mod:alt]", keys = "ALT-CTRL-", number = 7 },
+    { cond = "[mod:shift,mod:alt]", keys = "ALT-SHIFT-", number = 6, page = 6 },
+    { cond = "[mod:shift,mod:ctrl]", keys = "CTRL-SHIFT-", number = 5, page = 5 },
+    { cond = "[mod:alt]", keys = "ALT-", number = 4, page = 4 },
+    { cond = "[mod:ctrl]", keys = "CTRL-", number = 3, page = 3 },
+    { cond = "[mod:shift]", keys = "SHIFT-", number = 2, page = 2 },
+}
+
+local function ExtraPages()
+    if _G.MultiBar5 and _G.MultiBar6 then return 13, 14 end
+    local _, class = UnitClass("player")
+    local used, free = { [10] = class == "DRUID" }, {}
+    for _, page in pairs(STANCE_PAGES[class] or {}) do used[page] = true end
+    for page = 10, 7, -1 do
+        if not used[page] then free[#free + 1] = page end
+    end
+    return free[1], free[2]
+end
+
+local function ModConditions(field)
+    local s = ""
+    for _, m in ipairs(MODS) do
+        if m.page then s = s .. m.cond .. m[field] .. ";" end
+    end
+    return s
+end
+
+local function PageDriver(dynamic)
     local _, class = UnitClass("player")
     local s = "[vehicleui][overridebar][possessbar][shapeshift]possess;[bonusbar:5]dragon;"
+    if dynamic then
+        MODS[2].page, MODS[1].page = ExtraPages()
+        s = s .. ModConditions("page")
+    end
     for i = 2, 6 do s = s .. ("[bar:%d]%d;"):format(i, i) end
     local idx, pages = STANCE_INDEX[class], STANCE_PAGES[class]
     if idx and pages then
@@ -211,13 +245,17 @@ local function CooldownTicker()
         local now = GetTime() * 1000
         for _, btn in ipairs(cdButtons) do
             local cd = btn.cooldown
-            if cd:IsShown() then
-                local start, dur = cd:GetCooldownTimes()
-                local low = API.IsSafeNumber(start) and API.IsSafeNumber(dur) and dur > 0 and start + dur - now < CD_LOW
+            local ok, shown = pcall(cd.IsShown, cd)
+            if ok and API.IsSafeBool(shown) and shown then
+                local okT, start, dur = pcall(cd.GetCooldownTimes, cd)
+                local low = okT and API.IsSafeNumber(start) and API.IsSafeNumber(dur) and dur > 0 and start + dur - now < CD_LOW
                 if low ~= btn.cdLow then
                     btn.cdLow = low
                     if low then btn.cdText:SetTextColor(CD_RED[1], CD_RED[2], CD_RED[3]) else C.Paint(btn.cdText, "title") end
                 end
+            elseif btn.cdLow then
+                btn.cdLow = false
+                C.Paint(btn.cdText, "title")
             end
         end
     end)
@@ -391,7 +429,7 @@ local function MakePetButton(bar, i)
     local ft = over:CreateTexture(nil, "ARTWORK")
     ft:SetAllPoints(over)
     C.ApplyTexture(ft, PET_FRAME)
-    b.over = over
+    b.gkOver = over
     if b.HotKey then
         b.HotKey:SetParent(over)
         b.HotKey:SetDrawLayer("OVERLAY")
@@ -463,7 +501,17 @@ local function ReassignBindings(self)
             if key and key ~= "" then SetOverrideBindingClick(self.bar, false, key, b:GetName()) end
         end
     end
-    if _G.GonkastUIPageUp and _G.GonkastUIPageDown then
+    if self.dynamic then
+        for i, btn in ipairs(self.buttons) do
+            for _, key in ipairs({ GetBindingKey("ACTIONBUTTON" .. i) }) do
+                if key ~= "" and not key:find("^%u+%-.") then
+                    for _, m in ipairs(MODS) do
+                        SetOverrideBindingClick(self.bar, false, m.keys .. key, btn:GetName(), "Keybind")
+                    end
+                end
+            end
+        end
+    elseif _G.GonkastUIPageUp and _G.GonkastUIPageDown then
         SetOverrideBindingClick(self.bar, true, "ALT-MOUSEWHEELUP", "GonkastUIPageDown", "LeftButton")
         SetOverrideBindingClick(self.bar, true, "ALT-MOUSEWHEELDOWN", "GonkastUIPageUp", "LeftButton")
     end
@@ -498,10 +546,10 @@ local function PageFade(self)
 end
 
 local function DimEmpty(self, btn)
-    if not btn.over then return end
+    if not btn.gkOver then return end
     local a = (self.dragging or btn:HasAction()) and 1 or EMPTY_DIM
     btn:SetAlpha(a)
-    btn.over:SetAlpha(a)
+    btn.gkOver:SetAlpha(a)
     if btn.slotBg then btn.slotBg:SetAlpha(a) end
 end
 
@@ -576,12 +624,75 @@ local function BuildPeek(self)
     self.peek = peek
 end
 
+local MOD_GEMS = {
+    { key = "S", x = -24, y = 42, color = { 0.42, 0.72, 1 }, down = function() return IsShiftKeyDown() end },
+    { key = "C", x = 0, y = 54, color = { 0.45, 1, 0.5 }, down = function() return IsControlKeyDown() end },
+    { key = "A", x = 24, y = 42, color = { 1, 0.62, 0.25 }, down = function() return IsAltKeyDown() end },
+}
+local MOD_GEM_SIZE, MOD_KEY_SIZE, MOD_KEY_DROP = 32, 9, 20
+
+local function UpdateMods(self)
+    local number = tonumber((SecureCmdOptionParse(self.modNumber))) or 0
+    local held = number > 0
+    for _, g in ipairs(self.modGems or {}) do
+        local on = held and g.down() and true or false
+        g.empty:SetShown(not on)
+        g.full:SetShown(on)
+        g.gem:SetShown(on)
+        g.glow:SetShown(on)
+        if on then g.text:SetTextColor(g.color[1], g.color[2], g.color[3]) else C.Paint(g.text, "sub") end
+    end
+    if self.pageText then
+        self.pageText:SetText(held and number or GetActionBarPage and GetActionBarPage() or 1)
+        C.Paint(self.pageText, held and "title" or "text")
+    end
+end
+
+M.ApplyModGems = function(self)
+    for _, g in ipairs(self.modGems or {}) do g:SetShown(self.db.profile.modGems ~= false) end
+end
+
+local function BuildModGems(self)
+    self.modNumber = "[vehicleui][overridebar][possessbar][shapeshift][bonusbar:5]0;" .. ModConditions("number") .. "0"
+    local pm = C.Get("actionbar-page-medallion")
+    if not pm then return end
+    self.modGems = {}
+    for i, d in ipairs(MOD_GEMS) do
+        local k = MOD_GEM_SIZE
+        local g = CreateFrame("Frame", nil, self.bar)
+        g:SetFrameLevel(self.bar:GetFrameLevel() + 7)
+        C.Place(g, nil, self.bar, { x = pm.x + pm.w / 2 + d.x - k / 2, y = pm.y + pm.h / 2 + d.y - k / 2, w = k, h = k })
+        local function Layer(file, draw, sub)
+            local t = g:CreateTexture(nil, draw, nil, sub)
+            t:SetAllPoints(g)
+            t:SetTexture(C.SkinFile("combat\\" .. file .. ".tga"))
+            return t
+        end
+        C.GemShadow(g, k)
+        g.empty = Layer("combo_empty_base", "ARTWORK", 0)
+        g.full = Layer("combo_filled_base", "ARTWORK", 1)
+        g.gem = Layer("combo_filled_gem_white_tintable", "ARTWORK", 2)
+        g.glow = Layer("combo_filled_glow", "OVERLAY", 0)
+        g.glow:SetBlendMode("ADD")
+        g.gem:SetVertexColor(d.color[1], d.color[2], d.color[3])
+        g.glow:SetVertexColor(d.color[1], d.color[2], d.color[3])
+        g.text = g:CreateFontString(nil, "OVERLAY")
+        C.StyleText(g.text, MOD_KEY_SIZE)
+        g.text:SetPoint("CENTER", g, "CENTER", 0, -MOD_KEY_DROP)
+        g.text:SetText(d.key)
+        g.color, g.down = d.color, d.down
+        self.modGems[i] = g
+    end
+    self:ApplyModGems()
+end
+
 local function UpdatePage(self)
     local page = GetActionBarPage and GetActionBarPage() or 1
     if self.lastPage and page ~= self.lastPage then PageFade(self) end
     self.lastPage = page
     if self.peek and self.peek:IsShown() then UpdatePeek(self) end
     if self.pageText then self.pageText:SetText(page) end
+    if self.dynamic then UpdateMods(self) end
     for i, dot in ipairs(self.dots) do
         local on = (i == page)
         dot:SetAlpha(on and 1 or 0.35)
@@ -844,7 +955,7 @@ local function BuildPaged(self, g)
             btn:SetState(0, "action", i)
             if i == NUM then for k = 16, 18 do btn:SetState(k, "custom", EXIT_BUTTON) end end
             btn:UpdateConfig(ButtonConfig(i))
-            btn:SetAttribute("checkselfcast", true)
+            btn:SetAttribute("checkselfcast", not self.dynamic)
             btn:SetAttribute("unlockedpreventdrag", true)
             btn:SetAttribute("buttonlock", GetCVarBool and GetCVarBool("lockActionBars") or nil)
             local nt = btn:GetNormalTexture()
@@ -860,7 +971,7 @@ local function BuildPaged(self, g)
             end
             local over = C.Frame(bar, "action-" .. i)
             over:SetFrameLevel(btn:GetFrameLevel() + 3)
-            btn.over = over
+            btn.gkOver = over
             RaiseArrow(btn, over)
             local frameTex = C.Image(over, "action-" .. i .. "-frame", "ARTWORK")
             if frameTex then C.InnerShadow(over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex, "ARTWORK", -1) end
@@ -973,7 +1084,7 @@ local function BuildPaged(self, g)
         end)
     end
 
-    RegisterStateDriver(bar, "page", PageDriver())
+    RegisterStateDriver(bar, "page", PageDriver(self.dynamic))
     RegisterStateDriver(bar, "visibility", "[petbattle] hide; show")
     for _, btn in ipairs(self.buttons) do btn:UpdateAction() end
 end
@@ -1181,6 +1292,7 @@ M.OnEnable = function(self)
     end
     local g = C.Group("ActionBarGroup", "BOTTOM")
     local mode = C.BarMode()
+    self.dynamic = mode == "dynamic"
     if mode == "stacked" then BuildStacked(self, g)
     else BuildPaged(self, g) end
 
@@ -1196,15 +1308,16 @@ M.OnEnable = function(self)
         end)
     end
     if mode == "pad" and ns.Pad then UseSticks(self) end
+    if self.dynamic then BuildModGems(self) end
     CooldownTicker()
     ReassignBindings(self)
     UpdatePage(self)
 
     local paged = mode ~= "stacked"
     if paged then
-        BuildPeek(self)
+        if not self.dynamic then BuildPeek(self) end
         LAB.RegisterCallback(self, "OnButtonUpdate", function(_, btn)
-            if btn.over and btn:GetParent() == self.bar then DimEmpty(self, btn) end
+            if btn.gkOver and btn:GetParent() == self.bar then DimEmpty(self, btn) end
         end)
         DimAll(self)
     end
@@ -1227,7 +1340,8 @@ M.OnEnable = function(self)
             self.dragging = event == "ACTIONBAR_SHOWGRID"
             if paged then DimAll(self) end
         elseif event == "MODIFIER_STATE_CHANGED" then
-            if paged and (key == "LALT" or key == "RALT") then ShowPeek(self, down == 1) end
+            if self.dynamic then UpdateMods(self)
+            elseif paged and (key == "LALT" or key == "RALT") then ShowPeek(self, down == 1) end
         elseif event == "ACTIONBAR_SLOT_CHANGED" then
             if self.peek and self.peek:IsShown() then UpdatePeek(self) end
         else UpdatePage(self) end

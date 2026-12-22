@@ -1,4 +1,5 @@
 local Core, Constants, Utils = unpack(select(2, ...).Chat)
+local EscClose = select(2, ...).EscClose
 local Whispers = Core:GetModule("Whispers")
 
 local LSM = Core.Libs.LSM
@@ -1925,7 +1926,7 @@ local function CreateList()
       if self.away > LIST_HIDE_AFTER then self:Hide() end
     end
   end)
-  table.insert(_G.UISpecialFrames, "GonkGlassWhisperList")
+  EscClose("GonkGlassWhisperList")
   list:Hide()
 end
 

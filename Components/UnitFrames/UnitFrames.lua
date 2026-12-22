@@ -151,7 +151,7 @@ local function BuildGems(p, b)
         local g = CreateFrame("Frame", nil, b)
         g:SetFrameLevel(b:GetFrameLevel() + 6)
         C.Place(g, nil, b, { x = e.x + e.w / 2 - size / 2, y = e.y + e.h / 2 - size / 2, w = size, h = size })
-        GemLayer(g, "combo_empty", "shadow_outer", "BACKGROUND", 0):SetAlpha(C.ShadowAlpha())
+        C.GemShadow(g, size)
         g.empty = GemLayer(g, "combo_empty", "base", "ARTWORK", 0)
         g.full = GemLayer(g, "combo_filled", "base", "ARTWORK", 1)
         g.gem = GemLayer(g, "combo_filled", "gem_white_tintable", "ARTWORK", 2)
@@ -243,6 +243,14 @@ local function BuildPortrait(b, p)
     end
     p.ring = C.Image(ringLayer, "player-portrait-frame", "ARTWORK")
     p.faction = C.Image(ringLayer, "player-faction", "OVERLAY")
+    do
+        local rest = ringLayer:CreateTexture(nil, "OVERLAY", nil, 2)
+        rest:SetTexture(C.STATUS_ICONS.resting)
+        rest:SetSize(26, 26)
+        rest:SetPoint("TOPRIGHT", p.ring or ringLayer, "TOPRIGHT", -4, -4)
+        rest:Hide()
+        p.rest = rest
+    end
     return pf, he, ringLayer
 end
 
@@ -281,18 +289,6 @@ M.ScalePlateText = function(t)
         if fs then C.TextScale(fs, 1 / M.PLATE_K) end
     end
 end
-M.PlateGems = function(p, b)
-    local size, gap = 18, 4.5
-    for i, t in ipairs(p.combo) do
-        local cx, cy = 1164 + size / 2 + (i - 1) * (size + gap), 868
-        for _, r in ipairs({ p.gems and p.gems[i] or t }) do
-            local w, h = r:GetSize()
-            local k = size / (p.gems and GEM_SIZE or h)
-            C.Place(r, nil, b, { x = cx - w * k / 2, y = cy - h * k / 2, w = w * k, h = h * k })
-        end
-    end
-end
-
 local function BuildPlayer(self)
     local g = C.Group("PlayerGroup", "BOTTOM")
     local layout = C.Layout()
@@ -324,7 +320,6 @@ local function BuildPlayer(self)
         if t then p.combo[i] = t end
     end
     if self.db.profile.comboStyle ~= "classic" and ns.GetConfig("CombatArt") then BuildGems(p, b) end
-    if plates then M.PlateGems(p, b) end
     if corner then
         for _, r in ipairs({ p.healthL, p.powerL, p.nameL }) do if r then r:Hide() end end
         local dx, dy = CornerPlayerShift()
@@ -373,6 +368,12 @@ local function UpdatePlayerPower(p)
 end
 
 local PULSE_TIME, PULSE_SCALE, PULSE_FLASH = 0.55, 1.16, 0.8
+M.PvPOn = function(unit)
+    if UnitIsPVP and API.SafeBool(UnitIsPVP, unit) then return true end
+    local war = unit == "player" and C_PvP and C_PvP.IsWarModeDesired
+    return war and API.SafeBool(war) and true or false
+end
+
 local function CombatPulse(p, on)
     if not (p.pulse or on) then return end
     local pulse = p.pulse
@@ -433,6 +434,7 @@ local function UpdateFactionBadge(p, inCombat, unit)
         key = faction == "Alliance" and "badges/icon_badges_alliance" or faction == "Horde" and "badges/icon_badges_horde"
         if key then
             C.ApplyTexture(p.faction, key)
+            if M.PvPOn(unit) then p.faction:SetTexture(ns.Icons.Badges[faction:lower() .. "PvP"]) end
             C.Place(p.faction, "player-faction")
         end
     end
@@ -440,7 +442,10 @@ local function UpdateFactionBadge(p, inCombat, unit)
     CombatPulse(p, inCombat and true or false)
     if p.faction.shadow then
         p.faction.shadow:SetShown(key and not inCombat and true or false)
-        p.faction.shadow:SetAlpha(C.ShadowAlpha())
+        C.FadeWithShadow(p.faction, p.faction:GetAlpha())
+    end
+    if p.rest then
+        p.rest:SetShown(unit == "player" and not inCombat and IsResting and API.SafeBool(IsResting) and true or false)
     end
 end
 
@@ -685,6 +690,22 @@ M.ClassLayer = function(b)
     return tex
 end
 
+local function MakeTargetMark(b, x, y, size)
+    local tex = M.ClassLayer(b)
+    C.Place(tex, nil, nil, { x = x - size / 2, y = y - size / 2, w = size, h = size })
+    tex:SetTexture(C.RAID_ICONS)
+    return tex
+end
+
+local function UpdateTargetMark(t)
+    if not (t and t.mark) then return end
+    local shown = UnitExists("target") and C.PaintRaidMark(t.mark, "target") or false
+    if not shown then t.mark:Hide() end
+    if t.faction then
+        C.FadeWithShadow(t.faction, shown and 0 or 1)
+    end
+end
+
 local function BuildSplitTarget(self)
     local p = self.player
     local box = Box({ "player-name-right", "player-health-right", "player-power-right" })
@@ -696,6 +717,8 @@ local function BuildSplitTarget(self)
     t.manaColor = p.manaColor
     t.hostile = C.Tint("target-health-fill") or { 0.53, 0.13, 0.1 }
     t.friendly = C.Tint("player-health-left-fill") or { 0.27, 0.46, 0.16 }
+    local hr = C.Get("player-health-right-frame")
+    if hr then t.mark = MakeTargetMark(b, hr.x + hr.w + 18, hr.y + hr.h / 2, 30) end
     self.target = t
     MoveErrors()
 end
@@ -705,6 +728,7 @@ local function ShowSplitSide(t, shown)
         if bar then bar:SetShown(shown) end
     end
     if t.name then t.name:SetShown(shown) end
+    if not shown and t.mark then t.mark:Hide() end
 end
 
 local function ClearSplitTarget(t)
@@ -736,6 +760,10 @@ local function BuildCornerTarget(self)
     t.hostile = C.Tint("target-health-fill") or { 0.53, 0.13, 0.1 }
     t.friendly = C.Tint("player-health-left-fill") or { 0.27, 0.46, 0.16 }
     BuildPortrait(b, t)
+    if not plates then
+        local pf = C.Get("player-faction")
+        t.mark = MakeTargetMark(b, pf and (pf.x + pf.w / 2) or 960, pf and (pf.y + pf.h / 2) or 904.5, 38)
+    end
     local dx, dy = CornerTargetShift()
     if plates then M.ScalePlateText(t) else C.Shift(g, dx, dy, "TOPRIGHT") end
     self.target = t
@@ -758,6 +786,8 @@ local function BuildTarget(self)
     end
     t.health, t.name = t.normal.health, t.normal.name
     t.class = M.ClassLayer(b)
+    local th, tn = C.Get("target-health-frame"), C.Get("target-name")
+    if th then t.mark = MakeTargetMark(b, th.x + th.w / 2, (tn and tn.y or (th.y - 20)) - 16, 26) end
     t.hostile = C.Tint("target-health-fill") or { 0.53, 0.13, 0.1 }
     t.friendly = C.Tint("player-health-left-fill") or { 0.27, 0.46, 0.16 }
     self.target = t
@@ -772,14 +802,27 @@ local function TargetIsBoss()
     return ok and API.IsSafeString(cls) and cls == "worldboss" or false
 end
 
+local QUEST_BADGE = 48
 local function UpdateTargetBadge(t)
     if not (t and t.faction) then return end
     if not t.plates then return UpdateFactionBadge(t, nil, "target") end
     if API.SafeBool(UnitIsPlayer, "target") then return UpdateFactionBadge(t, false, "target") end
     local ok, cls = pcall(UnitClassification, "target")
     cls = TargetIsBoss() and "worldboss" or ok and API.IsSafeString(cls) and cls or nil
-    C.ClassEmblem(t.faction, cls, C.Get("player-faction"))
+    local e, names = C.Get("player-faction"), ns:GetModule("NamePlates", true)
+    if e and names and names.TargetQuest and names:TargetQuest() then
+        local k = QUEST_BADGE
+        C.Emblem(t.faction, "quest", { x = e.x + (e.w - k) / 2, y = e.y + (e.h - k) / 2, w = k, h = k }, ns.Icons.Status.quest)
+        t.faction:Show()
+    else
+        C.ClassEmblem(t.faction, cls, e)
+    end
     if t.faction.shadow then t.faction.shadow:Hide() end
+    if t.rest then t.rest:Hide() end
+end
+
+M.RefreshTargetBadge = function(self)
+    if self.target and self.target.plates and UnitExists("target") then UpdateTargetBadge(self.target) end
 end
 
 local function SetTargetMode(t, boss)
@@ -810,9 +853,11 @@ end
 local function UpdateTargetInfo(t)
     if not UnitExists("target") then
         if t and t.split then ClearSplitTarget(t) end
+        UpdateTargetMark(t)
         return
     end
     if t.split then ShowSplitSide(t, true) end
+    UpdateTargetMark(t)
     local isBoss = t.boss and TargetIsBoss()
     SetTargetMode(t, isBoss)
     local fs = t.name
@@ -1036,7 +1081,10 @@ M.SetSeal = function(tex, key)
         if not tex.shadow then tex.shadow = C.Shadow(tex:GetParent(), tex, key) end
     end
     tex:SetShown(key and true or false)
-    if tex.shadow then tex.shadow:SetShown(key and true or false) end
+    if tex.shadow then
+        tex.shadow:SetShown(key and true or false)
+        C.FadeWithShadow(tex, tex:GetAlpha())
+    end
 end
 
 M.PartyPieces = function(u, pre)
@@ -1177,7 +1225,8 @@ UpdatePartyMember = function(u)
         local seal = ok and API.IsSafeString(role) and (u.seals or ROLE_SEAL)[role]
         M.SetSeal(u.role, seal or nil)
     end
-    M.SetSeal(u.leader, API.SafeBool(UnitIsGroupLeader, unit) and "roles/role_leader" or nil)
+    M.SetSeal(u.leader, API.SafeBool(UnitIsGroupLeader, unit) and "roles/role_leader"
+        or (UnitIsGroupAssistant and API.SafeBool(UnitIsGroupAssistant, unit) and "roles/role_assistant") or nil)
 end
 
 local function UpdateParty(self)
@@ -1890,16 +1939,18 @@ M.OnEnable = function(self)
     local f = CreateFrame("Frame")
     self.events = f
     f:RegisterUnitEvent("UNIT_TARGET", "target")
-    for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE",
+    for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "RAID_TARGET_UPDATE", "GROUP_ROSTER_UPDATE",
                           "PARTY_LEADER_CHANGED", "PLAYER_ROLES_ASSIGNED", "UPDATE_SHAPESHIFT_FORM",
                           "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-                          "PLAYER_FOCUS_CHANGED", "UNIT_PET",
+                          "PLAYER_UPDATE_RESTING", "PLAYER_FLAGS_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_PET",
                           "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "UNIT_TARGETABLE_CHANGED" }) do
         pcall(f.RegisterEvent, f, ev)
     end
     f:SetScript("OnEvent", function(_, event, unit)
         if event == "PLAYER_ENTERING_WORLD" then
             self:Refresh()
+        elseif event == "RAID_TARGET_UPDATE" then
+            UpdateTargetMark(self.target)
         elseif event == "PLAYER_TARGET_CHANGED" then
             UpdateTargetInfo(self.target)
             UpdatePortrait(self.player)
@@ -1924,6 +1975,8 @@ M.OnEnable = function(self)
         elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
             UpdateFactionBadge(self.player, event == "PLAYER_REGEN_DISABLED")
             if event == "PLAYER_REGEN_ENABLED" then AfterCombat(self) end
+        elseif event == "PLAYER_UPDATE_RESTING" or (event == "PLAYER_FLAGS_CHANGED" and unit == "player") then
+            UpdateFactionBadge(self.player)
         elseif event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_SPECIALIZATION_CHANGED" then
             UpdatePlayerPower(self.player); UpdateCombo(self.player)
         elseif event == "UNIT_TARGET" then

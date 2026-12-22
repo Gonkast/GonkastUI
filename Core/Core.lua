@@ -5,6 +5,38 @@ ns.callbacks = LibStub("CallbackHandler-1.0"):New(ns, nil, nil, false)
 ns.Hider = CreateFrame("Frame"); ns.Hider:Hide()
 ns.Noop = function() end
 
+local escWaiting = {}
+local escEvents = CreateFrame("Frame")
+local function EscReady(f)
+    f:EnableKeyboard(true)
+    f:SetPropagateKeyboardInput(true)
+end
+local function EscLater(f)
+    escWaiting[f] = true
+    escEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+end
+escEvents:SetScript("OnEvent", function(self)
+    self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    for f in pairs(escWaiting) do EscReady(f) end
+    wipe(escWaiting)
+end)
+ns.EscClose = function(f)
+    if type(f) == "string" then f = _G[f] end
+    if not f or f.escClose then return end
+    f.escClose = true
+    f:HookScript("OnKeyDown", function(self, key)
+        if key ~= "ESCAPE" or not self:IsShown() then return end
+        if not InCombatLockdown() then
+            self:SetPropagateKeyboardInput(false)
+            C_Timer.After(0, function()
+                if InCombatLockdown() then EscLater(self) else self:SetPropagateKeyboardInput(true) end
+            end)
+        end
+        self:Hide()
+    end)
+    if InCombatLockdown() then EscLater(f) else EscReady(f) end
+end
+
 _G[Addon] = ns
 
 ns.SETTINGS_VERSION = 1
@@ -308,11 +340,11 @@ ns.SlashCommand = function(self, input)
     elseif cmd == "bars" then
         if arg == "pad" and not _G.ConsolePort then
             self:Print("Action bars: the controller layout needs ConsolePort.")
-        elseif arg == "paged" or arg == "stacked" or arg == "pad" then
+        elseif arg == "paged" or arg == "stacked" or arg == "dynamic" or arg == "pad" then
             self.db.profile.barMode = arg
             self:Print("Action bars: " .. arg .. ". Type /reload to apply.")
         else
-            self:Print("Action bars: " .. (self.db.profile.barMode or "paged") .. ". Use /gui bars paged|stacked|pad")
+            self:Print("Action bars: " .. (self.db.profile.barMode or "paged") .. ". Use /gui bars paged|stacked|dynamic|pad")
         end
     elseif cmd == "mouse" then
         local foci = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() }

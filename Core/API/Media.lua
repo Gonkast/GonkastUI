@@ -12,22 +12,55 @@ API.GetMedia = function(name)
     return MEDIA_ROOT .. name .. ".tga"
 end
 
-local function Micro(file) return API.GetMedia("Icons\\MicroMenu\\" .. file) end
+local function Icon(folder, file) return API.GetMedia("Icons\\" .. folder .. "\\" .. file) end
+local function NoExt(name) return MEDIA_ROOT .. name end
 
 ns.Icons = {
+    Badges = {
+        alliance = Icon("Badges", "icon_badges_alliance"),
+        horde    = Icon("Badges", "icon_badges_horde"),
+        alliancePvP = Icon("Badges", "icon_badges_alliance_pvp"),
+        hordePvP    = Icon("Badges", "icon_badges_horde_pvp"),
+    },
+    Bags = {
+        fav  = Icon("Bags", "bag_fav"),
+        star = Icon("Bags", "bag_star"),
+        up   = Icon("Bags", "bag_up"),
+    },
+    Emblems = {
+        boss   = Icon("Emblems", "boss"),
+        combat = Icon("Emblems", "combat"),
+        elite  = Icon("Emblems", "elite"),
+        rare   = Icon("Emblems", "rare"),
+    },
     MicroMenu = {
-        professions  = Micro("02_crossed_hammers"),
-        spells       = Micro("03_target_dart"),
-        achievements = Micro("04_shield"),
-        questLog     = Micro("05_exclamation"),
-        housing      = Micro("06_home"),
-        guild        = Micro("07_bookmark"),
-        groupFinder  = Micro("08_eye"),
-        collections  = Micro("09_horseshoe"),
-        journal      = Micro("10_skull_banner"),
-        store        = Micro("11_w_emblem"),
-        storePadded  = Micro("11_w_emblem_padded"),
-        mainMenu     = Micro("12_question_mark"),
+        professions  = Icon("MicroMenu", "02_crossed_hammers"),
+        spells       = Icon("MicroMenu", "03_target_dart"),
+        achievements = Icon("MicroMenu", "04_shield"),
+        questLog     = Icon("MicroMenu", "05_exclamation"),
+        housing      = Icon("MicroMenu", "06_home"),
+        guild        = Icon("MicroMenu", "07_bookmark"),
+        groupFinder  = Icon("MicroMenu", "08_eye"),
+        collections  = Icon("MicroMenu", "09_horseshoe"),
+        journal      = Icon("MicroMenu", "10_skull_banner"),
+        store        = Icon("MicroMenu", "11_w_emblem"),
+        mainMenu     = Icon("MicroMenu", "12_question_mark"),
+    },
+    RaidTargets = NoExt("Icons\\Marks\\RaidTargets"),
+    Roles = {
+        tank      = Icon("Roles", "role_tank"),
+        healer    = Icon("Roles", "role_healer"),
+        dps       = Icon("Roles", "role_dps"),
+        leader    = Icon("Roles", "role_leader"),
+        assistant = Icon("Roles", "role_assistant"),
+    },
+    Status = {
+        ready    = NoExt("Icons\\Status\\ReadyCheck-Ready"),
+        notready = NoExt("Icons\\Status\\ReadyCheck-NotReady"),
+        waiting  = NoExt("Icons\\Status\\ReadyCheck-Waiting"),
+        resting  = NoExt("Icons\\Status\\resting"),
+        dead     = NoExt("Icons\\Status\\dead"),
+        quest    = NoExt("Icons\\Status\\quest"),
     },
     AddonIcon = API.GetMedia("addon_icon"),
 }

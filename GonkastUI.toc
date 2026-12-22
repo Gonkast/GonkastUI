@@ -1,8 +1,8 @@
 ## Interface: 120100, 120105, 16001
 ## Title: |cfff06018Gonkast|r|cff60c43eUI|r
-## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, status bars, cast bars, mirror timers, quest tracker, auras and micro menu.
+## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, cast bars, bags, chat, radial menu, minimap, quest tracker, tooltips, game menu and 4 skins.
 ## Author: Gonkast
-## Version: 0.2.1
+## Version: 0.3.0
 ## Category: User Interface
 ## IconTexture: Interface\AddOns\GonkastUI\Media\addon_icon.tga
 ## OptionalDeps: Plumber, CombatMode
@@ -42,15 +42,6 @@ Layouts\Data\rexxar\Textures.lua
 Layouts\Data\rexxar\Skin.lua
 Layouts\Data\rexxar\OptionsArt.lua
 Layouts\Data\rexxar\CombatArt.lua
-Layouts\Data\UnitFrames.lua
-Layouts\Data\NamePlates.lua
-Layouts\Data\ActionBars.lua
-Layouts\Data\StatusBars.lua
-Layouts\Data\CastBar.lua
-Layouts\Data\MirrorTimers.lua
-Layouts\Data\Tracker.lua
-Layouts\Data\Auras.lua
-Layouts\Data\MicroMenu.lua
 
 Components\ActionCombat\ActionCombat.lua
 Components\UnitFrames\UnitFrames.lua

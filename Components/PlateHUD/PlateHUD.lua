@@ -95,10 +95,11 @@ local function PlaceCast(name, pre, owner)
     end)
 end
 
-local function Mark(uf, owner, x, y)
+local function Mark(uf, owner, x, y, size)
+    local s = size or 26
     local tex = uf.ClassLayer(owner)
-    C.Place(tex, nil, nil, { x = x - 13, y = y - 13, w = 26, h = 26 })
-    tex:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+    C.Place(tex, nil, nil, { x = x - s / 2, y = y - s / 2, w = s, h = s })
+    tex:SetTexture(C.RAID_ICONS)
     return tex
 end
 
@@ -135,7 +136,7 @@ local function BuildAuras(self, uf)
     if p.showPlayerRow then
         local s = Strips(uf.player.button, {
             { set = "buffs", x = 1258, y = 772, side = "RIGHT", per = 3, size = 30, max = 6 },
-            { set = "debuffs", x = 1030, y = 772, side = "LEFT", per = 3, size = 30, max = 6 },
+            { set = "debuffs", x = 1048, y = 772, side = "LEFT", per = 3, size = 30, max = 6 },
         }, 1 / K)
         if s then
             s.Set("player")
@@ -432,13 +433,12 @@ local function Testing()
 end
 
 local function UpdateMarks(self, uf)
-    local ok, idx = pcall(GetRaidTargetIndex, "target")
-    idx = ok and API.IsSafeNumber(idx) and idx or nil
+    local shown = false
     for _, tex in ipairs({ self.mark or false, self.reserve and self.reserve.mark or false }) do
-        if tex then
-            if idx then SetRaidTargetIconTexture(tex, idx) end
-            tex:SetShown(idx ~= nil)
-        end
+        if tex and C.PaintRaidMark(tex, "target") then shown = true end
+    end
+    if uf and uf.target and uf.target.faction then
+        C.FadeWithShadow(uf.target.faction, shown and 0 or 1)
     end
 end
 
@@ -644,7 +644,8 @@ M.OnEnable = function(self)
         if self.np then return "TOPLEFT", self.np, "BOTTOM", -IT_X, IT_BOTTOM end
         return "TOPLEFT", C.Root(), "CENTER", 150 / K - IT_X, 120 / K + IT_BOTTOM
     end)
-    self.mark = Mark(uf, uf.target.button, 960, 768)
+    local pf = C.Get("player-faction")
+    self.mark = Mark(uf, uf.target.button, pf and (pf.x + pf.w / 2) or 960, pf and (pf.y + pf.h / 2) or 904.5, 38)
     BuildReserve(self, uf)
     BuildAuras(self, uf)
     BuildStackBox(self, uf)

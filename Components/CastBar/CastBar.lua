@@ -13,6 +13,8 @@ local API = ns.API
 local pcall = pcall
 
 local UNINTERRUPTIBLE = { 0.42, 0.42, 0.42 }
+local INTERRUPTED_COLOR = { 0.85, 0.16, 0.14 }
+local FLASH_TIME = 0.45
 local SWEEP, EDGE = { 0.50, 0.39, 0.19 }, { 1, 0.86, 0.52 }
 local SWEEP_LOCKED, EDGE_LOCKED = { 0.24, 0.26, 0.30 }, { 0.80, 0.84, 0.90 }
 local HALO_W, LINE_W = 34, 2.5
@@ -210,6 +212,14 @@ local function Build(group, name, unit)
         C.Place(icon, nil, layer, ie)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         c.icon = icon
+        local lock = layer:CreateTexture(nil, "OVERLAY", nil, 3)
+        if C.ApplyTexture(lock, "roles/role_tank") then
+            lock:SetSize(15, 15)
+            lock:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 3, -3)
+            lock:SetVertexColor(0.84, 0.88, 0.96)
+            lock:Hide()
+            c.lock = lock
+        end
     end
     c.spell = C.Text(layer, name .. "-spell")
     c.time = C.Text(layer, name .. "-time")
@@ -219,12 +229,50 @@ local function Build(group, name, unit)
     return c
 end
 
+local function SetLocked(c, ni)
+    if not c.lock then return end
+    if API.IsSafeBool(ni) then
+        c.lock:SetAlpha(1)
+        c.lock:SetShown(ni)
+    elseif issecretvalue and issecretvalue(ni) and c.lock.SetAlphaFromBoolean then
+        c.lock:Show()
+        pcall(c.lock.SetAlphaFromBoolean, c.lock, ni, 1, 0)
+    else
+        c.lock:Hide()
+    end
+end
+
 local function Stop(c)
     OffHealth(c)
     c.casting = nil
+    c.flashing = nil
     c.duration = nil
+    SetLocked(c, false)
     c:SetScript("OnUpdate", nil)
+    c:SetAlpha(1)
     c:Hide()
+end
+
+local function FlashInterrupted(c)
+    if not c.casting then return Stop(c) end
+    OffHealth(c)
+    c.casting = nil
+    c.duration = nil
+    c.flashing = FLASH_TIME
+    SetLocked(c, false)
+    if M.OverHealth() and not c.alone then return Stop(c) end
+    C.SetFillColor(c.bar, INTERRUPTED_COLOR[1], INTERRUPTED_COLOR[2], INTERRUPTED_COLOR[3])
+    c.bar:SetMinMaxValues(0, 1)
+    c.bar:SetValue(1)
+    if c.spell then c.spell:SetText(INTERRUPTED or "Interrupted") end
+    if c.time then c.time:SetText("") end
+    c:SetAlpha(1)
+    c:Show()
+    c:SetScript("OnUpdate", function(f, elapsed)
+        f.flashing = (f.flashing or 0) - elapsed
+        if f.flashing <= 0 then Stop(f) return end
+        f:SetAlpha(math.max(0, f.flashing / FLASH_TIME))
+    end)
 end
 
 local function TimeTick(c, elapsed)
@@ -260,6 +308,9 @@ local function Start(c)
         local ni = API.IsSafeBool(notInterruptible) and notInterruptible
         local col = ni and UNINTERRUPTIBLE or c.color
         C.SetFillColor(c.bar, col[1], col[2], col[3])
+        SetLocked(c, notInterruptible)
+        c.flashing = nil
+        c:SetAlpha(1)
         c.channel = channel
         c.duration, c.endTime = nil, nil
         local duration = channel and UnitChannelDuration and UnitChannelDuration(unit)
@@ -295,6 +346,9 @@ M.FakeCast = function(c, spell, icon, seconds, locked)
     if c.icon then c.icon:SetTexture(icon) end
     local col = locked and UNINTERRUPTIBLE or c.color
     C.SetFillColor(c.bar, col[1], col[2], col[3])
+    SetLocked(c, locked and true or false)
+    c.flashing = nil
+    c:SetAlpha(1)
     c.channel, c.duration = false, nil
     c.startTime, c.endTime = GetTime(), GetTime() + seconds
     c.bar:SetMinMaxValues(0, seconds)
@@ -333,7 +387,9 @@ local function Watch(c)
     for ev in pairs(STOP) do pcall(f.RegisterUnitEvent, f, ev, c.unit) end
     f:SetScript("OnEvent", function(_, event)
         if START[event] then Start(c)
-        elseif STOP[event] then
+        elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+            if not c.flashing then FlashInterrupted(c) end
+        elseif STOP[event] and not c.flashing then
             Start(c)
         end
     end)

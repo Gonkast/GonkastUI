@@ -1,4 +1,5 @@
 local Core, Constants = unpack(select(2, ...).Chat)
+local EscClose = select(2, ...).EscClose
 local OptionsPanel = Core:GetModule("OptionsPanel")
 
 local LSM = Core.Libs.LSM
@@ -848,7 +849,7 @@ local function OpenImport()
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-    table.insert(_G.UISpecialFrames, "GonkGlassImportFrame")
+    EscClose("GonkGlassImportFrame")
     frame:SetTitle("GonkastUI Chat: Import profile")
     local bg = frame:CreateTexture(nil, "BACKGROUND")
     bg:SetPoint("TOPLEFT", 7, -3)

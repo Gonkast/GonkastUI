@@ -179,8 +179,9 @@ M.BuildPlateText = function(self)
     local function Anchor(h, np)
         local f = np.__gonk
         local name = f and (f.nameOnly and f.nameOnlyText or f.name)
+        local dy = (f and f.aurasShown) and 36 or 4
         h:ClearAllPoints()
-        if name then h:SetPoint("BOTTOM", name, "TOP", 0, 2)
+        if name then h:SetPoint("BOTTOM", name, "TOP", 0, dy)
         else h:SetPoint("BOTTOM", np, "TOP", 0, 0) end
         h:SetFrameLevel((f or np):GetFrameLevel() + 20)
     end

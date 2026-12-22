@@ -35,7 +35,6 @@ local MICRO = {
     { { "CollectionsMicroButton" }, "Collections", "micro-collections" },
     { { "EJMicroButton" }, "Adventure guide", "micro-journal", "micromenu/10_skull_banner" },
     { { "HousingMicroButton" }, "Housing", "micro-housing", "micromenu/06_home" },
-    { { "StoreMicroButton" }, "Shop", "micro-shop" },
     { { "MainMenuMicroButton" }, "Game menu", "micro-menu" },
 }
 
@@ -197,7 +196,7 @@ M.Build = function(self)
     f:EnableMouse(true)
     f:EnableMouseWheel(true)
     f:Hide()
-    if type(UISpecialFrames) == "table" then tinsert(UISpecialFrames, "GonkastUIRadial") end
+    ns.EscClose(f)
     f:SetScript("OnMouseDown", function() self:Close() end)
     f:SetScript("OnMouseWheel", function(_, d) self:Page(d > 0 and -1 or 1) end)
     f:SetScript("OnHide", function() self:Closed() end)

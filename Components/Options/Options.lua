@@ -524,11 +524,16 @@ local SCHEME = {
     },
     paged = { { "medal", 0.16, 0.40, 0.07, 0.16 }, { "row8", 0.25, 0.42, 0.60, 0.12 } },
     stacked = { { "row12", 0.10, 0.22, 0.80, 0.12 }, { "row12", 0.10, 0.42, 0.80, 0.12 }, { "row12", 0.10, 0.62, 0.80, 0.12 } },
+    dynamic = {
+        { "medal", 0.16, 0.40, 0.07, 0.16 }, { "row8", 0.25, 0.42, 0.60, 0.12 },
+        { "shift", 0.10, 0.64, 0.05, 0.08 }, { "ctrl", 0.17, 0.70, 0.05, 0.08 }, { "alt", 0.24, 0.64, 0.05, 0.08 },
+    },
     pad = { { "medal", 0.16, 0.40, 0.07, 0.16 }, { "row8", 0.25, 0.42, 0.60, 0.12 } },
 }
 local SCHEME_COLOR = {
     you = { 0.27, 0.55, 0.18 }, target = { 0.62, 0.16, 0.12 }, orb = { 0.55, 0.42, 0.26 },
     mob = { 0.42, 0.14, 0.11 }, bar = { 0.45, 0.40, 0.32 }, medal = { 0.75, 0.6, 0.3 },
+    shift = { 0.42, 0.72, 1 }, ctrl = { 0.45, 1, 0.5 }, alt = { 1, 0.62, 0.25 },
 }
 
 local function DrawScheme(area, key)
@@ -802,7 +807,7 @@ local function SkinRow(page, skin, name, y, cw)
     local shadow = CreateFrame("Frame", nil, row, "BackdropTemplate")
     shadow:SetPoint("TOPLEFT", row, "TOPLEFT", -12, 10)
     shadow:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 12, -14)
-    shadow:SetBackdrop({ edgeFile = C.SkinFile("tooltip_shadow.tga", skin), edgeSize = 22 })
+    shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 22 })
     shadow:SetFrameLevel(math.max(0, row:GetFrameLevel() - 1))
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
     hl:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -6)
@@ -878,8 +883,9 @@ local function BuildLayout(self, page, cw)
     local bars = {
         { "paged", "Paged", "8 buttons; Alt + mouse wheel changes the page" },
         { "stacked", "Stacked", "3 bars of 12 buttons" },
+        { "dynamic", "Dynamic", "Hold Shift, Ctrl or Alt to show another bar" },
     }
-    if _G.ConsolePort then bars[3] = { "pad", "Controller", "Like Paged, played with your controller" } end
+    if _G.ConsolePort then bars[4] = { "pad", "Controller", "Like Paged, played with your controller" } end
     ChoiceCards(self, page, y, cw, bars, function() return C.BarMode() end, function(v) p.barMode = v end)
 end
 
@@ -1070,24 +1076,173 @@ local BUILDERS = {
         end
         MoldingV(page, half + 14, col.y, math.max(left.y, right.y))
     end),
-    actionbars = ModulePage({ "ActionBars", "MicroMenu", "GameMenu", "Bags" }),
+    actionbars = ModulePage({ "ActionBars", "MicroMenu", "GameMenu", "Bags" }, function(self, page, cw, col)
+        local ab = ns:GetModule("ActionBars", true)
+        if not ab or C.BarMode() ~= "dynamic" then return end
+        NewHeader(page, col, cw, "DYNAMIC BAR")
+        col.Add(Check(self, page, "Show which keys you are holding",
+            function() return ab.db.profile.modGems ~= false end,
+            function(v) ab.db.profile.modGems = v; ab:ApplyModGems() end), 4)
+    end),
     tooltips = ModulePage({ "Tooltip" }),
     minimap = ModulePage({ "Minimap", "StatusBars", "Tracker", "MirrorTimers", "GroupAlerts" }),
     profiles = function(self, page, cw)
-        local hdr = SectionHeader(page, "PROFILE")
+        local hdr = SectionHeader(page, "PROFILES", "Switch between a shared default or per-character profiles")
         hdr:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
-        local fs = Text(page, 14)
-        fs:SetPoint("TOPLEFT", page, "TOPLEFT", INDENT, -(hdr:GetHeight() + 16))
-        fs:SetText("Active profile: " .. (ns.db.GetCurrentProfile and ns.db:GetCurrentProfile() or "Default")
-            .. "  (shared by all your characters)")
-        local reset = ActionButton(page, "Reset All Settings", false, 220)
-        reset:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -16)
+        local y0 = -(hdr:GetHeight() + 14)
+        local half = math.floor((cw - 28) / 2)
+        local function ListProfiles()
+            local list = {}
+            if ns.db and ns.db.GetProfiles then ns.db:GetProfiles(list) end
+            if #list == 0 then list[1] = (ns.db and ns.db.GetCurrentProfile and ns.db:GetCurrentProfile()) or "Default" end
+            table.sort(list)
+            return list
+        end
+        local function CurrentProfile()
+            return (ns.db and ns.db.GetCurrentProfile and ns.db:GetCurrentProfile()) or "Default"
+        end
+        local function OtherProfiles()
+            local cur, out = CurrentProfile(), {}
+            for _, n in ipairs(ListProfiles()) do
+                if n ~= cur then out[#out + 1] = n end
+            end
+            return out
+        end
+        local function CharKey()
+            local n = UnitName and UnitName("player") or "Character"
+            local r = GetRealmName and GetRealmName() or ""
+            return r ~= "" and (n .. " - " .. r) or n
+        end
+
+        local dd = "dropdown_box"
+        local de = Art()[dd] and Art()[dd].base
+        local dw = math.min(CONTROL_W, half - INDENT)
+        local dh = de and math.floor(dw * de.h / de.w + 0.5) or 38
+
+        local lTitle = Text(page, 14, "title")
+        lTitle:SetPoint("TOPLEFT", page, "TOPLEFT", INDENT, y0)
+        lTitle:SetText("Active profile")
+
+        local activeBtn = SkinButton(CreateFrame("Button", nil, page), dd)
+        activeBtn:SetSize(dw, dh)
+        activeBtn:SetPoint("TOPLEFT", lTitle, "BOTTOMLEFT", 0, -6)
+        activeBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        local activeVal = Text(activeBtn, 14)
+        activeVal:SetPoint("LEFT", activeBtn, "LEFT", 16, 0)
+        activeVal:SetPoint("RIGHT", activeBtn, "RIGHT", -38, 0)
+        activeVal:SetJustifyH("LEFT")
+        activeVal:SetWordWrap(false)
+
+        local charBtn = ActionButton(page, "Use Character Profile", false, dw)
+        charBtn:SetPoint("TOPLEFT", activeBtn, "BOTTOMLEFT", 0, -14)
+        local defBtn = ActionButton(page, "Use Shared Default", false, dw)
+        defBtn:SetPoint("TOPLEFT", charBtn, "BOTTOMLEFT", 0, -10)
+
+        local rX = half + 28
+        local rTitle = Text(page, 14, "title")
+        rTitle:SetPoint("TOPLEFT", page, "TOPLEFT", rX + INDENT, y0)
+        rTitle:SetText("Copy or delete another profile")
+
+        local copyBtn = SkinButton(CreateFrame("Button", nil, page), dd)
+        copyBtn:SetSize(dw, dh)
+        copyBtn:SetPoint("TOPLEFT", rTitle, "BOTTOMLEFT", 0, -6)
+        copyBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        local copyVal = Text(copyBtn, 14)
+        copyVal:SetPoint("LEFT", copyBtn, "LEFT", 16, 0)
+        copyVal:SetPoint("RIGHT", copyBtn, "RIGHT", -38, 0)
+        copyVal:SetJustifyH("LEFT")
+        copyVal:SetWordWrap(false)
+
+        local doCopy = ActionButton(page, "Copy Into Active", false, dw)
+        doCopy:SetPoint("TOPLEFT", copyBtn, "BOTTOMLEFT", 0, -14)
+        local doDel = ActionButton(page, "Delete Selected", false, dw)
+        doDel:SetPoint("TOPLEFT", doCopy, "BOTTOMLEFT", 0, -10)
+
+        local reset = ActionButton(page, "Reset Active Profile", false, dw)
+        reset:SetPoint("TOPLEFT", defBtn, "BOTTOMLEFT", 0, -24)
         reset:SetScript("OnClick", function() StaticPopup_Show("GONKASTUI_RESET_ALL") end)
         local note = Text(page, 13, "sub")
         note:SetPoint("TOPLEFT", reset, "BOTTOMLEFT", 0, -10)
-        note:SetWidth(cw - 12)
+        note:SetWidth(cw - INDENT * 2)
         note:SetJustifyH("LEFT")
-        note:SetText("Resets every GonkastUI setting of this profile and reloads the interface.")
+        note:SetText("Switching or copying a profile asks for a /reload so every module applies the new settings cleanly.")
+
+        MoldingV(page, half + 14, -y0, 210)
+
+        local picked
+        local function RefreshProfiles()
+            local cur = CurrentProfile()
+            activeVal:SetText(cur)
+            if self.profileName then self.profileName:SetText(cur) end
+            local others = OtherProfiles()
+            local found = false
+            for _, n in ipairs(others) do if n == picked then found = true break end end
+            if not found then picked = others[1] end
+            copyVal:SetText(picked or "No other profiles")
+            doCopy:SetEnabled(picked ~= nil)
+            doDel:SetEnabled(picked ~= nil)
+            doCopy:SetAlpha(picked and 1 or 0.45)
+            doDel:SetAlpha(picked and 1 or 0.45)
+        end
+
+        activeBtn:SetScript("OnClick", function(_, button)
+            local list = ListProfiles()
+            if #list < 2 or not (ns.db and ns.db.SetProfile) then return end
+            local cur, idx = CurrentProfile(), 1
+            for i, n in ipairs(list) do if n == cur then idx = i break end end
+            idx = (button == "RightButton") and ((idx - 2) % #list + 1) or (idx % #list + 1)
+            ns.db:SetProfile(list[idx])
+            MarkReload(self)
+            RefreshProfiles()
+        end)
+        activeBtn:SetScript("OnEnter", function(b)
+            GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Active Profile")
+            GameTooltip:AddLine("Click: next profile. Right-click: previous.", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        activeBtn:SetScript("OnLeave", GameTooltip_Hide)
+
+        charBtn:SetScript("OnClick", function()
+            if not (ns.db and ns.db.SetProfile) then return end
+            local k = CharKey()
+            if k ~= CurrentProfile() then
+                ns.db:SetProfile(k)
+                MarkReload(self)
+            end
+            RefreshProfiles()
+        end)
+        defBtn:SetScript("OnClick", function()
+            if not (ns.db and ns.db.SetProfile) then return end
+            if CurrentProfile() ~= "Default" then
+                ns.db:SetProfile("Default")
+                MarkReload(self)
+            end
+            RefreshProfiles()
+        end)
+
+        copyBtn:SetScript("OnClick", function(_, button)
+            local others = OtherProfiles()
+            if #others < 2 then return end
+            local idx = 1
+            for i, n in ipairs(others) do if n == picked then idx = i break end end
+            idx = (button == "RightButton") and ((idx - 2) % #others + 1) or (idx % #others + 1)
+            picked = others[idx]
+            RefreshProfiles()
+        end)
+        doCopy:SetScript("OnClick", function()
+            if not (picked and ns.db and ns.db.CopyProfile) then return end
+            ns.db:CopyProfile(picked)
+            MarkReload(self)
+            RefreshProfiles()
+        end)
+        doDel:SetScript("OnClick", function()
+            if not picked then return end
+            StaticPopup_Show("GONKASTUI_DELETE_PROFILE", picked, nil, { name = picked, refresh = RefreshProfiles })
+        end)
+
+        tinsert(self.controls, { Refresh = RefreshProfiles })
+        RefreshProfiles()
     end,
 }
 
@@ -1095,6 +1250,18 @@ StaticPopupDialogs["GONKASTUI_RESET_ALL"] = {
     text = "Reset every GonkastUI setting and reload the interface?",
     button1 = YES or "Yes", button2 = NO or "No",
     OnAccept = function() ns.db:ResetProfile() ReloadUI() end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
+StaticPopupDialogs["GONKASTUI_DELETE_PROFILE"] = {
+    text = "Delete profile \"%s\"?",
+    button1 = YES or "Yes", button2 = NO or "No",
+    OnAccept = function(_, data)
+        if data and data.name and ns.db and ns.db.DeleteProfile then
+            pcall(ns.db.DeleteProfile, ns.db, data.name, true)
+            if data.refresh then data.refresh() end
+        end
+    end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
@@ -1135,9 +1302,9 @@ M.Build = function(self)
     local shadow = CreateFrame("Frame", nil, f, "BackdropTemplate")
     shadow:SetPoint("TOPLEFT", f, "TOPLEFT", -20, 18)
     shadow:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 20, -24)
-    shadow:SetBackdrop({ edgeFile = SkinFile("tooltip_shadow"), edgeSize = 36 })
+    shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 36 })
     shadow:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
-    tinsert(UISpecialFrames, "GonkastUIOptionsFrame")
+    ns.EscClose(f)
     self.frame = f
     if ns.Pad then ns.Pad.Window(f) end
 
@@ -1262,6 +1429,7 @@ M.Build = function(self)
     pname:SetJustifyH("LEFT")
     pname:SetWordWrap(false)
     pname:SetText((ns.db.GetCurrentProfile and ns.db:GetCurrentProfile()) or "Default")
+    self.profileName = pname
     local note = Text(f, 13, "ready")
     note:SetPoint("RIGHT", reset, "LEFT", -16, 0)
     note:SetText("Some changes need a reload.")

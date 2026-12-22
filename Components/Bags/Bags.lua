@@ -31,7 +31,7 @@ local TITLE, LINE_GAP, GROUP_GAP = 20, 13, 18
 local GRID_W = COLS * (CELL + GAP) - GAP
 
 local PATH = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
-local FX = PATH .. "Theme\\fx\\"
+local FX = PATH .. "Icons\\Bags\\"
 local FRAME = "skin/slot_frame"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local GOLD = { 1, 0.78, 0.31 }
@@ -1550,9 +1550,9 @@ local function Build()
     local shadow = CreateFrame("Frame", nil, F, "BackdropTemplate")
     shadow:SetPoint("TOPLEFT", F, "TOPLEFT", -20, 18)
     shadow:SetPoint("BOTTOMRIGHT", F, "BOTTOMRIGHT", 20, -24)
-    shadow:SetBackdrop({ edgeFile = SkinFile("tooltip_shadow"), edgeSize = 36 })
+    shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 36 })
     shadow:SetFrameLevel(F:GetFrameLevel() - 1)
-    tinsert(UISpecialFrames, "GonkastUIBagFrame")
+    ns.EscClose(F)
     if Pad then Pad.Window(F) end
     BuildHeader()
     BuildTabs()

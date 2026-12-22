@@ -1,4 +1,5 @@
 local Core, Constants, Utils = unpack(select(2, ...).Chat)
+local EscClose = select(2, ...).EscClose
 local Copy = Core:GetModule("Copy")
 
 -- luacheck: push ignore 113
@@ -37,8 +38,7 @@ local function CreateWindow()
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   frame:Hide()
 
-  -- Close with the Escape key, like other game windows
-  table.insert(_G.UISpecialFrames, "GonkGlassCopyFrame")
+  EscClose("GonkGlassCopyFrame")
 
   frame.bg = frame:CreateTexture(nil, "BACKGROUND")
   frame.bg:SetPoint("TOPLEFT", 7, -3)
@@ -131,7 +131,7 @@ local function CreateSearchWindow()
   frame:SetScript("OnDragStart", frame.StartMoving)
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   frame:Hide()
-  table.insert(_G.UISpecialFrames, "GonkGlassSearchFrame")
+  EscClose("GonkGlassSearchFrame")
 
   frame.bg = frame:CreateTexture(nil, "BACKGROUND")
   frame.bg:SetPoint("TOPLEFT", 7, -3)

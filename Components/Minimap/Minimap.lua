@@ -447,7 +447,7 @@ local function SetupDrawer(self)
     p.stone:SetVertexColor(0.62, 0.62, 0.62)
     p:EnableMouse(true)
     p:Hide()
-    if type(UISpecialFrames) == "table" then tinsert(UISpecialFrames, "GonkastUIAddonDrawer") end
+    ns.EscClose(p)
     t:SetScript("OnClick", function() p:SetShown(not p:IsShown()) end)
     t:SetScript("OnEnter", function(f)
         glow:SetAlpha(0.35)

@@ -39,7 +39,7 @@ end
 
 local EDGE, INSET = 18, 5
 local BAR_H, BAR_Y, BAR_ROOM = 3, 2, 4
-local SHADOW_EDGE, SHADOW_OUT = 18, 8
+local SHADOW_EDGE, SHADOW_OUT = 32, 18
 
 local function SkinFile(name)
     return C.SkinFile(name .. ".tga")
@@ -79,7 +79,7 @@ local function LayoutFrame(self, tt)
     shadow:ClearAllPoints()
     shadow:SetPoint("TOPLEFT", bd, "TOPLEFT", -so, so)
     shadow:SetPoint("BOTTOMRIGHT", bd, "BOTTOMRIGHT", so, -so)
-    shadow:SetBackdrop({ edgeFile = SkinFile("tooltip_shadow"), edgeSize = SHADOW_EDGE * k })
+    shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = SHADOW_EDGE * k })
     shadow:SetBackdropBorderColor(1, 1, 1, C.ShadowAlpha())
     for _, piece in ipairs({ shadow:GetRegions() }) do
         if piece.SetDrawLayer then piece:SetDrawLayer("BACKGROUND", -8) end

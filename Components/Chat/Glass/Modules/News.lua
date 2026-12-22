@@ -1,4 +1,5 @@
 local Core, Constants = unpack(select(2, ...).Chat)
+local EscClose = select(2, ...).EscClose
 local News = Core:GetModule("News")
 
 -- luacheck: push ignore 113
@@ -506,8 +507,7 @@ local function CreateWindow()
   frame:SetTitle("GonkastUI Chat: Version history")
   frame:Hide()
 
-  -- Close with the Escape key, like other game windows
-  table.insert(_G.UISpecialFrames, "GonkGlassNewsFrame")
+  EscClose("GonkGlassNewsFrame")
 
   frame.bg = frame:CreateTexture(nil, "BACKGROUND")
   frame.bg:SetPoint("TOPLEFT", 7, -3)

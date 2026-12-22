@@ -12,6 +12,7 @@ local C = ns.Canvas
 local API = ns.API
 local XP_COLOR = { 0.62, 0.30, 0.88 }
 local RESTED_COLOR = { 0.30, 0.55, 0.95 }
+local HONOR_COLOR = { 0.85, 0.28, 0.22 }
 local SPAN = 100
 
 local function NoMouse(f)
@@ -95,6 +96,44 @@ local function RepState()
     return rep
 end
 
+local function HonorState()
+    if not (ns.IsRetailContent and UnitHonor and UnitHonorMax and UnitHonorLevel) then return end
+    local watching = IsWatchingHonorAsXP and Try(IsWatchingHonorAsXP)
+    local lvl = Try(UnitHonorLevel, "player")
+    local cur, max = Try(UnitHonor, "player"), Try(UnitHonorMax, "player")
+    if not (API.IsSafeNumber(cur) and API.IsSafeNumber(max) and max > 0) then return end
+    if not watching and (not API.IsSafeNumber(lvl) or lvl <= 0) and cur <= 0 then return end
+    return {
+        level = API.IsSafeNumber(lvl) and lvl or 0,
+        cur = cur, max = max,
+        frac = math.max(0, math.min(1, cur / max)),
+        color = HONOR_COLOR,
+        watching = watching and true or false,
+    }
+end
+
+local function Modes(maxed, rep, honor)
+    local list = {}
+    if not maxed then list[#list + 1] = "xp" end
+    if rep then list[#list + 1] = "rep" end
+    if honor then list[#list + 1] = "honor" end
+    return list
+end
+
+local function ActiveMode(self, maxed, rep, honor)
+    local list = Modes(maxed, rep, honor)
+    if #list == 0 then return nil, list end
+    local want = self.db.profile.wheelMode
+    if not want then
+        if rep and not (self.db.profile.preferXP and not maxed) then want = "rep"
+        elseif honor and honor.watching and maxed then want = "honor"
+        elseif not maxed then want = "xp"
+        else want = list[1] end
+    end
+    for _, m in ipairs(list) do if m == want then return m, list end end
+    return list[1], list
+end
+
 local function SetProgress(cd, p)
     if p <= 0 then cd:Hide() return end
     cd:Show()
@@ -109,16 +148,17 @@ local function Update(self)
     if not btn then return end
     local level, maxed, cur, max, rested = XPState()
     btn.level:SetText(level or "")
-    local rep = RepState()
-    if rep and self.db.profile.preferXP and not maxed then rep = nil end
-    if maxed and not rep then
+    local rep, honor = RepState(), HonorState()
+    local mode = ActiveMode(self, maxed, rep, honor)
+    if not mode then
         w.cd:Hide()
         w.value:SetText("Max")
         w.value:SetTextColor(1, 1, 1)
         return
     end
-    local c = rep and rep.color or (rested and rested > 0) and RESTED_COLOR or XP_COLOR
-    local frac = rep and rep.frac or cur / max
+    local c = mode == "rep" and rep.color or mode == "honor" and honor.color
+        or (rested and rested > 0) and RESTED_COLOR or XP_COLOR
+    local frac = mode == "rep" and rep.frac or mode == "honor" and honor.frac or cur / max
     local r, g, b = C.FillColor(c[1], c[2], c[3])
     w.cd:SetSwipeColor(r, g, b, 1)
     if w:IsShown() then SetProgress(w.cd, frac) end
@@ -143,7 +183,7 @@ local function ShowTooltip(self)
                 RESTED_COLOR[1], RESTED_COLOR[2], RESTED_COLOR[3])
         end
     end
-    local rep = RepState()
+    local rep, honor = RepState(), HonorState()
     if rep then
         local c = rep.color
         GameTooltip:AddLine(" ")
@@ -153,9 +193,17 @@ local function ShowTooltip(self)
             GameTooltip:AddDoubleLine(REPUTATION or "Reputation", string.format("%s / %s  (%.1f%%)",
                 BreakUpLargeNumbers(rep.cur), BreakUpLargeNumbers(rep.max), rep.frac * 100), 1, 1, 1, 1, 1, 1)
         end
-        if not maxed then
-            GameTooltip:AddLine("Right click: show " .. (self.db.profile.preferXP and "reputation" or "XP") .. " on the wheel", 0.6, 0.6, 0.6)
-        end
+    end
+    if honor then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine(HONOR or "Honor", (LEVEL or "Level") .. " " .. honor.level, t[1], t[2], t[3],
+            HONOR_COLOR[1] + 0.15, HONOR_COLOR[2] + 0.35, HONOR_COLOR[3] + 0.35)
+        GameTooltip:AddDoubleLine(HONOR or "Honor", string.format("%s / %s  (%.1f%%)",
+            BreakUpLargeNumbers(honor.cur), BreakUpLargeNumbers(honor.max), honor.frac * 100), 1, 1, 1, 1, 1, 1)
+    end
+    local _, list = ActiveMode(self, maxed, rep, honor)
+    if #list > 1 then
+        GameTooltip:AddLine("Right click: cycle wheel mode", 0.6, 0.6, 0.6)
     end
     local map = ns:GetModule("Minimap", true)
     if map and map.HasDrawer and map:HasDrawer() then
@@ -265,8 +313,14 @@ local function BuildWheel(self)
             if map and map.ToggleDrawer then map:ToggleDrawer() end
             return
         end
-        if not RepState() then return end
-        self.db.profile.preferXP = not self.db.profile.preferXP
+        local _, maxed = XPState()
+        local mode, list = ActiveMode(self, maxed, RepState(), HonorState())
+        if #list < 2 then return end
+        local idx = 1
+        for i, m in ipairs(list) do if m == mode then idx = i break end end
+        local nextMode = list[idx % #list + 1]
+        self.db.profile.wheelMode = nextMode
+        self.db.profile.preferXP = nextMode == "xp"
         Update(self)
         ShowTooltip(self)
     end)
@@ -277,7 +331,8 @@ local function BuildWheel(self)
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_EXHAUSTION",
-        "ENABLE_XP_GAIN", "DISABLE_XP_GAIN", "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" }) do
+        "ENABLE_XP_GAIN", "DISABLE_XP_GAIN", "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED",
+        "HONOR_XP_UPDATE", "HONOR_LEVEL_UPDATE" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     ev:SetScript("OnEvent", function() Update(self) end)

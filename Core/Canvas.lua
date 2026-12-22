@@ -5,6 +5,24 @@ ns.Canvas = C
 
 local SHADOW_OFFSET = 2
 local MEDIA = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
+C.WINDOW_SHADOW = MEDIA .. "FX\\tooltip_shadow.tga"
+C.RAID_ICONS = ns.Icons.RaidTargets
+C.STATUS_ICONS = ns.Icons.Status
+C.PaintRaidMark = function(tex, unit)
+    if not tex then return false end
+    local ok, idx = pcall(GetRaidTargetIndex, unit)
+    if ok and ns.API.IsSafeNumber(idx) then
+        SetRaidTargetIconTexture(tex, idx)
+        tex:Show()
+        return true
+    elseif ok and issecretvalue and issecretvalue(idx) and tex.SetSpriteSheetCell then
+        local shown = pcall(tex.SetSpriteSheetCell, tex, idx, 4, 4)
+        tex:SetShown(shown)
+        return shown
+    end
+    tex:Hide()
+    return false
+end
 
 local function Data() return ns.GetConfig("Canvas") end
 local function Textures() return ns.GetConfig("Textures") end
@@ -48,7 +66,7 @@ C.BarMode = function()
     local p = ns.db and ns.db.profile
     local m = p and p.barMode
     if m == "pad" then return _G.ConsolePort and "pad" or "paged" end
-    return m == "stacked" and "stacked" or "paged"
+    return (m == "stacked" or m == "dynamic") and m or "paged"
 end
 
 C.Texture = function(key, skin)
@@ -421,9 +439,9 @@ C.ApplyTexture = ApplyTexture
 C.AURA_GAP = 11
 C.NAME_EDGE = 3
 
-C.Emblem = function(tex, name, box)
+C.Emblem = function(tex, name, box, file)
     if not (tex and box) then return false end
-    tex:SetTexture(ns.API.GetMedia("Icons\\Emblems\\" .. name))
+    tex:SetTexture(file or ns.API.GetMedia("Icons\\Emblems\\" .. name))
     tex:SetTexCoord(0, 1, 0, 1)
     C.Place(tex, nil, nil, box)
     if tex.shadow then tex.shadow:SetAlpha(0) end
@@ -517,7 +535,8 @@ C.Shadow = function(owner, region, key, alpha, skin)
     tex:SetTexture(MEDIA .. s.path)
     if s.fx then
         C.PlaceShadow(tex, region, s)
-        tex:SetAlpha((alpha or 1) * C.ShadowAlpha())
+        tex.strength = alpha or 1
+        tex:SetAlpha(tex.strength * C.ShadowAlpha())
         return tex
     end
     local sx, sy = region:GetWidth() / t.w, region:GetHeight() / t.h
@@ -525,8 +544,29 @@ C.Shadow = function(owner, region, key, alpha, skin)
     tex:SetPoint("TOPLEFT", region, "TOPLEFT", -s.m * sx, s.m * sy - SHADOW_OFFSET)
     tex:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", s.m * sx, -s.m * sy - SHADOW_OFFSET)
     local small = math.max(region:GetWidth(), region:GetHeight()) < 26
-    tex:SetAlpha((alpha or (small and 0.7 or 1)) * C.ShadowAlpha())
+    tex.strength = alpha or (small and 0.7 or 1)
+    tex:SetAlpha(tex.strength * C.ShadowAlpha())
     return tex
+end
+
+C.GemShadow = function(gem, size)
+    local owner = CreateFrame("Frame", nil, gem)
+    owner:SetFrameLevel(math.max(0, gem:GetFrameLevel() - 1))
+    owner:SetAllPoints(gem)
+    local tex = owner:CreateTexture(nil, "BACKGROUND")
+    tex:SetTexture(C.SkinFile("combat\\combo_empty_shadow_outer.tga"))
+    local g = C.ShadowSize()
+    local m, dy = size * ns.GetConfig("CombatArt").shadow + (g - 4), g * 0.5
+    tex:SetPoint("TOPLEFT", gem, "TOPLEFT", -m, m - dy)
+    tex:SetPoint("BOTTOMRIGHT", gem, "BOTTOMRIGHT", m, -m - dy)
+    tex:SetAlpha(C.ShadowAlpha())
+    return tex
+end
+
+C.FadeWithShadow = function(tex, alpha)
+    tex:SetAlpha(alpha)
+    local shadow = tex.shadow
+    if shadow then shadow:SetAlpha(alpha * (shadow.strength or 1) * C.ShadowAlpha()) end
 end
 
 C.InnerShadow = function(owner, region, key, layer, sub)
@@ -605,7 +645,7 @@ C.Text = function(parent, name, layer)
     return fs
 end
 
-local EMPTY_DARK, EMPTY_ALPHA, FILL_ALPHA = 0.20, 0.88, 1
+local EMPTY_DARK, EMPTY_ALPHA, FILL_ALPHA = 0.13, 0.90, 1
 C.Bar = function(parent, name)
     local holder = C.Frame(parent, name)
     if not holder then return end
@@ -796,8 +836,8 @@ C.AddShield = function(bar)
     bar.extra = x
 end
 
-C.FILL_GAIN = 1.3
-C.FILL_SAT = 1.0
+C.FILL_GAIN = 1.22
+C.FILL_SAT = 0.84
 C.FillColor = function(r, g, b)
     local k, l = C.FILL_GAIN, (r + g + b) / 3
     local function f(v) return math.max(0, math.min(1, (l + (v - l) * C.FILL_SAT) * k)) end

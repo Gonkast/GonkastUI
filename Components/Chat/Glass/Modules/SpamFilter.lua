@@ -1,4 +1,5 @@
 local Core, Constants, Utils = unpack(select(2, ...).Chat)
+local EscClose = select(2, ...).EscClose
 local SpamFilter = Core:GetModule("SpamFilter")
 
 -- luacheck: push ignore 113
@@ -63,8 +64,7 @@ local function CreateWindow()
     frame:SetTitle("GonkastUI Chat: Blocked words")
   end
 
-  -- Close with the Escape key, like other game windows
-  table.insert(_G.UISpecialFrames, "GonkGlassSpamWordsFrame")
+  EscClose("GonkGlassSpamWordsFrame")
 
   frame.bg = frame:CreateTexture(nil, "BACKGROUND")
   frame.bg:SetPoint("TOPLEFT", 7, -3)

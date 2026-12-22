@@ -8,15 +8,11 @@ M.defaults = { profile = {} }
 local C = ns.Canvas
 local API = ns.API
 
-local RAID_ICONS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
-local READY = {
-    ready = "Interface\\RaidFrame\\ReadyCheck-Ready",
-    notready = "Interface\\RaidFrame\\ReadyCheck-NotReady",
-    waiting = "Interface\\RaidFrame\\ReadyCheck-Waiting",
-}
+local RAID_ICONS = C.RAID_ICONS
+local STATUS = C.STATUS_ICONS
 local READY_HOLD = 8
 local PARTY = { mark = { 14, -6, 24 }, status = 34, auras = { 26, 2, -6, -4 } }
-local RAID = { mark = { 3, -5, 15 }, status = 22, auras = { 16, 1, -18, -4 } }
+local RAID = { mark = { 3, -5, 15 }, status = 19, auras = { 16, 1, -18, -4 } }
 local OWN = { x = 960, y = 300, size = 46, gap = 8, n = 3 }
 
 local units = {}
@@ -26,16 +22,7 @@ local checking, hold = false, 0
 local function Uf() return ns:GetModule("UnitFrames", true) end
 
 local function PaintMark(u)
-    local t = u.mark
-    local ok, idx = pcall(GetRaidTargetIndex, u.unit)
-    if ok and API.IsSafeNumber(idx) then
-        SetRaidTargetIconTexture(t, idx)
-        t:Show()
-    elseif ok and issecretvalue and issecretvalue(idx) and t.SetSpriteSheetCell then
-        t:SetShown(pcall(t.SetSpriteSheetCell, t, idx, 4, 4))
-    else
-        t:Hide()
-    end
+    C.PaintRaidMark(u.mark, u.unit)
 end
 
 local function ReadyState(u)
@@ -58,20 +45,29 @@ end
 local function ShowStatus(u, state, atlas)
     local t = u.status
     if state then
-        t:SetTexture(READY[state])
+        t:SetTexture(STATUS[state])
         t:SetTexCoord(0, 1, 0, 1)
     elseif atlas then
         t:SetAtlas(atlas)
     end
-    t:SetShown((state or atlas) and true or false)
-    u.statusShade:SetShown(t:IsShown())
+    local shown = (state or atlas) and true or false
+    t:SetShown(shown)
+    u.statusShade:SetShown(shown and not u.role)
+    if u.role then C.FadeWithShadow(u.role, shown and 0 or 1) end
 end
 
 local function PaintStatus(u)
     local state = ReadyState(u)
-    if state and READY[state] then return ShowStatus(u, state) end
-    ShowStatus(u, nil, Summon(u.unit)
-        or (UnitHasIncomingResurrection and API.SafeBool(UnitHasIncomingResurrection, u.unit) and "RaidFrame-Icon-Rez") or nil)
+    if state and STATUS[state] then return ShowStatus(u, state) end
+    local summon = Summon(u.unit)
+    if summon then return ShowStatus(u, nil, summon) end
+    if UnitHasIncomingResurrection and API.SafeBool(UnitHasIncomingResurrection, u.unit) then
+        return ShowStatus(u, nil, "RaidFrame-Icon-Rez")
+    end
+    if UnitIsDeadOrGhost and API.SafeBool(UnitIsDeadOrGhost, u.unit) then
+        return ShowStatus(u, "dead")
+    end
+    ShowStatus(u)
 end
 
 local function AddAnchor(slot, unit)
@@ -111,15 +107,16 @@ local function Attach(u, look)
     u.mark:SetPoint("TOPLEFT", top, "TOPLEFT", mx, -my)
     u.mark:Hide()
     local bar = u.health.bar or u.button
+    local spot = u.role or bar
     u.statusShade = top:CreateTexture(nil, "OVERLAY", nil, 1)
     C.ApplyTexture(u.statusShade, "fx/row_glow")
     u.statusShade:SetVertexColor(0, 0, 0, 0.75)
     u.statusShade:SetSize(look.status * 2.2, look.status * 1.3)
-    u.statusShade:SetPoint("CENTER", bar, "CENTER", 0, 0)
+    u.statusShade:SetPoint("CENTER", spot, "CENTER", 0, 0)
     u.statusShade:Hide()
     u.status = top:CreateTexture(nil, "OVERLAY", nil, 4)
     u.status:SetSize(look.status, look.status)
-    u.status:SetPoint("CENTER", bar, "CENTER", 0, 0)
+    u.status:SetPoint("CENTER", spot, "CENTER", 0, 0)
     u.status:Hide()
     u.private = {}
     local size, n, ax, ay = look.auras[1], look.auras[2], look.auras[3], look.auras[4]
@@ -251,12 +248,17 @@ M.OnEnable = function(self)
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "RAID_TARGET_UPDATE", "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED",
-                         "INCOMING_RESURRECT_CHANGED", "INCOMING_SUMMON_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD" }) do
+                         "INCOMING_RESURRECT_CHANGED", "INCOMING_SUMMON_CHANGED", "UNIT_FLAGS",
+                         "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
-    ev:SetScript("OnEvent", function(_, event)
+    ev:SetScript("OnEvent", function(_, event, unit)
         if event == "RAID_TARGET_UPDATE" then
             Each(PaintMark)
+        elseif event == "UNIT_FLAGS" then
+            for _, u in ipairs(units) do
+                if u.unit == unit and u.button:IsVisible() and UnitExists(unit) then PaintStatus(u) end
+            end
         elseif event == "PLAYER_REGEN_ENABLED" then
             local list = retry
             retry = {}

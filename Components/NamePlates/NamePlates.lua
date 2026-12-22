@@ -81,6 +81,21 @@ local function IsObject(unit)
     return okT and ctype == nil and okR and reaction == nil
 end
 
+local PlaceRaid
+PlaceRaid = function(f)
+    f.raid:ClearAllPoints()
+    if f.nameOnly then
+        local rs = 24
+        f.raid:SetSize(rs, rs)
+        f.raid:SetPoint("LEFT", f.nameOnlyText, "RIGHT", 4, 0)
+    else
+        local rs = 28
+        C.Place(f.raid, nil, f, { x = f.classBox.x + (f.classBox.w - rs) / 2, y = f.classBox.y + (f.classBox.h - rs) / 2, w = rs, h = rs })
+    end
+end
+
+local QUEST_SIZE = 30
+
 local function Build(nameplate)
     local f = CreateFrame("Frame", nil, nameplate)
     f:SetIgnoreParentScale(true)
@@ -104,15 +119,21 @@ local function Build(nameplate)
     f.nameOnlyText:Hide()
     f.faction = C.Image(f, "nameplate-faction", "ARTWORK")
     f.marker = C.Image(f, "nameplate-marker", "ARTWORK")
-    local me = C.Get("nameplate-marker")
     local he = C.Get("nameplate-health-frame")
     local ck, cgap = 52, 7
     f.class = f:CreateTexture(nil, "ARTWORK", nil, 2)
     f.classBox = { x = he.x + he.w + cgap - ck * 0.2, y = he.y + he.h / 2 - ck / 2, w = ck, h = ck }
     f.class:Hide()
+    f.quest = CreateFrame("Frame", nil, f)
+    f.quest:SetIgnoreParentAlpha(true)
+    f.quest.box = { x = he.x - QUEST_SIZE - 1, y = he.y + (he.h - QUEST_SIZE) / 2, w = QUEST_SIZE, h = QUEST_SIZE }
+    f.quest.icon = f.quest:CreateTexture(nil, "OVERLAY")
+    f.quest.icon:SetAllPoints(f.quest)
+    f.quest.icon:SetTexture(ns.Icons.Status.quest)
+    f.quest:Hide()
     f.raid = f:CreateTexture(nil, "OVERLAY")
-    C.Place(f.raid, nil, f, { x = me.x + me.w / 2 - 9, y = me.y + me.h / 2 - 9, w = 18, h = 18 })
-    f.raid:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+    PlaceRaid(f)
+    f.raid:SetTexture(C.RAID_ICONS)
     f.raid:Hide()
     f.hostile = C.Tint("nameplate-health-fill") or { 0.53, 0.13, 0.1 }
     f.friendly = C.Tint("player-health-left-fill") or { 0.27, 0.46, 0.16 }
@@ -122,7 +143,7 @@ local function Build(nameplate)
 end
 
 local covered
-local QuestMark
+local QuestMark, UpdateFaction
 
 local function NameLeft(fs)
     local w, box = fs:GetStringWidth(), fs:GetWidth()
@@ -142,35 +163,72 @@ local function Watch(fs, f)
     hooksecurefunc(fs, "SetFormattedText", again)
 end
 
-QuestMark = function(f)
-    local np = f and f.np
-    local w = np and np.UnitFrame and np.UnitFrame.PlumberQuestIndicator
-    if not w then return end
-    if not w.__gonk then
-        w.__gonk = true
-        hooksecurefunc(w, "UpdateLayout", function() QuestMark(np.__gonk) end)
-    end
-    if not (f.unit and f:IsShown()) then return end
-    local fs = f.nameOnly and f.nameOnlyText or f.name
-    if f == covered then
-        local uf = ns:GetModule("UnitFrames", true)
-        local t = uf and uf.target
-        if t and t.name then fs = t.name; Watch(fs) end
-    end
-    Watch(f.name, f)
-    Watch(f.nameOnlyText, f)
-    local host = fs:GetParent()
-    w:ClearAllPoints()
-    w:SetPoint(NameLeft(fs))
-    w:SetFrameStrata(host:GetFrameStrata())
-    w:SetFrameLevel(host:GetFrameLevel() + 10)
-end
-
 local function SetShownWithShadow(tex, shown)
     if not tex then return end
     tex:SetShown(shown)
     if tex.shadow then tex.shadow:SetShown(shown) end
 end
+
+local function RefreshBadge()
+    local uf = ns:GetModule("UnitFrames", true)
+    if uf and uf.RefreshTargetBadge then uf:RefreshTargetBadge() end
+end
+
+local function HookQuest(np, w)
+    w.__gonk = true
+    local function Kind(kind)
+        return function()
+            if w.__gonkKind == kind then return end
+            w.__gonkKind = kind
+            QuestMark(np.__gonk)
+        end
+    end
+    w.Icon:SetTexture(nil)
+    hooksecurefunc(w, "ShowNormalIcon", Kind("own"))
+    hooksecurefunc(w, "ShowPartyIcon", Kind("party"))
+    hooksecurefunc(w, "ShowNoQuest", Kind(nil))
+    hooksecurefunc(w, "UpdateLayout", function() QuestMark(np.__gonk) end)
+    hooksecurefunc(w, "UpdateAlpha", function() np.__gonk.quest:SetAlpha(w.Icon:GetAlpha()) end)
+    w:HookScript("OnHide", Kind(nil))
+    if w.unit then w:UpdateQuest() end
+end
+
+QuestMark = function(f)
+    local np = f and f.np
+    local w = np and np.UnitFrame and np.UnitFrame.PlumberQuestIndicator
+    if not w then return end
+    if not w.__gonk then HookQuest(np, w) end
+    local q, kind = f.quest, f.unit and w.__gonkKind or nil
+    if q.kind ~= kind then
+        q.kind = kind
+        q.icon:SetDesaturated(kind == "party")
+        if f.unit and not f.nameOnly then UpdateFaction(f) end
+    end
+    q:SetShown(kind ~= nil and f ~= covered)
+    if f == covered then RefreshBadge() end
+    if not (f.unit and f:IsShown()) then return end
+    if f.nameOnly then
+        q:ClearAllPoints()
+        q:SetPoint(NameLeft(f.nameOnlyText))
+        q:SetSize(QUEST_SIZE, QUEST_SIZE)
+        Watch(f.nameOnlyText, f)
+    else
+        C.Place(q, nil, f, q.box)
+    end
+    local fs
+    if f == covered then
+        local uf = ns:GetModule("UnitFrames", true)
+        fs = uf and uf.target and uf.target.name
+        Watch(fs)
+    end
+    local host = fs and fs:GetParent() or q
+    w:ClearAllPoints()
+    if fs then w:SetPoint(NameLeft(fs)) else w:SetPoint("CENTER", q, "CENTER") end
+    w:SetFrameStrata(host:GetFrameStrata())
+    w:SetFrameLevel(host:GetFrameLevel() + 10)
+end
+
+M.TargetQuest = function() return covered and covered.quest.kind ~= nil or false end
 
 local function UpdateHealth(f)
     API.SetHealthBar(f.health.bar, f.unit)
@@ -214,7 +272,8 @@ local function UpdateName(f)
     end
 end
 
-local function UpdateFaction(f)
+UpdateFaction = function(f)
+    if f.quest.kind then return SetShownWithShadow(f.faction, false) end
     local ok, faction = pcall(UnitFactionGroup, f.unit)
     faction = ok and API.IsSafeString(faction) and faction
     local key = faction == "Alliance" and "badges/icon_badges_alliance" or faction == "Horde" and "badges/icon_badges_horde"
@@ -230,15 +289,8 @@ local function UpdateClass(f)
 end
 
 local function UpdateRaid(f)
-    local ok, idx = pcall(GetRaidTargetIndex, f.unit)
-    if ok and API.IsSafeNumber(idx) then
-        SetRaidTargetIconTexture(f.raid, idx)
-        f.raid:Show()
-        SetShownWithShadow(f.marker, false)
-    else
-        f.raid:Hide()
-        SetShownWithShadow(f.marker, false)
-    end
+    C.PaintRaidMark(f.raid, f.unit)
+    SetShownWithShadow(f.marker, false)
 end
 
 local aurasOn, aurasTargetOnly, aurasBroken = true, true, false
@@ -303,7 +355,7 @@ local function UpdateAllThreat()
 end
 
 local UpdateQuiet
-local OTHER_ALPHA, OUTLINE_ALPHA, OUTLINE_FADE = 0.5, 0.55, 0.25
+local OTHER_ALPHA, OUTLINE_ALPHA, OUTLINE_FADE = 0.5, 0.85, 0.25
 local STACK_X, STACK_Y = 10, 14
 local hasTarget = false
 
@@ -376,6 +428,8 @@ local function ApplyMode(f)
     end
     f.name:SetShown(not only)
     f.nameOnlyText:SetShown(only)
+    PlaceRaid(f)
+    QuestMark(f)
     return only
 end
 
@@ -595,6 +649,7 @@ M.Cover = function(self, f)
     for _, p in ipairs({ old or false, f or false }) do
         if p and p.unit then UpdateQuiet(p) UpdateAuras(p) QuestMark(p) end
     end
+    RefreshBadge()
 end
 
 M.SetNameOnly = function(self, on)

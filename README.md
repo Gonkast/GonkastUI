@@ -2,23 +2,24 @@
 
 Gonkast's complete interface for World of Warcraft Retail (12.1) and WoW Forever (1.60.1): unit frames, nameplates, action bars, cast bars, minimap, quest tracker, buffs and debuffs, chat, bags, tooltips and micro menu.
 
-Four skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer) and `rexxar` (Rexxar Beastmaster), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
+Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster) and `hunter` (Hunter Survival), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `/gui` or `/gui options` | Opens the options panel (look, text, camera, modules...). It also has a key binding in Options > Keybindings > AddOns, and an entry in the addon compartment by the minimap (click: options, right-click: Edit Mode) |
-| `/gui edit` | Edit Mode: drag the HUD pieces. `/gui edit reset` puts them back in place. Also in Options > Layout & Bars |
+| `/gui` or `/gui options` | Opens the options panel: click a piece of the small screen to change it, or search an option by name. It also has a key binding in Options > Keybindings > AddOns, and an entry in the addon compartment by the minimap (click: options, right-click: Edit Mode) |
+| `/gui edit` | Edit Mode: drag the HUD pieces. `/gui edit reset` puts them back in place. Also in Options > Layout |
 | `/gui status` | Client, secure snippets and the state of each module, with the reason |
 | `/gui on <module>` / `/gui off <module>` | Turns a module on or off (then `/reload`) |
 | `/gui force <module>` | Starts it even if MyCustomFrames/Bartender4 are active (run it again to respect them) |
 | `/gui reset` | Clears the settings of the current profile (then `/reload`) |
-| `/gui scale 60-120` | Size of the whole HUD in % (80 by default), applied at once. Also in Options > Look & Text |
+| `/gui scale 60-120` | Size of the whole HUD in % (80 by default), applied at once. Also in Options > Look > Size & shadows |
 | `/gui font` | Live text style: `outline` or `soft`; font `friz`, `morpheus`, `arial`, `skurri`; color `parchment`, `gold`, `bone`, `white`; `bigger` / `smaller` / `default` (or `+` / `-`); opacity with a number from 30 to 100 (`/gui font 90`); `s` cycles the styles and `p` the colors. `/gui color` does the same |
-| `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer) or `rexxar` (Rexxar Beastmaster). Also in Options > Skin. Needs `/reload` |
+| `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster) or `hunter` (Hunter Survival). Also in Options > Look > Skin. Needs `/reload` |
 | `/gui layout` | HUD layout: `classic` (target at the top, default), `split` (the right side of your frame is the target), `plates` (your frame follows your character and the target's sits on its nameplate; right-click the frame for the menu, Alt + right-click in combat; shoulder camera that follows the enemy) or `corners` (you at the bottom left, the target mirrored at the top right with its portrait; shoulder camera). Needs `/reload` |
-| `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (three bars of 12), `dynamic` (hold Shift, Ctrl or Alt to show another bar; with ConsolePort and a controller, hold LT, LB or RT) or `pad` (like `paged`, played with a controller; only with ConsolePort). Needs `/reload` |
+| `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (three bars of 12), `dynamic` (hold Shift, Ctrl or mouse button 4 or 5 to show another bar; with a controller, hold LT, LB, RT or RB) or `pad` (like `paged`, played with a controller; only with ConsolePort). Needs `/reload` |
+| `/gui radial` | Radial menu shape: `arc` (default, above your bars) or `crown` (a small circle in the center) |
 | `/gui combo` | Combo / class points: `gems` (default) or `classic` (diamonds). Needs `/reload` |
 | `/gui castfill` | `on`: the cast runs over the health bar (yours and the target's), with no separate bar. `off` (default): normal cast bar. Also in Options > Unit Frames |
 | Alt + mouse wheel | Changes the action bar page ("Paged" mode) with the mouse anywhere, also in combat. Over the bar, the wheel alone is enough |
@@ -40,7 +41,24 @@ The controller bar is `/gui bars pad` ("Controller" in Options): the same 8 butt
 
 A stick click you have bound yourself keeps your binding.
 
-`/gui bars dynamic` also works with a controller: hold LT, LB, RT or any combination to show another bar. The D-pad, X, Y, B and RB cast the 8 buttons and A jumps.
+`/gui bars dynamic` shows another bar while you hold a button. The four diamonds next to the bar light up with the buttons you hold.
+
+| Bar | Keyboard and mouse | Controller |
+|---|---|---|
+| 2 | Shift | LT |
+| 3 | Ctrl | LB |
+| 4 | Mouse button 4 | RT |
+| 5 | Mouse button 5 | RB |
+| 6 | Shift + Ctrl | LT + LB |
+| 7 | Shift + mouse button 4 | LT + RT |
+| 8 | Shift + mouse button 5 | LT + RB |
+| 9 | Ctrl + mouse button 4 | LB + RT |
+| 10 | Ctrl + mouse button 5 | LB + RB |
+| 11 | Mouse buttons 4 + 5 | RT + RB |
+
+Classes that use extra bars for their forms or stances have fewer free bars: the last pairs then show the bar of the mouse button (or trigger).
+
+If your mouse has no side buttons, use Alt for bar 4 instead (Options, Action Bars). A slot with no usable key gets its own number when that number is free. ConsolePort is optional for this bar. With a controller, the D-pad, X, Y, B and the right stick click cast the 8 buttons and A jumps; without ConsolePort, a button you have bound to something else in the game keeps its binding.
 
 You can keep every ConsolePort module enabled. The GonkastUI bar stays and ConsolePort's own bar is hidden; to use ConsolePort's bar instead, turn off the Action bars module in Options.
 

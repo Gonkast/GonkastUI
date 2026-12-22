@@ -21,6 +21,8 @@ local CVARS = {
     { "cameraZoomSpeed", "50" },
 }
 
+local PITCH_CVAR, PITCH_PLATES = "test_cameraDynamicPitchBaseFovPad", "0.7"
+
 local PLATE_CVARS = {
     { "test_cameraTargetFocusEnemyEnable", "1" },
     { "test_cameraTargetFocusEnemyStrengthYaw", "0.25" },
@@ -47,6 +49,7 @@ local function Apply()
     Silence()
     local function Set(e)
         local name, val = e[1], e[2]
+        if name == PITCH_CVAR and Plates() then val = PITCH_PLATES end
         if Shared(name) then return end
         local cur = GetCVar(name)
         if cur ~= nil then

@@ -380,6 +380,12 @@ ns.SlashCommand = function(self, input)
         else
             self:Print("Combo points: " .. ((m and m.db and m.db.profile.comboStyle) or "gems") .. ". Use /gui combo gems|classic")
         end
+    elseif cmd == "radial" then
+        local m = self:GetModule("Radial", true)
+        if m and m.db then
+            if arg == "arc" or arg == "crown" then m.db.profile.style = arg end
+            self:Print("Radial menu: " .. m.db.profile.style .. ". Use /gui radial arc|crown")
+        end
     elseif cmd == "camera" then
         local m = self:GetModule("Camera", true)
         local want = arg and arg:lower() or ""

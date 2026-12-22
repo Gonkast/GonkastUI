@@ -32,7 +32,7 @@ C.Get = function(name)
     return d and d.el[name]
 end
 
-C.Skins = { { "walnut", "Walnut" }, { "iron", "Black Iron" }, { "dwarf", "Dwarf Mountaineer" }, { "rexxar", "Rexxar Beastmaster" } }
+C.Skins = { { "walnut", "Walnut" }, { "iron", "Black Iron" }, { "dwarf", "Dwarf Mountaineer" }, { "rexxar", "Rexxar Beastmaster" }, { "hunter", "Hunter Survival" } }
 C.SkinName = function(key)
     for _, s in ipairs(C.Skins) do
         if s[1] == key then return s[2] end

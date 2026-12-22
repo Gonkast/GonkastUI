@@ -27,6 +27,11 @@ local SPLIT_HOVER = { "GonkastUITargetFrame", "GonkastUIToTFrame" }
 local FADE_IN, FADE_OUT = 0.2, 0.3
 local CHAT_HOLD = 10
 local REACH = 14
+local UNITS = {
+    GonkastUIPlayerGroup = true, GonkastUIPlayerAurasGroup = true, GonkastUIPlayerCastGroup = true, GonkastUIPetGroup = true,
+    GonkastUITargetGroup = true, GonkastUICornerTargetGroup = true, GonkastUITargetAurasGroup = true,
+    GonkastUITargetCastGroup = true, GonkastUITargetReserveGroup = true, GonkastUITotGroup = true,
+}
 local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true, GonkastUIStanceBar = true }
 local TICK = 0.1
 
@@ -191,6 +196,7 @@ end
 local function Apply(self, a)
     self.alpha = a
     local d = self.dlg or 1
+    local u = 1 - (self.radial or 0)
     local parts = self.db.profile.parts
     local root = ns.Canvas.Root()
     local split = ns.Canvas.Layout() == "split"
@@ -201,7 +207,7 @@ local function Apply(self, a)
             local ctx = parts[mine and "player" or CONTEXT[n] or ""] and a or 1
             if MAP[n] then ctx = (parts[MAP[n]] and a or 1) * (self.corner or 1) end
             if n == "GonkastUIMinimapGroup" then ShowMap(ctx > 0.01) end
-            g:SetAlpha(ctx * ((KEEP[n] and not mine) and 1 or d))
+            g:SetAlpha(ctx * ((KEEP[n] and not mine) and 1 or d) * (UNITS[n] and u or 1))
         end
     end
     local hud = ns:GetModule("PlateHUD", true)
@@ -209,12 +215,12 @@ local function Apply(self, a)
         local row = hud.mine[set]
         if row then
             local fa = parts.feet ~= false and math.max(a, self.feetAlpha or 1) or 1
-            if fa >= 1 and a >= 1 and d >= 1 then
+            if fa >= 1 and a >= 1 and d >= 1 and u >= 1 then
                 if row.SetIgnoreParentAlpha then pcall(row.SetIgnoreParentAlpha, row, false) end
                 pcall(row.SetAlpha, row, 1)
             else
                 if row.SetIgnoreParentAlpha then pcall(row.SetIgnoreParentAlpha, row, true) end
-                pcall(row.SetAlpha, row, fa * d)
+                pcall(row.SetAlpha, row, fa * d * u)
             end
         end
     end
@@ -223,7 +229,7 @@ local function Apply(self, a)
         self.chatTouched = chat < 1
         for _, cf in ipairs(ChatFrames()) do cf:SetAlpha(chat) end
     end
-    a = (parts.player and a or 1) * d
+    a = (parts.player and a or 1) * d * u
     local m = PlayerModel()
     if m then
         m:SetAlpha(a)
@@ -381,6 +387,11 @@ BINDING_NAME_GONKASTUI_PEEK = "Show the Interface (hold)"
 function GonkastUI_Peek(keystate)
     local m = ns:GetModule("Fader", true)
     if m and m.IsEnabled and m:IsEnabled() then m:Peek(keystate == "down") end
+end
+
+M.SetRadial = function(self, hidden)
+    self.radial = hidden > 0 and hidden or nil
+    Apply(self, self.alpha or 1)
 end
 
 M.Reapply = function(self)

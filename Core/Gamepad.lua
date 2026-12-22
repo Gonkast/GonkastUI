@@ -30,14 +30,23 @@ Pad.Connected = function()
     return g.IsEnabled() and g.GetActiveDeviceID() ~= nil
 end
 
+local device
+Pad.InUse = function() return device ~= "keys" and Pad.Connected() end
+
+Pad.BoardKey = function(binding)
+    for _, key in ipairs({ GetBindingKey(binding) }) do
+        if key ~= "" and not key:find("^PAD") and not key:find("%-PAD") then return key end
+    end
+end
+
 Pad.Key = function(binding)
-    if not Pad.Connected() then return end
+    if not Pad.InUse() then return end
     local slug = Try("GetFormattedBindingOwner", binding)
     return type(slug) == "string" and slug ~= "" and slug or nil
 end
 
 Pad.Icon = function(key, mod)
-    if not Pad.Connected() then return end
+    if not Pad.InUse() then return end
     local slug = Try("GetFormattedButtonCombination", key, mod or "")
     return type(slug) == "string" and slug ~= "" and slug or nil
 end
@@ -54,7 +63,7 @@ Pad.Modifier = function(mod)
     return type(v) == "string" and v:match("^PAD") and v or nil
 end
 
-local HOLD = { Shift = "PADLTRIGGER", Ctrl = "PADLSHOULDER", Alt = "PADRTRIGGER" }
+local HOLD = { Shift = "PADLTRIGGER", Ctrl = "PADLSHOULDER", Alt = "none" }
 local function TellConsolePort()
     local db = Try("GetData")
     local pad = type(db) == "table" and db.Gamepad
@@ -87,7 +96,9 @@ Pad.HoldKeys = function(on)
     if next(todo) then TellConsolePort() end
 end
 Pad.EachHold = function(fn)
-    for mod, key in pairs(HOLD) do fn(key, mod:upper() .. "-") end
+    for mod, key in pairs(HOLD) do
+        if key ~= "none" then fn(key, mod:upper() .. "-") end
+    end
 end
 
 local function Layers()
@@ -167,10 +178,61 @@ for _, e in ipairs({ "GAME_PAD_CONNECTED", "GAME_PAD_DISCONNECTED", "GAME_PAD_AC
 end
 local queued
 ev:SetScript("OnEvent", function()
-    if queued or not CP("GetFormattedBindingOwner") then return end
+    if queued then return end
     queued = true
     C_Timer.After(0.5, function()
         queued = nil
         for _, fn in ipairs(hooks) do pcall(fn) end
     end)
 end)
+
+local STICK_MOVED = 0.35
+local MOVE_KEYS = { "MOVEFORWARD", "MOVEBACKWARD", "TURNLEFT", "TURNRIGHT", "STRAFELEFT", "STRAFERIGHT", "JUMP" }
+
+local function PadTouched()
+    local g = _G.C_GamePad
+    local state = g.GetDeviceMappedState and g.GetDeviceMappedState(g.GetActiveDeviceID())
+    if not state then return false end
+    for _, down in ipairs(state.buttons or {}) do
+        if down then return true end
+    end
+    for _, stick in ipairs(state.sticks or {}) do
+        if (stick.len or 0) > STICK_MOVED then return true end
+    end
+    return false
+end
+
+local function BoardTouched(bindings)
+    if IsMouseButtonDown and IsMouseButtonDown() then return true end
+    if IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() then return true end
+    if not IsKeyDown then return false end
+    for _, list in ipairs({ MOVE_KEYS, bindings }) do
+        for _, binding in ipairs(list) do
+            local key = Pad.BoardKey(binding) or (#binding == 1 and binding)
+            key = key and (key:match("([^%-]+)$") or key)
+            if key and not key:find("^MOUSEWHEEL") and IsKeyDown(key) then return true end
+        end
+    end
+    return false
+end
+
+Pad.WatchDevice = function(bindings, changed)
+    if not _G.C_GamePad then return end
+    local wait, quiet = 0, 0
+    CreateFrame("Frame", "GonkastUIDeviceWatch", UIParent):SetScript("OnUpdate", function(_, el)
+        wait, quiet = wait + el, quiet + el
+        if wait < 0.05 then return end
+        wait = 0
+        if not Pad.Connected() then return end
+        local now
+        if PadTouched() then
+            now, quiet = "pad", 0
+        elseif quiet > 0.15 and BoardTouched(bindings) then
+            now = "keys"
+        end
+        if now and now ~= device then
+            device = now
+            changed()
+        end
+    end)
+end

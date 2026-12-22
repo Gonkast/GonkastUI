@@ -6,6 +6,7 @@ M.standDowns = { "MyCustomFrames", "Bartender4", "Dominos" }
 M.defaults = { profile = {
     pages = 3,
     modGems = true,
+    mouseHold = true,
 } }
 
 local C = ns.Canvas
@@ -36,6 +37,23 @@ local PAGE_SNIPPET = [[
     self:SetAttribute("state", newstate)
     control:ChildUpdate("state", newstate)
 ]]
+local HOLD_SNIPPET = [[
+    if newstate ~= "possess" and newstate ~= "dragon" and newstate ~= "11" then
+        local third = self:GetAttribute("hold1") or self:GetAttribute("hold4")
+            or self:GetAttribute("altkey") and SecureCmdOptionParse("[mod:alt]1;0") == "1"
+        local fourth = self:GetAttribute("hold2") or self:GetAttribute("hold3")
+        if third or fourth then
+            local shift = SecureCmdOptionParse("[mod:shift]1;0") == "1"
+            local ctrl = SecureCmdOptionParse("[mod:ctrl]1;0") == "1"
+            local pair
+            if shift and ctrl then pair = "6"
+            elseif third and fourth then pair = self:GetAttribute("pair5")
+            elseif shift then pair = self:GetAttribute(third and "pair1" or "pair2")
+            elseif ctrl then pair = self:GetAttribute(third and "pair3" or "pair4") end
+            newstate = pair or (fourth and "5" or "4")
+        end
+    end
+]] .. PAGE_SNIPPET
 
 local STANCE_INDEX = {
     DRUID = { cat = 1, bear = 3, moonkin = 4 },
@@ -50,43 +68,43 @@ local STANCE_PAGES = {
     WARRIOR = ns.IsForever and { battle = 7, def = 8, berserker = 9 } or nil,
 }
 
-local MODS = {
-    { cond = "[mod:shift,mod:ctrl,mod:alt]", keys = "ALT-CTRL-SHIFT-", number = 8 },
-    { cond = "[mod:ctrl,mod:alt]", keys = "ALT-CTRL-", number = 7 },
-    { cond = "[mod:shift,mod:alt]", keys = "ALT-SHIFT-", number = 6, page = 6 },
-    { cond = "[mod:shift,mod:ctrl]", keys = "CTRL-SHIFT-", number = 5, page = 5 },
-    { cond = "[mod:alt]", keys = "ALT-", number = 4, page = 4 },
-    { cond = "[mod:ctrl]", keys = "CTRL-", number = 3, page = 3 },
-    { cond = "[mod:shift]", keys = "SHIFT-", number = 2, page = 2 },
-}
+local MODS = { "ALT-CTRL-SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-", "CTRL-", "SHIFT-" }
+
+local PAIRS = 5
 
 local function ExtraPages()
-    if _G.MultiBar5 and _G.MultiBar6 then return 13, 14 end
+    local pages = {}
+    for i = 5, 7 do
+        if _G["MultiBar" .. i] then pages[#pages + 1] = i + 8 end
+    end
     local _, class = UnitClass("player")
-    local used, free = { [10] = class == "DRUID" }, {}
+    local used = { [10] = class == "DRUID" }
     for _, page in pairs(STANCE_PAGES[class] or {}) do used[page] = true end
     for page = 10, 7, -1 do
-        if not used[page] then free[#free + 1] = page end
+        if not used[page] then pages[#pages + 1] = page end
     end
-    return free[1], free[2]
+    return pages
 end
 
-local function ModConditions(field)
-    local s = ""
-    for _, m in ipairs(MODS) do
-        if m.page then s = s .. m.cond .. m[field] .. ";" end
+local function ModConditions(alt)
+    local s = "[mod:shift,mod:ctrl]6;"
+    if alt then
+        local pages = ExtraPages()
+        if pages[1] then s = s .. ("[mod:shift,mod:alt]%d;"):format(pages[1]) end
+        if pages[3] then s = s .. ("[mod:ctrl,mod:alt]%d;"):format(pages[3]) end
+        s = s .. "[mod:alt]4;"
     end
-    return s
+    return s .. "[mod:ctrl]3;[mod:shift]2;"
 end
 
-local function PageDriver(dynamic)
+local function PageDriver(dynamic, keys)
     local _, class = UnitClass("player")
     local s = "[vehicleui][overridebar][possessbar][shapeshift]possess;[bonusbar:5]dragon;"
     if dynamic then
-        MODS[2].page, MODS[1].page = ExtraPages()
-        s = s .. ModConditions("page")
+        s = s .. ModConditions(keys)
+    else
+        for i = 2, 6 do s = s .. ("[bar:%d]%d;"):format(i, i) end
     end
-    for i = 2, 6 do s = s .. ("[bar:%d]%d;"):format(i, i) end
     local idx, pages = STANCE_INDEX[class], STANCE_PAGES[class]
     if idx and pages then
         if class == "DRUID" then s = s .. ("[bonusbar:%d,stealth:1]%d;"):format(idx.cat, pages.prowl) end
@@ -275,45 +293,43 @@ local function ShortKey(key)
     return s
 end
 
+local function BindKey(binding)
+    if ns.Pad and not ns.Pad.InUse() then return ns.Pad.BoardKey(binding) end
+    return (GetBindingKey(binding))
+end
+
 local function KeyText(fs, binding)
     local pad = ns.Pad and ns.Pad.Key(binding)
     if fs.__gonkFixed then fs:SetWidth(pad and 0 or fs.__gonkFixed) end
-    fs:SetText(pad or ShortKey(GetBindingKey(binding)))
+    fs:SetText(pad or ShortKey(BindKey(binding)))
 end
 
-local MOD_KEY_SIZE, MOD_PAD_SIZE = 9, 16
-local MOD_GEM_SIZE, MOD_KEY_DROP = 32, 20
-local MOD_PAD_DROP, MOD_PAD_OUT, MOD_PAD_DOWN = 25, 6, 5
+local MOD_GEM_SIZE, MOD_GEM_STEP, MOD_GEM_X = 32, 19, -10
 
-local function PlaceModGem(self, g, pad)
+local function PlaceModGem(self, g)
     local pm, k = C.Get("actionbar-page-medallion"), MOD_GEM_SIZE
-    local x = g.x + (pad and g.x ~= 0 and (g.x > 0 and MOD_PAD_OUT or -MOD_PAD_OUT) or 0)
-    local y = g.y + (pad and MOD_PAD_DOWN or 0)
-    C.Place(g, nil, self.bar, { x = pm.x + pm.w / 2 + x - k / 2, y = pm.y + pm.h / 2 + y - k / 2, w = k, h = k })
-    g.text:ClearAllPoints()
-    g.text:SetPoint("CENTER", g, "CENTER", 0, -(pad and MOD_PAD_DROP or MOD_KEY_DROP))
+    C.Place(g, nil, self.bar, {
+        x = pm.x + pm.w / 2 + MOD_GEM_X + g.x * MOD_GEM_STEP - k / 2,
+        y = pm.y + pm.h / 2 + g.y * MOD_GEM_STEP - k / 2, w = k, h = k,
+    })
 end
 
 local function UpdateKeys(self)
     for i, btn in ipairs(self.buttons) do
         if btn.keyText then
             local b = btn.__binding or ("ACTIONBUTTON" .. i)
-            local c = self.padChord and self.padChord[b]
+            local c = ns.Pad and ns.Pad.InUse() and self.padChord and self.padChord[b]
             if c then
                 local fs = btn.keyText
                 if fs.__gonkFixed then fs:SetWidth(0) end
                 fs:SetText(ns.Pad.Icon(c.key, c.mod) or ShortKey(c.mod .. c.key))
+            elseif self.plainKeys and self.plainKeys[i] then
+                KeyText(btn.keyText, b)
+                btn.keyText:SetText(ShortKey(self.plainKeys[i]))
             else
                 KeyText(btn.keyText, b)
             end
         end
-    end
-    for _, g in ipairs(self.modGems or {}) do
-        local key = self.padHold and ns.Pad.Modifier(g.mod)
-        local icon = key and ns.Pad.Icon(key)
-        C.StyleText(g.text, icon and MOD_PAD_SIZE or MOD_KEY_SIZE)
-        g.text:SetText(icon or g.key)
-        PlaceModGem(self, g, icon)
     end
 end
 
@@ -391,7 +407,7 @@ end
 
 local function PetKeys(self)
     for i, b in ipairs(self.petButtons or {}) do
-        if b.HotKey then b.HotKey:SetText(ns.Pad and ns.Pad.Key("BONUSACTIONBUTTON" .. i) or ShortKey(GetBindingKey("BONUSACTIONBUTTON" .. i))) end
+        if b.HotKey then b.HotKey:SetText(ns.Pad and ns.Pad.Key("BONUSACTIONBUTTON" .. i) or ShortKey(BindKey("BONUSACTIONBUTTON" .. i))) end
     end
 end
 
@@ -543,7 +559,7 @@ end
 local function StanceKeys(self)
     for i, b in ipairs(self.stanceButtons or {}) do
         local cmd = "SHAPESHIFTBUTTON" .. i
-        b.keyText:SetText(ns.Pad and ns.Pad.Key(cmd) or ShortKey(GetBindingKey(cmd)))
+        b.keyText:SetText(ns.Pad and ns.Pad.Key(cmd) or ShortKey(BindKey(cmd)))
     end
 end
 
@@ -669,12 +685,84 @@ local function BuildStanceBar(self, g)
 end
 
 local function PadKey(self, key)
-    return self.dynamic and _G.ConsolePort and (key:find("^PAD") or key:find("%-PAD")) and true or false
+    return self.dynamic and (_G.ConsolePort or self.padHold) and (key:find("^PAD") or key:find("%-PAD")) and true or false
+end
+
+local HOLD_KEYS = {
+    { name = "GonkastUIMouseHold4", key = "BUTTON4" },
+    { name = "GonkastUIMouseHold5", key = "BUTTON5" },
+    { name = "GonkastUIPadFourth" },
+    { name = "GonkastUIPadThird" },
+}
+local HOLD_CLICK = [[
+    owner:SetAttribute("hold" .. self:GetAttribute("holdslot"), down and "1" or nil)
+    local held = "0"
+    for i = 1, 4 do
+        if owner:GetAttribute("hold" .. i) then held = held .. i end
+    end
+    owner:SetAttribute("state-hold", held)
+]]
+
+local function BuildHolds(self)
+    for i, h in ipairs(HOLD_KEYS) do
+        local b = CreateFrame("Button", h.name, UIParent, "SecureActionButtonTemplate")
+        b:RegisterForClicks("AnyDown", "AnyUp")
+        b:Hide()
+        b:SetAttribute("holdslot", tostring(i))
+        SecureHandlerWrapScript(b, "OnClick", self.bar, HOLD_CLICK)
+    end
+end
+
+local function ClearHolds(self)
+    for i = 1, #HOLD_KEYS do self.bar:SetAttribute("hold" .. i, nil) end
+    self.bar:SetAttribute("state-hold", "0")
+end
+
+local function BindHolds(self)
+    for _, h in ipairs(HOLD_KEYS) do
+        if h.key then
+            SetOverrideBindingClick(self.bar, false, h.key, h.name, "LeftButton")
+            for _, m in ipairs(MODS) do
+                SetOverrideBindingClick(self.bar, false, m .. h.key, h.name, "LeftButton")
+            end
+        end
+    end
+end
+
+local function PlainKeys(self)
+    local mouse, out = self.db.profile.mouseHold ~= false, {}
+    for i in ipairs(self.buttons) do
+        for _, key in ipairs({ GetBindingKey("ACTIONBUTTON" .. i) }) do
+            local held = mouse and (key == "BUTTON4" or key == "BUTTON5")
+            if not out[i] and key ~= "" and not key:find("^%u+%-.") and not key:find("^PAD") and not held then out[i] = key end
+        end
+        if not out[i] and (GetBindingAction(tostring(i)) or "") == "" then out[i] = tostring(i) end
+    end
+    return out
+end
+
+local function ApplyModKeys(self)
+    local keys = self.db.profile.mouseHold == false
+    if self.modKeys == keys then return end
+    self.modKeys = keys
+    local bar, driver = self.bar, PageDriver(true, keys)
+    local pages = ExtraPages()
+    bar:SetAttribute("altkey", keys and "1" or nil)
+    for i = 1, PAIRS do bar:SetAttribute("pair" .. i, pages[i] and tostring(pages[i]) or nil) end
+    RegisterStateDriver(bar, "page", driver)
+end
+
+local function BindWithMods(self, key, btn)
+    local alt = key:match("^ALT%-") or ""
+    for _, m in ipairs({ "CTRL-", "SHIFT-", "CTRL-SHIFT-" }) do
+        SetOverrideBindingClick(self.bar, false, alt .. m .. key:sub(#alt + 1), btn:GetName(), "Keybind")
+    end
 end
 
 local function ReassignBindings(self)
     if InCombatLockdown() then self.pendingBindings = true return end
     self.pendingBindings = false
+    if self.dynamic then ApplyModKeys(self) end
     ClearOverrideBindings(self.bar)
     for i, btn in ipairs(self.buttons) do
         for _, key in ipairs({ GetBindingKey(btn.__binding or ("ACTIONBUTTON" .. i)) }) do
@@ -696,15 +784,27 @@ local function ReassignBindings(self)
         end
     end
     if self.dynamic then
+        self.plainKeys = PlainKeys(self)
         for i, btn in ipairs(self.buttons) do
-            for _, key in ipairs({ GetBindingKey("ACTIONBUTTON" .. i) }) do
-                if key ~= "" and not key:find("^%u+%-.") and not PadKey(self, key) then
+            local keys = { GetBindingKey("ACTIONBUTTON" .. i) }
+            local plain = self.plainKeys[i]
+            for _, key in ipairs(keys) do if key == plain then plain = nil end end
+            if plain then
+                SetOverrideBindingClick(self.bar, false, plain, btn:GetName(), "Keybind")
+                keys[#keys + 1] = plain
+            end
+            for _, key in ipairs(keys) do
+                local usable = key ~= "" and not PadKey(self, key)
+                if usable and not self.modKeys and not key:find("SHIFT%-.") and not key:find("CTRL%-.") then
+                    BindWithMods(self, key, btn)
+                elseif usable and self.modKeys and not key:find("^%u+%-.") then
                     for _, m in ipairs(MODS) do
-                        SetOverrideBindingClick(self.bar, false, m.keys .. key, btn:GetName(), "Keybind")
+                        SetOverrideBindingClick(self.bar, false, m .. key, btn:GetName(), "Keybind")
                     end
                 end
             end
         end
+        if self.db.profile.mouseHold ~= false then BindHolds(self) end
     elseif _G.GonkastUIPageUp and _G.GonkastUIPageDown then
         SetOverrideBindingClick(self.bar, true, "ALT-MOUSEWHEELUP", "GonkastUIPageDown", "LeftButton")
         SetOverrideBindingClick(self.bar, true, "ALT-MOUSEWHEELDOWN", "GonkastUIPageUp", "LeftButton")
@@ -819,26 +919,46 @@ local function BuildPeek(self)
     self.peek = peek
 end
 
-local MOD_GEMS = {
-    { key = "S", mod = "Shift", x = -24, y = 42, color = { 0.42, 0.72, 1 }, down = function() return IsShiftKeyDown() end },
-    { key = "C", mod = "Ctrl", x = 0, y = 54, color = { 0.45, 1, 0.5 }, down = function() return IsControlKeyDown() end },
-    { key = "A", mod = "Alt", x = 24, y = 42, color = { 1, 0.62, 0.25 }, down = function() return IsAltKeyDown() end },
+local HOLDS = {
+    shift = { color = { 0.42, 0.72, 1 } },
+    ctrl = { color = { 0.45, 1, 0.5 } },
+    third = { color = { 1, 0.62, 0.25 } },
+    fourth = { color = { 1, 0.8, 0.32 } },
 }
+local MOD_GEMS = {
+    { x = 0, y = -1, kind = "ctrl" },
+    { x = -1, y = 0, kind = "shift" },
+    { x = 0, y = 1, kind = "third" },
+    { x = 1, y = 0, kind = "fourth" },
+}
+local AWAY = "[vehicleui][overridebar][possessbar][shapeshift][bonusbar:5]"
+
 local function UpdateMods(self)
-    local number = tonumber((SecureCmdOptionParse(self.modNumber))) or 0
-    local held = number > 0
+    local free = SecureCmdOptionParse(AWAY .. "1;0") ~= "1"
+    local bar, keys, lit = self.bar, self.modKeys, {}
+    if free then
+        lit.shift = IsShiftKeyDown()
+        lit.ctrl = IsControlKeyDown()
+        lit.third = bar:GetAttribute("hold1") or bar:GetAttribute("hold4") or (keys and IsAltKeyDown())
+        lit.fourth = bar:GetAttribute("hold2") or bar:GetAttribute("hold3")
+    end
     for _, g in ipairs(self.modGems or {}) do
-        local on = held and g.down() and true or false
-        g.empty:SetShown(not on)
-        g.full:SetShown(on)
-        g.gem:SetShown(on)
-        g.glow:SetShown(on)
-        if on then g.text:SetTextColor(g.color[1], g.color[2], g.color[3]) else C.Paint(g.text, "sub") end
+        local on = lit[g.kind] and true or false
+        if g.on ~= on then
+            g.on = on
+            g.empty:SetShown(not on)
+            g.full:SetShown(on)
+            g.gem:SetShown(on)
+            g.glow:SetShown(on)
+        end
     end
-    if self.pageText then
-        self.pageText:SetText(held and number or GetActionBarPage and GetActionBarPage() or 1)
-        C.Paint(self.pageText, held and "title" or "text")
-    end
+end
+
+M.ApplyMouseHold = function(self)
+    if not self.dynamic or not self.bar then return end
+    if not InCombatLockdown() then ClearHolds(self) end
+    ReassignBindings(self)
+    UpdateMods(self)
 end
 
 M.ApplyModGems = function(self)
@@ -846,7 +966,6 @@ M.ApplyModGems = function(self)
 end
 
 local function BuildModGems(self)
-    self.modNumber = "[vehicleui][overridebar][possessbar][shapeshift][bonusbar:5]0;" .. ModConditions("number") .. "0"
     local pm = C.Get("actionbar-page-medallion")
     if not pm then return end
     self.modGems = {}
@@ -868,20 +987,19 @@ local function BuildModGems(self)
         g.gem = Layer("combo_filled_gem_white_tintable", "ARTWORK", 2)
         g.glow = Layer("combo_filled_glow", "OVERLAY", 0)
         g.glow:SetBlendMode("ADD")
-        g.gem:SetVertexColor(d.color[1], d.color[2], d.color[3])
-        g.glow:SetVertexColor(d.color[1], d.color[2], d.color[3])
-        g.text = g:CreateFontString(nil, "OVERLAY")
-        C.StyleText(g.text, MOD_KEY_SIZE)
-        g.text:SetText(d.key)
-        PlaceModGem(self, g, false)
-        g.color, g.down, g.key, g.mod = d.color, d.down, d.key, d.mod
+        PlaceModGem(self, g)
+        g.kind = d.kind
+        local tint = HOLDS[d.kind].color
+        g.gem:SetVertexColor(tint[1], tint[2], tint[3])
+        g.glow:SetVertexColor(tint[1], tint[2], tint[3])
         self.modGems[i] = g
     end
+    CreateFrame("Frame", "GonkastUIModGemWatch", self.bar):SetScript("OnUpdate", function() UpdateMods(self) end)
     self:ApplyModGems()
 end
 
 local function UpdatePage(self)
-    local page = GetActionBarPage and GetActionBarPage() or 1
+    local page = not self.dynamic and GetActionBarPage and GetActionBarPage() or 1
     if self.lastPage and page ~= self.lastPage then PageFade(self) end
     self.lastPage = page
     if self.peek and self.peek:IsShown() then UpdatePeek(self) end
@@ -1053,6 +1171,7 @@ end
 local function BuildDismount(self)
     if self.dismount then return end
     if C.BarMode() ~= "stacked" then DISMOUNT_BOX.y = 946 end
+    if C.BarMode() == "dynamic" then DISMOUNT_BOX.x = 565 end
     local holder = CreateFrame("Frame", "GonkastUIDismount", C.Group("DismountGroup", "BOTTOM", "MEDIUM"))
     C.Place(holder, nil, holder:GetParent(), DISMOUNT_BOX)
     holder.canvasX, holder.canvasY = DISMOUNT_BOX.x, DISMOUNT_BOX.y
@@ -1130,8 +1249,12 @@ local function BuildPaged(self, g)
     end
     local bar = CreateFrame("Frame", "GonkastUIActionBar", g, "SecureHandlerStateTemplate")
     C.Place(bar, nil, g, { x = x0, y = y0, w = x1 - x0, h = y1 - y0 })
-    bar:SetAttribute("_onstate-page", PAGE_SNIPPET)
+    bar:SetAttribute("_onstate-page", self.dynamic and HOLD_SNIPPET or PAGE_SNIPPET)
+    if self.dynamic then
+        bar:SetAttribute("_onstate-hold", [[ local newstate = self:GetAttribute("state-page") or "1" ]] .. HOLD_SNIPPET)
+    end
     self.bar = bar
+    if self.dynamic then BuildHolds(self) end
     self.buttons = {}
 
     for i = 1, NUM do
@@ -1190,9 +1313,9 @@ local function BuildPaged(self, g)
     end
 
     self.dots = {}
-    C.Image(bar, "actionbar-page-medallion", "ARTWORK")
+    if not self.dynamic then C.Image(bar, "actionbar-page-medallion", "ARTWORK") end
     local pm = C.Get("actionbar-page-medallion")
-    if pm then
+    if pm and not self.dynamic then
         local disc = bar:CreateTexture(nil, "ARTWORK", nil, 3)
         C.ApplyTexture(disc, "fx/soft_disc")
         C.Place(disc, nil, bar, { x = pm.x + pm.w * 0.14, y = pm.y + pm.h * 0.14, w = pm.w * 0.72, h = pm.h * 0.72 })
@@ -1201,12 +1324,15 @@ local function BuildPaged(self, g)
     layer:SetAllPoints(bar)
     layer:SetFrameLevel(bar:GetFrameLevel() + 6)
     layer.canvasX, layer.canvasY = bar.canvasX, bar.canvasY
-    self.pageText = C.Text(layer, "actionbar-page-number")
-    local up = PageButton(self, "actionbar-page-up", "increment", "GonkastUIPageUp")
-    local down = PageButton(self, "actionbar-page-down", "decrement", "GonkastUIPageDown")
-    FadeArrows(bar, { up, down })
+    local up, down
+    if not self.dynamic then
+        self.pageText = C.Text(layer, "actionbar-page-number")
+        up = PageButton(self, "actionbar-page-up", "increment", "GonkastUIPageUp")
+        down = PageButton(self, "actionbar-page-down", "decrement", "GonkastUIPageDown")
+        FadeArrows(bar, { up, down })
+    end
     for i = 1, 3 do
-        local d = C.Image(bar, "actionbar-page-dot-" .. i, "ARTWORK")
+        local d = not self.dynamic and C.Image(bar, "actionbar-page-dot-" .. i, "ARTWORK")
         if d then self.dots[i] = d end
     end
     self.hint = C.Text(layer, "actionbar-hint")
@@ -1278,7 +1404,7 @@ local function BuildPaged(self, g)
         end)
     end
 
-    RegisterStateDriver(bar, "page", PageDriver(self.dynamic))
+    if self.dynamic then ApplyModKeys(self) else RegisterStateDriver(bar, "page", PageDriver()) end
     RegisterStateDriver(bar, "visibility", "[petbattle] hide; show")
     for _, btn in ipairs(self.buttons) do btn:UpdateAction() end
 end
@@ -1403,7 +1529,7 @@ local function PadSticks(map)
     local preset = ns.Pad.Preset()
     for chord, action in pairs(PAD_STICKS) do
         local own = preset and preset[chord] or ns.Pad.Binding(chord)
-        if own == "" then PadAction(map, chord, action) end
+        if own == "" and not map[chord] then PadAction(map, chord, action) end
     end
 end
 
@@ -1426,15 +1552,21 @@ local function PadPreset(self, map)
     end
 end
 
-local PAD_SLOTS = { "PADDLEFT", "PADRSHOULDER", "PAD3", "PAD4", "PAD2", "PADDUP", "PADDRIGHT", "PADDDOWN" }
+local PAD_HOLDS = { PADRTRIGGER = "GonkastUIPadThird", PADRSHOULDER = "GonkastUIPadFourth" }
+local PAD_SLOTS = { "PADDLEFT", "PADRSTICK", "PAD3", "PAD4", "PAD2", "PADDUP", "PADDRIGHT", "PADDDOWN" }
 
 local function PadDynamic(self, map)
     self.padChord = {}
+    for key, name in pairs(PAD_HOLDS) do
+        PadClick(map, key, name, "LeftButton")
+        for _, m in ipairs(MODS) do PadClick(map, m .. key, name, "LeftButton") end
+    end
     for i, key in ipairs(PAD_SLOTS) do
         local btn = self.buttons[i]
-        if btn then
+        local own = ns.Pad.Binding(key)
+        if btn and (_G.ConsolePort or own == "" or OnBar(own)) then
             PadClick(map, key, btn:GetName(), "Keybind")
-            for _, m in ipairs(MODS) do PadClick(map, m.keys .. key, btn:GetName(), "Keybind") end
+            for _, m in ipairs(MODS) do PadClick(map, m .. key, btn:GetName(), "Keybind") end
             self.padChord[btn.__binding or ("ACTIONBUTTON" .. i)] = { key = key, mod = "" }
         end
     end
@@ -1446,7 +1578,7 @@ local function PadDynamic(self, map)
         PadAction(map, chord, action and not OnBar(action) and action or "JUMP")
     end
     Jump("PAD1")
-    for _, m in ipairs(MODS) do Jump(m.keys .. "PAD1") end
+    for _, m in ipairs(MODS) do Jump(m .. "PAD1") end
     if not _G.GonkastUIPadVoid then CreateFrame("Button", "GonkastUIPadVoid", UIParent):Hide() end
     ns.Pad.EachHold(function(key, own)
         local function Mute(prefix)
@@ -1455,7 +1587,7 @@ local function PadDynamic(self, map)
             end
         end
         Mute("")
-        for _, m in ipairs(MODS) do Mute(m.keys) end
+        for _, m in ipairs(MODS) do Mute(m) end
     end)
 end
 
@@ -1484,14 +1616,18 @@ local function PadPageButton(self)
     end
 end
 
+local function PageGlyphs(self)
+    for _, fs in ipairs(self.pageGlyphs or {}) do
+        fs:SetText(ns.Pad.InUse() and (ns.Pad.Icon(fs.key) or ShortKey(fs.key)) or "")
+    end
+end
+
 local function PadPages(self, map)
     if not self.pageFirst then return end
     for key, button in pairs(PAD_PAGES) do
         if _G[button] then PadClick(map, key, button, "LeftButton") end
     end
-    for _, fs in ipairs(self.pageGlyphs or {}) do
-        fs:SetText(ns.Pad.Icon(fs.key) or ShortKey(fs.key))
-    end
+    PageGlyphs(self)
 end
 
 local function UseSticks(self)
@@ -1502,12 +1638,17 @@ local function UseSticks(self)
         if InCombatLockdown() then return end
         local map = {}
         if self.dynamic then
+            local before = self.padHold
             self.padHold, self.padChord = ns.Pad.Connected(), nil
             if self.padHold then
                 ns.Pad.HoldKeys(true)
                 PadDynamic(self, map)
-                PadSticks(map)
+                if _G.ConsolePort then PadSticks(map) end
+            elseif before then
+                ClearHolds(self)
             end
+            if (before or false) ~= (self.padHold or false) then ReassignBindings(self) end
+            UpdateMods(self)
         else
             PadPreset(self, map)
             PadPages(self, map)
@@ -1579,9 +1720,22 @@ M.OnEnable = function(self)
     end
     if ns.Pad then
         if not self.dynamic and not InCombatLockdown() then ns.Pad.HoldKeys(false) end
-        if mode == "pad" or (self.dynamic and _G.ConsolePort) then UseSticks(self) end
+        if mode == "pad" or self.dynamic then UseSticks(self) end
     end
     if self.dynamic then BuildModGems(self) end
+    if ns.Pad then
+        local bindings = {}
+        for i, btn in ipairs(self.buttons) do
+            bindings[#bindings + 1] = btn.__binding or ("ACTIONBUTTON" .. i)
+            if self.dynamic then bindings[#bindings + 1] = tostring(i) end
+        end
+        ns.Pad.WatchDevice(bindings, function()
+            UpdateKeys(self)
+            PetKeys(self)
+            StanceKeys(self)
+            PageGlyphs(self)
+        end)
+    end
     CooldownTicker()
     ReassignBindings(self)
     UpdatePage(self)

@@ -2,26 +2,23 @@ local addonName, ns = ...
 
 local M = ns:NewModule("Radial")
 M.label = "Radial menu"
-M.defaults = { profile = {} }
+M.defaults = { profile = { style = "arc", hideUnits = true } }
 
 local C = ns.Canvas
 local MASK = "Interface\\AddOns\\" .. addonName .. "\\Media\\Masks\\circle"
-local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
-local MOUNT_ICON = "Interface\\Icons\\Ability_Mount_RidingHorse"
-local CX, CY = 960, 540
-local CLOSE, CAT, CAT_R = 53, 72, 90
-local OPT, OPT_HOT, ARC_R, PER, STEP = 46, 53, 172, 7, 24
-local NAME_H, NAME_PAD, NAME_GAP = 28, 15, 9
-local TAP = 0.3
-local GROW, FAN, STAGGER, FADE_IN, FADE_OUT = 0.22, 0.24, 0.03, 0.16, 0.14
+local HORSE, HOME = "micromenu/09_horseshoe", "micromenu/06_home"
 local MEDAL = "skin/06_circular_medallion"
-
-local CATS = {
-    { key = "micro", angle = -90, turn = 1, label = "Micro menu", glyph = "micromenu/11_w_emblem" },
-    { key = "mounts", angle = 0, turn = 1, label = "Mounts", glyph = "micromenu/09_horseshoe" },
-    { key = "emotes", angle = 90, turn = -1, label = "Emotes", portrait = true },
-    { key = "text", angle = 180, turn = -1, label = "Text emotes", glyph = "micromenu/07_bookmark" },
-}
+local CX, CY = 960, 540
+local SIZE, HOT, REST = 38, 46, 0.85
+local PER = 8
+local CROWN_R, CROWN_NAME, CROWN_DOTS = 92, 133, 155
+local ARC_STEP, ARC_WORD_STEP, ARC_BEND, ARC_NAME, ARC_DOTS = 52, 74, 2.1, -62, 32
+local ARC_ABOVE, ARC_LOWEST, ARC_HIGHEST = 80, 864, 560
+local DOT, DOT_ON, DOT_STEP = 6, 8, 16
+local START, MOVED, REACH, HOLD = 18, 8, 1.5, 0.14
+local TAP, NOTE = 0.3, 1.2
+local FADE_IN, FADE_OUT, GROW, STAGGER = 0.14, 0.12, 0.16, 0.012
+local STICK, STICK_KEEP, WAKE = 0.5, 0.35, 0.1
 
 local MICRO = {
     { { "CharacterMicroButton" }, "Character", "micro-character" },
@@ -44,92 +41,152 @@ local TEXT_EMOTES = { "SPIT", "INSULT", "MOCK", "TAUNT", "RASP", "GLOAT", "SNUB"
     "BURP", "GOLFCLAP", "PITY", "VIOLIN", "SNIFF", "GLARE", "SMIRK", "SNICKER", "AGREE", "AMAZE", "APOLOGIZE", "BLUSH",
     "BORED", "CONGRATULATE", "GRIN", "HUG", "HUNGRY", "LOST", "PAT", "PEER", "SIGH", "SMILE", "SORRY", "WINK" }
 
+
+local MARKS = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
+local FAVORITES = { "hearth", "mount:0", "ready", "mark:8", "micro:Talents", "micro:Quest log", "micro:Professions", "micro:Group finder" }
+
 local function Title(token)
     return token:sub(1, 1) .. token:sub(2):lower()
 end
 
-local function Emotes(list)
-    local out = {}
-    for _, token in ipairs(list) do
-        out[#out + 1] = { text = Title(token), use = function() DoEmote(token) end }
-    end
-    return out
+local function Emote(token)
+    return { id = "emote:" .. token, text = Title(token), word = true, use = function() DoEmote(token) end }
 end
 
-local function Micro()
-    local out = {}
+local function Micro(name)
     for _, m in ipairs(MICRO) do
-        local b
-        for _, n in ipairs(m[1]) do b = b or _G[n] end
-        if b and b.Click then
-            local e = C.Get(m[3])
-            out[#out + 1] = { text = m[2], glyph = e and e.tex or m[4], noCombat = true, use = function() b:Click() end }
+        if m[2] == name then
+            for _, n in ipairs(m[1]) do
+                local b = _G[n]
+                if b and b.Click then
+                    local e = C.Get(m[3])
+                    return { id = "micro:" .. name, text = name, glyph = e and e.tex or m[4], noCombat = true, use = function() b:Click() end }
+                end
+            end
         end
     end
-    return out
+end
+
+local function Mark(i)
+    return { id = "mark:" .. i, text = MARKS[i], mark = i, noCombat = true, secure = { type = "macro", macrotext = "/tm " .. i } }
+end
+
+local function Hearth()
+    local count = (C_Item and C_Item.GetItemCount) or _G.GetItemCount
+    if count and count(6948) == 0 then return end
+    return { id = "hearth", text = "Hearthstone", glyph = HOME, noCombat = true, secure = { type = "item", item = "item:6948" } }
+end
+
+local function Ready()
+    if not DoReadyCheck then return end
+    return { id = "ready", text = "Ready check", texture = C.STATUS_ICONS.ready, use = function() DoReadyCheck() end }
+end
+
+local function Roles()
+    if not InitiateRolePoll then return end
+    return { id = "roles", text = "Role check", glyph = "micromenu/04_shield", use = function() InitiateRolePoll() end }
+end
+
+local function Pull()
+    local start = C_PartyInfo and C_PartyInfo.DoCountdown
+    if not start then return end
+    return { id = "pull", text = "Pull timer (10 s)", glyph = "micromenu/02_crossed_hammers", use = function() start(10) end }
+end
+
+local function Mount(id)
+    local J = C_MountJournal
+    if not (J and J.SummonByID) then return end
+    if id == 0 then
+        return { id = "mount:0", text = "Random favorite mount", glyph = HORSE, noCombat = true, use = function() J.SummonByID(0) end }
+    end
+    local name, _, icon, _, usable, _, fav, _, _, hide, collected = J.GetMountInfoByID(id)
+    if not (name and collected and usable) or hide then return end
+    return { id = "mount:" .. id, text = name, icon = icon, fav = fav, noCombat = true, use = function() J.SummonByID(id) end }
+end
+
+local SINGLE = { hearth = Hearth, ready = Ready, roles = Roles, pull = Pull }
+local KINDS = {
+    emote = Emote, micro = Micro,
+    mark = function(v) return MARKS[tonumber(v) or 0] and Mark(tonumber(v)) end,
+    mount = function(v) return Mount(tonumber(v)) end,
+}
+
+local function Resolve(id)
+    if SINGLE[id] then return SINGLE[id]() end
+    local kind, value = tostring(id):match("^(%a+):(.+)$")
+    return kind and KINDS[kind] and KINDS[kind](value)
 end
 
 local function ByName(a, b) return a.text < b.text end
 
-local function Mounts()
+local function Travel()
     local out = {}
     if IsMounted and IsMounted() and Dismount then
-        out[#out + 1] = { text = BINDING_NAME_DISMOUNT or "Dismount", icon = MOUNT_ICON, use = Dismount }
+        out[1] = { text = BINDING_NAME_DISMOUNT or "Dismount", glyph = HORSE, use = function() Dismount() end }
     end
+    out[#out + 1] = Hearth()
+    out[#out + 1] = Mount(0)
     local J = C_MountJournal
-    if not (J and J.GetMountIDs and J.GetMountInfoByID and J.SummonByID) then return out end
-    out[#out + 1] = { text = "Random favorite", icon = MOUNT_ICON, noCombat = true, use = function() J.SummonByID(0) end }
     local fav, other = {}, {}
-    for _, id in ipairs(J.GetMountIDs() or {}) do
-        local name, _, icon, _, usable, _, isFav, _, _, hide, collected = J.GetMountInfoByID(id)
-        if name and collected and usable and not hide then
-            local e = { text = name, icon = icon, noCombat = true, use = function() J.SummonByID(id) end }
-            if isFav then fav[#fav + 1] = e else other[#other + 1] = e end
+    for _, id in ipairs(J and J.GetMountIDs and J.GetMountIDs() or {}) do
+        local m = Mount(id)
+        if m then
+            local list = m.fav and fav or other
+            list[#list + 1] = m
         end
     end
     table.sort(fav, ByName)
     table.sort(other, ByName)
-    for _, e in ipairs(fav) do out[#out + 1] = e end
-    for _, e in ipairs(other) do out[#out + 1] = e end
+    for _, m in ipairs(fav) do out[#out + 1] = m end
+    for _, m in ipairs(other) do out[#out + 1] = m end
     return out
 end
 
-local ITEMS = {
-    micro = Micro,
-    mounts = Mounts,
-    emotes = function() return Emotes(EMOTES) end,
-    text = function() return Emotes(TEXT_EMOTES) end,
+local function Group()
+    local out = {}
+    out[#out + 1] = Ready()
+    for _, i in ipairs({ 8, 7, 6, 5, 4, 1 }) do out[#out + 1] = Mark(i) end
+    out[#out + 1] = Micro("Group finder")
+    out[#out + 1] = Mark(2)
+    out[#out + 1] = Mark(3)
+    out[#out + 1] = { id = "mark:none", text = "Clear mark", label = "X", noCombat = true, secure = { type = "macro", macrotext = "/tm 0" } }
+    out[#out + 1] = Roles()
+    out[#out + 1] = Pull()
+    return out
+end
+SINGLE["mark:none"] = function()
+    for _, item in ipairs(Group()) do
+        if item.id == "mark:none" then return item end
+    end
+end
+
+local function Social()
+    local out = {}
+    for _, list in ipairs({ EMOTES, TEXT_EMOTES }) do
+        for _, token in ipairs(list) do out[#out + 1] = Emote(token) end
+    end
+    return out
+end
+
+local function Menu()
+    local out = {}
+    for _, m in ipairs(MICRO) do out[#out + 1] = Micro(m[2]) end
+    return out
+end
+
+M.Favorites = function(self)
+    return self.db.profile.favorites or FAVORITES
+end
+
+local function Favorites(self)
+    local out = {}
+    for _, id in ipairs(self:Favorites()) do out[#out + 1] = Resolve(id) end
+    return out
+end
+
+local THEMES = {
+    { "Favorites", Favorites }, { "Travel", Travel }, { "Group", Group }, { "Social", Social }, { "Menu", Menu },
 }
-
-local function Medal(parent, d, x, y)
-    local b = CreateFrame("Button", nil, parent)
-    C.Place(b, nil, parent, { x = x - d / 2, y = y - d / 2, w = d, h = d })
-    b:RegisterForClicks("AnyUp")
-    local back = b:CreateTexture(nil, "ARTWORK")
-    back:SetAllPoints(b)
-    C.ApplyTexture(back, MEDAL)
-    C.Shadow(b, back, MEDAL)
-    local glow = b:CreateTexture(nil, "OVERLAY", nil, 3)
-    glow:SetAllPoints(b)
-    C.ApplyTexture(glow, MEDAL)
-    glow:SetBlendMode("ADD")
-    glow:SetAlpha(0)
-    b.glow = glow
-    return b
-end
-
-local function Round(owner, tex, size)
-    tex:SetSize(size, size)
-    local m = owner:CreateMaskTexture()
-    m:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    m:SetAllPoints(tex)
-    tex:AddMaskTexture(m)
-end
-
-local function Polar(angle, r)
-    local a = math.rad(angle)
-    return CX + math.cos(a) * r, CY + math.sin(a) * r
-end
 
 local function Ease(t)
     t = 1 - t
@@ -142,50 +199,92 @@ local function Put(obj, parent, x, y)
 end
 
 local function Blocked(item)
-    return item.noCombat and InCombatLockdown()
+    return item.noCombat and InCombatLockdown() and true or false
 end
 
-local function Paint(opt, hot)
-    local item = opt.item
+local function Safe(v) return ns.API.IsSafeNumber(v) end
+
+local function NewText(f, size, role)
+    local fs = f:CreateFontString(nil, "OVERLAY")
+    C.StyleText(fs, size)
+    C.Paint(fs, role)
+    return fs
+end
+
+local function NewOption(f)
+    local o = CreateFrame("Frame", nil, f)
+    o:SetFrameLevel(f:GetFrameLevel() + 4)
+    o:SetSize(SIZE, SIZE)
+    local back = o:CreateTexture(nil, "ARTWORK")
+    back:SetAllPoints(o)
+    C.ApplyTexture(back, MEDAL)
+    o.back = back
+    o.shadow = C.Shadow(o, back, MEDAL)
+    local glow = o:CreateTexture(nil, "OVERLAY", nil, 3)
+    glow:SetAllPoints(o)
+    C.ApplyTexture(glow, MEDAL)
+    glow:SetBlendMode("ADD")
+    glow:SetAlpha(0)
+    o.glow = glow
+    local icon = o:CreateTexture(nil, "OVERLAY", nil, 1)
+    icon:SetPoint("CENTER", o, "CENTER", 0, 0)
+    local mask = o:CreateMaskTexture()
+    mask:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(icon)
+    o.icon, o.mask, o.masked = icon, mask, false
+    o.text = NewText(o, C.TEXT.head, "text")
+    o.text:SetPoint("CENTER", o, "CENTER", 0, 0)
+    o:Hide()
+    return o
+end
+
+local function Paint(o, hot)
+    local item = o.item
     if not item then return end
     local off = Blocked(item)
-    opt.icon:SetDesaturated(off)
-    opt.icon:SetAlpha(off and 0.5 or 1)
-    local c = off and { 0.5, 0.5, 0.5 } or C.Color("title")
-    opt.initials:SetTextColor(c[1], c[2], c[3])
-    opt.glow:SetAlpha(hot and not off and 0.45 or 0)
-    opt:SetSize(hot and OPT_HOT or OPT, hot and OPT_HOT or OPT)
+    local size = hot and not off and HOT or SIZE
+    local gold = C.Color("title")
+    o.glow:SetVertexColor(gold[1], gold[2], gold[3])
+    o:SetSize(size, size)
+    o.rest = off and 0.45 or hot and 1 or REST
+    o.icon:SetDesaturated(off)
+    o.icon:SetSize(size * o.part, size * o.part)
+    o.glow:SetAlpha(hot and not off and not item.word and 0.7 or 0)
+    C.StyleText(o.text, item.word and (hot and C.TEXT.title or C.TEXT.body) or C.TEXT.head)
+    C.Paint(o.text, hot and not off and "title" or "text")
 end
 
-local function Initials(text)
-    local a, b = text:match("^(%a)%a*%s+(%a)")
-    if a then return a .. b:lower() end
-    return text:sub(1, 2)
-end
-
-local function Fill(opt, item)
-    opt.item = item
-    local icon = opt.icon
+local function Fill(o, item)
+    o.item = item
+    local icon, shown = o.icon, false
+    o.part = 0.54
     icon:SetTexCoord(0, 1, 0, 1)
-    local shown = false
     if item.glyph then
         shown = C.ApplyTexture(icon, item.glyph) and true or false
-        icon:SetSize(OPT * 0.5, OPT * 0.5)
-    elseif item.icon then
-        icon:SetTexture(item.icon)
-        icon:SetSize(OPT * 0.62, OPT * 0.62)
+    elseif item.mark then
+        icon:SetTexture(C.RAID_ICONS)
+        local col, row = (item.mark - 1) % 4, math.floor((item.mark - 1) / 4)
+        icon:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
+        shown = true
+    elseif item.icon or item.texture then
+        icon:SetTexture(item.icon or item.texture)
+        o.part = item.icon and 0.64 or 0.54
         shown = true
     end
-    local round = shown and item.icon and not item.glyph and true or false
-    if round ~= opt.masked then
-        if round then icon:AddMaskTexture(opt.round) else icon:RemoveMaskTexture(opt.round) end
-        opt.masked = round
+    local round = item.icon and true or false
+    if round ~= o.masked then
+        if round then icon:AddMaskTexture(o.mask) else icon:RemoveMaskTexture(o.mask) end
+        o.masked = round
     end
     icon:SetShown(shown)
-    opt.initials:SetText(shown and "" or Initials(item.text))
-    Paint(opt, false)
-    opt:Show()
+    o.back:SetShown(not item.word)
+    if o.shadow then o.shadow:SetShown(not item.word) end
+    o.text:SetText(item.word and (item.short or item.text) or not shown and (item.label or item.text:sub(1, 2)) or "")
+    Paint(o, false)
+    o:Show()
 end
+
+M.IsArc = function(self) return self.db.profile.style ~= "crown" end
 
 M.Build = function(self)
     if self.frame then return end
@@ -197,160 +296,201 @@ M.Build = function(self)
     f:EnableMouseWheel(true)
     f:Hide()
     ns.EscClose(f)
-    f:SetScript("OnMouseDown", function() self:Close() end)
-    f:SetScript("OnMouseWheel", function(_, d) self:Page(d > 0 and -1 or 1) end)
+    f:SetScript("OnMouseUp", function(_, button) self:Click(button) end)
+    f:SetScript("OnMouseWheel", function(_, d) self:Turn(d > 0 and -1 or 1) end)
     f:SetScript("OnHide", function() self:Closed() end)
     f:SetScript("OnUpdate", function(_, el) self:Tick(el) end)
+    if f.EnableGamePadStick then
+        f:SetScript("OnGamePadStick", function(_, _, x, y, len) self:Stick(x, y, len) end)
+        f:EnableGamePadStick(false)
+    end
     self.frame = f
-    self.tweens = {}
-
-    local close = Medal(f, CLOSE, CX, CY)
-    for _, r in ipairs({ 45, -45 }) do
-        local bar = close:CreateTexture(nil, "OVERLAY", nil, 2)
-        bar:SetColorTexture(0.80, 0.24, 0.20, 1)
-        bar:SetSize(CLOSE * 0.42, CLOSE * 0.08)
-        bar:SetPoint("CENTER", close, "CENTER", 0, 0)
-        bar:SetRotation(math.rad(r))
+    self.tweens, self.opts, self.dots = {}, {}, {}
+    for k = 1, PER do self.opts[k] = NewOption(f) end
+    self.name = NewText(f, C.TEXT.title, "title")
+    self.theme = NewText(f, C.TEXT.small, "text")
+    for i in ipairs(THEMES) do
+        local edge = f:CreateTexture(nil, "ARTWORK", nil, 0)
+        edge:SetTexture(MASK)
+        edge:SetVertexColor(0, 0, 0, 0.6)
+        local dot = f:CreateTexture(nil, "ARTWORK", nil, 1)
+        dot:SetTexture(MASK)
+        dot.edge = edge
+        self.dots[i] = dot
     end
-    close:SetScript("OnClick", function() self:Close() end)
-    close:SetScript("OnEnter", function(b) b.glow:SetAlpha(0.35) end)
-    close:SetScript("OnLeave", function(b) b.glow:SetAlpha(0) end)
-
-    self.cats = {}
-    for i, cat in ipairs(CATS) do
-        local x, y = Polar(cat.angle, CAT_R)
-        local b = Medal(f, CAT, x, y)
-        b.tx, b.ty = x, y
-        local g = b:CreateTexture(nil, "OVERLAY", nil, 1)
-        g:SetPoint("CENTER", b, "CENTER", 0, 0)
-        if cat.portrait then
-            Round(b, g, CAT * 0.62)
-            b.portrait = g
-        else
-            g:SetSize(CAT * 0.5, CAT * 0.5)
-            C.ApplyTexture(g, cat.glyph)
-        end
-        local dots = {}
-        for d = 1, 6 do
-            local t = b:CreateTexture(nil, "OVERLAY", nil, 4)
-            t:SetTexture(MASK)
-            t:SetSize(6, 6)
-            t:Hide()
-            dots[d] = t
-        end
-        b.dots = dots
-        b:SetScript("OnEnter", function() self:OpenCat(i) end)
-        b:SetScript("OnClick", function(_, button)
-            if button == "RightButton" then self:Close() else self:OpenCat(i) end
-        end)
-        self.cats[i] = b
-    end
-
-    local label = f:CreateFontString(nil, "OVERLAY")
-    C.StyleText(label, C.TEXT.small)
-    C.Paint(label, "text")
-    self.label = label
-
-    local arc = CreateFrame("Frame", nil, f)
-    arc:SetFrameLevel(f:GetFrameLevel() + 1)
-    C.Place(arc, nil, f, { x = 0, y = 0, w = 1920, h = 1080 })
-    arc:Hide()
-    arc.lines = {}
-    for k = 1, PER - 1 do
-        local t = arc:CreateTexture(nil, "BACKGROUND")
-        local c = C.Color("title")
-        t:SetColorTexture(c[1], c[2], c[3], 0.45)
-        arc.lines[k] = t
-    end
-    self.arc = arc
-
-    self.opts = {}
-    for k = 1, PER do
-        local o = Medal(f, OPT, CX, CY)
-        o:SetFrameLevel(f:GetFrameLevel() + 4)
-        local icon = o:CreateTexture(nil, "OVERLAY", nil, 1)
-        icon:SetPoint("CENTER", o, "CENTER", 0, 0)
-        local m = o:CreateMaskTexture()
-        m:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        m:SetAllPoints(icon)
-        o.round = m
-        o.masked = false
-        o.icon = icon
-        local ini = o:CreateFontString(nil, "OVERLAY")
-        C.StyleText(ini, C.TEXT.head)
-        ini:SetPoint("CENTER", o, "CENTER", 0, 0)
-        o.initials = ini
-        o:SetScript("OnEnter", function(b)
-            self.hover = b
-            Paint(b, true)
-            self:ShowName(b)
-        end)
-        o:SetScript("OnLeave", function(b)
-            if self.hover == b then self.hover = nil end
-            Paint(b, false)
-            self.name:Hide()
-        end)
-        o:SetScript("OnClick", function(b, button)
-            if button == "RightButton" then self:Close() return end
-            self:Use(b.item)
-        end)
-        o:Hide()
-        self.opts[k] = o
-    end
-
-    local name = CreateFrame("Frame", nil, f)
-    name:SetFrameLevel(f:GetFrameLevel() + 8)
-    name:SetHeight(NAME_H)
-    C.Plate(name, "tooltip_thin", 12, 4)
-    C.SizePlate(name, 1)
-    name.stone:SetVertexColor(0.62, 0.62, 0.62)
-    local nt = name:CreateFontString(nil, "OVERLAY")
-    C.StyleText(nt, C.TEXT.body)
-    nt:SetWordWrap(false)
-    nt:SetPoint("CENTER", name, "CENTER", 0, 0)
-    name.text = nt
-    name:Hide()
-    self.name = name
 end
 
-M.ShowName = function(self, opt)
-    local item, name = opt.item, self.name
-    if not item then return end
-    name.text:SetText(item.text)
-    local c = Blocked(item) and { 0.5, 0.5, 0.5 } or C.Color("title")
-    name.text:SetTextColor(c[1], c[2], c[3])
-    local w = name.text:GetStringWidth()
-    if not ns.API.IsSafeNumber(w) then w = 80 end
-    w = w + NAME_PAD * 2
-    name:SetWidth(w)
-    local a = math.rad(opt.angle)
-    local dx, dy = math.cos(a), math.sin(a)
-    local far = OPT_HOT / 2 + NAME_GAP + math.abs(dx) * w / 2 + math.abs(dy) * NAME_H / 2
-    local x, y = Polar(opt.angle, ARC_R + far)
-    Put(name, self.frame, x, y)
-    name:Show()
+local BARS = { "GonkastUIActionBar", "GonkastUIActionBar2", "GonkastUIPetBar", "GonkastUIStanceBar" }
+
+local function ArcY(f)
+    local y, scale, top = ARC_LOWEST, f:GetEffectiveScale(), f:GetTop()
+    if not (Safe(scale) and Safe(top)) then return y end
+    for _, n in ipairs(BARS) do
+        local bar = _G[n]
+        local t = bar and bar:IsShown() and bar:GetTop()
+        if Safe(t) then
+            local at = top - t * bar:GetEffectiveScale() / scale - ARC_ABOVE
+            if at > ARC_HIGHEST then y = math.min(y, at) end
+        end
+    end
+    return y
 end
 
-M.Tween = function(self, obj, x0, y0, x1, y1, delay, dur)
-    self.tweens[obj] = { x0 = x0, y0 = y0, x1 = x1, y1 = y1, t = -(delay or 0), dur = dur }
-    Put(obj, self.frame, x0, y0)
-    obj:SetAlpha(0)
+M.Spot = function(self, i, n)
+    if self.arc then
+        local u = i - (n + 1) / 2
+        return CX + u * self.step, self.y - ARC_BEND * u * u
+    end
+    local a = math.rad(-90 + (i - 1) * 360 / n)
+    return CX + math.cos(a) * CROWN_R, self.y + math.sin(a) * CROWN_R
+end
+
+M.Cursor = function(self)
+    local f = self.frame
+    local x, y = GetCursorPosition()
+    local s, l, t = f:GetEffectiveScale(), f:GetLeft(), f:GetTop()
+    if not (Safe(x) and Safe(y) and Safe(s) and Safe(l) and Safe(t)) then return CX, CY end
+    return x / s - l, t - y / s
+end
+
+M.Anchor = function(self)
+    self.fromX, self.fromY = self:Cursor()
+    self.still = true
+end
+
+M.Moved = function(self)
+    local x, y = self:Cursor()
+    return (x - self.fromX) ^ 2 + (y - self.fromY) ^ 2 >= MOVED * MOVED
+end
+
+M.Nearest = function(self, k, round)
+    local n, old = self.count, self.pick
+    if old then
+        local off = k - old
+        if round then off = (off + n / 2) % n - n / 2 end
+        if math.abs(off) <= 0.5 + HOLD then return old end
+    end
+    local i = math.floor(k + 0.5)
+    if round then return (i - 1) % n + 1 end
+    return math.max(1, math.min(n, i))
+end
+
+M.Aim = function(self, dx, dy, reach)
+    local n = self.count
+    if n == 0 then return end
+    if self.arc then
+        local k = (n + 1) / 2 + dx / self.step
+        if k < 0.5 - REACH or k > n + 0.5 + REACH then return end
+        return self:Nearest(k)
+    end
+    if dx * dx + dy * dy < reach * reach then return end
+    return self:Nearest((math.deg(math.atan2(dy, dx)) + 90) / (360 / n) + 1, true)
+end
+
+M.PickAt = function(self)
+    if self.stickX and self:Moved() then self.stickX, self.still = nil, false end
+    if self.stickX then
+        if not self.arc then return self:Aim(self.stickX * 100, self.stickY * 100, 1) end
+        local n = self.count
+        local side = math.acos(math.max(-1, math.min(1, self.stickX))) / math.pi
+        return n > 0 and self:Nearest(1 + (n - 1) * (1 - side)) or nil
+    end
+    if self.still and not self:Moved() then return end
+    self.still = false
+    local x, y = self:Cursor()
+    local pick, theme = self:Aim(x - CX, y - self.y, START), nil
+    for i, dot in ipairs(self.dots) do
+        if math.abs(x - dot.x) <= DOT_STEP / 2 and math.abs(y - dot.y) <= 9 then theme = i end
+    end
+    return pick, theme
+end
+
+M.Stick = function(self, x, y, len)
+    if len >= STICK then
+        if not self.stickX then self:Anchor() end
+        self.stickX, self.stickY, self.stickOff = x / len, -y / len, nil
+    elseif self.stickX and not self.stickOff then
+        self.stickOff = STICK_KEEP
+    end
+end
+
+M.ShowName = function(self)
+    local item = self.pick and self.opts[self.pick].item
+    if self.note then
+        self.name:SetText(self.note.text)
+        C.Paint(self.name, "text")
+    elseif item then
+        self.name:SetText(Blocked(item) and item.text .. " (not in combat)" or item.text)
+        C.Paint(self.name, Blocked(item) and "sub" or "title")
+    else
+        self.name:SetText("")
+    end
+end
+
+M.Select = function(self, i)
+    if self.pick == i then return end
+    local old = self.pick and self.opts[self.pick]
+    self.pick = i
+    if old then Paint(old, false) end
+    if i then Paint(self.opts[i], true) end
+    self:ShowName()
+end
+
+M.Tween = function(self, o, x0, y0, x1, y1, delay)
+    self.tweens[o] = { x0 = x0, y0 = y0, x1 = x1, y1 = y1, t = -delay }
+    Put(o, self.frame, x0, y0)
+    o:SetAlpha(0)
+end
+
+M.HideUnits = function(self, a)
+    if not (self.arc and self.db.profile.hideUnits) then a = 0 end
+    if a == (self.unitsHidden or 0) then return end
+    self.unitsHidden = a
+    local fader = ns:GetModule("Fader", true)
+    if fader and fader.SetRadial then fader:SetRadial(a) end
 end
 
 M.Tick = function(self, el)
-    for obj, w in pairs(self.tweens) do
+    for o, w in pairs(self.tweens) do
         w.t = w.t + el
-        local k = math.max(0, math.min(1, w.t / w.dur))
+        local k = math.max(0, math.min(1, w.t / GROW))
         local e = Ease(k)
-        Put(obj, self.frame, w.x0 + (w.x1 - w.x0) * e, w.y0 + (w.y1 - w.y0) * e)
-        obj:SetAlpha(e)
-        if k >= 1 then self.tweens[obj] = nil end
+        Put(o, self.frame, w.x0 + (w.x1 - w.x0) * e, w.y0 + (w.y1 - w.y0) * e)
+        w.e = e
+        if k >= 1 then self.tweens[o] = nil end
+    end
+    if self.note then
+        self.note.t = self.note.t - el
+        if self.note.t <= 0 then
+            self.note = nil
+            self:ShowName()
+        end
+    end
+    if self.wake then
+        self.wake = self.wake - el
+        self:Anchor()
+        if self.wake <= 0 then self.wake = nil end
+    end
+    if self.stickOff then
+        self.stickOff = self.stickOff - el
+        if self.stickOff <= 0 then
+            self.stickX, self.stickOff = nil, nil
+            self:Anchor()
+        end
+    end
+    if not self.closing then self:Select((self:PickAt())) end
+    for i = 1, self.count do
+        local o = self.opts[i]
+        local w = self.tweens[o]
+        o:SetAlpha((o.rest or 1) * (w and (w.e or 0) or 1))
     end
     local fade = self.fade
     if fade then
         fade.t = fade.t + el
         local k = math.min(1, fade.t / fade.dur)
-        self.frame:SetAlpha(fade.from + (fade.to - fade.from) * Ease(k))
+        local a = fade.from + (fade.to - fade.from) * Ease(k)
+        self.frame:SetAlpha(a)
+        self:HideUnits(a)
         if k >= 1 then
             self.fade = nil
             if fade.to == 0 then self.frame:Hide() end
@@ -358,139 +498,182 @@ M.Tick = function(self, el)
     end
 end
 
-M.ShowDots = function(self, i, page, pages)
-    local b = self.cats[i]
-    for d, t in ipairs(b.dots) do
-        local on = pages > 1 and d <= pages
-        t:SetShown(on)
-        if on then
-            t:ClearAllPoints()
-            local cat = CATS[i]
-            local a = math.rad(cat.angle)
-            local spread = (d - (math.min(pages, #b.dots) + 1) / 2) * 9
-            local out = CAT / 2 + 8
-            t:SetPoint("CENTER", b, "CENTER", math.cos(a) * out - math.sin(a) * spread, -(math.sin(a) * out + math.cos(a) * spread))
-            local c = d == page and C.Color("title") or { 0.55, 0.52, 0.47 }
-            t:SetVertexColor(c[1], c[2], c[3], 1)
-        end
-    end
-end
-
 M.Layout = function(self)
+    self.pick = nil
     for _, o in ipairs(self.opts) do
-        o:Hide()
-        o.item = nil
         self.tweens[o] = nil
+        o.item = nil
+        o:Hide()
     end
-    self.tweens[self.arc] = nil
-    self.arc:Hide()
-    self.name:Hide()
-    self.hover = nil
-    for i in ipairs(CATS) do self:ShowDots(i, 0, 0) end
-    local i = self.cat
-    if not i then self.label:Hide() return end
-    local cat, items = CATS[i], self.items
-    local pages = math.max(1, math.ceil(#items / PER))
-    self.page = math.max(1, math.min(self.page or 1, pages))
-    local first = (self.page - 1) * PER
-    local n = math.min(PER, #items - first)
-    local from = self.cats[i]
-    local pts = {}
-    for k = 1, n do
-        local angle = cat.angle + (k - (n + 1) / 2) * STEP * cat.turn
-        local x, y = Polar(angle, ARC_R)
-        pts[k] = { x, y }
-        local o = self.opts[k]
-        o.angle = angle
-        Fill(o, items[first + k])
-        self:Tween(o, from.tx, from.ty, x, y, (k - 1) * STAGGER, FAN)
-    end
-    for k, t in ipairs(self.arc.lines) do
-        local a, b = pts[k], pts[k + 1]
-        t:SetShown(a and b and true or false)
-        if a and b then
-            local dx, dy = b[1] - a[1], b[2] - a[2]
-            t:SetSize(math.sqrt(dx * dx + dy * dy), 1.5)
-            t:ClearAllPoints()
-            t:SetPoint("CENTER", self.arc, "TOPLEFT", (a[1] + b[1]) / 2, -(a[2] + b[2]) / 2)
-            t:SetRotation(-math.atan2(dy, dx))
-        end
-    end
-    if n > 1 then
-        self.arc:Show()
-        self:Tween(self.arc, CX, CY, CX, CY, 0, FAN + n * STAGGER)
-    end
-    self:ShowDots(i, self.page, pages)
-    local b = self.cats[i]
-    self.label:SetText(cat.label)
-    self.label:ClearAllPoints()
-    if cat.angle == 90 then
-        self.label:SetPoint("BOTTOM", b, "TOP", 0, 3)
+    local items, list = self.items, {}
+    if #items <= PER then
+        self.pages = 1
+        for i, item in ipairs(items) do list[i] = item end
     else
-        self.label:SetPoint("TOP", b, "BOTTOM", 0, -3)
+        local per = PER - 1
+        self.pages = math.ceil(#items / per)
+        for i = 1, math.min(per, #items - (self.page - 1) * per) do list[i] = items[(self.page - 1) * per + i] end
+        list[#list + 1] = { text = ("More (%d/%d)"):format(self.page, self.pages), label = "...", more = true, word = items[1].word, short = "More" }
     end
-    self.label:Show()
+    self.count = #list
+    self.step = ARC_STEP
+    for _, item in ipairs(list) do
+        if item.word then self.step = ARC_WORD_STEP end
+    end
+    for i, item in ipairs(list) do
+        local o = self.opts[i]
+        Fill(o, item)
+        local x, y = self:Spot(i, #list)
+        local x0, y0 = x, y + 10
+        if not self.arc then x0, y0 = CX + (x - CX) * 0.6, self.y + (y - self.y) * 0.6 end
+        self:Tween(o, x0, y0, x, y, (i - 1) * STAGGER)
+    end
+    Put(self.name, self.frame, CX, self.y + (self.arc and ARC_NAME or CROWN_NAME))
+    self:ShowName()
+    self.theme:SetText(THEMES[self.at][1])
+    local w = self.theme:GetStringWidth()
+    if not Safe(w) then w = 50 end
+    local dy = self.y + (self.arc and ARC_DOTS or CROWN_DOTS)
+    local left = CX - (#THEMES * DOT_STEP + 6 + w) / 2
+    for i, dot in ipairs(self.dots) do
+        local on = i == self.at
+        dot.x, dot.y = left + (i - 0.5) * DOT_STEP, dy
+        dot:SetSize(on and DOT_ON or DOT, on and DOT_ON or DOT)
+        dot.edge:SetSize((on and DOT_ON or DOT) + 3, (on and DOT_ON or DOT) + 3)
+        Put(dot, self.frame, dot.x, dy)
+        Put(dot.edge, self.frame, dot.x, dy)
+        local c = C.Color(on and "title" or "text")
+        dot:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.75)
+    end
+    self.theme:ClearAllPoints()
+    self.theme:SetPoint("LEFT", self.frame, "TOPLEFT", left + #THEMES * DOT_STEP + 6, -dy)
 end
 
-M.OpenCat = function(self, i)
-    for k, b in ipairs(self.cats) do b.glow:SetAlpha(k == i and 0.35 or 0) end
-    if self.cat == i then return end
-    self.cat, self.page = i, 1
-    self.items = ITEMS[CATS[i].key]() or {}
+M.Go = function(self, i, page)
+    self.at = (i - 1) % #THEMES + 1
+    self.items = THEMES[self.at][2](self)
+    self.page = page or 1
+    self.note, self.stickX, self.stickOff = nil, nil, nil
     self:Layout()
 end
 
-M.Page = function(self, d)
-    if not self.cat then return end
-    local pages = math.max(1, math.ceil(#self.items / PER))
-    self.page = ((self.page or 1) - 1 + d) % pages + 1
-    self:Layout()
+M.Turn = function(self, d)
+    if self.closing then return end
+    self:Go(self.at + d)
+end
+
+M.More = function(self)
+    self:Go(self.at, self.page % self.pages + 1)
+end
+
+M.Pin = function(self, item)
+    if not item.id then return end
+    local list, had = {}, false
+    for _, id in ipairs(self:Favorites()) do
+        if id == item.id then had = true else list[#list + 1] = id end
+    end
+    if not had then list[#list + 1] = item.id end
+    self.db.profile.favorites = list
+    if self.at == 1 then self:Go(1) end
+    self.note = { text = had and "Removed from Favorites" or "Added to Favorites", t = NOTE }
+    self:ShowName()
+end
+
+M.Picked = function(self)
+    if not (self.frame and self.frame:IsShown()) or self.closing then return end
+    local i, theme = self:PickAt()
+    return i and self.opts[i].item, theme
 end
 
 M.Use = function(self, item)
-    if not item or Blocked(item) or self.closing then return end
+    if not item or self.closing or Blocked(item) or item.secure then return end
+    if item.more then self:More() return end
     self:Close()
     item.use()
 end
 
+M.Click = function(self, button)
+    self.still = false
+    local item, theme = self:Picked()
+    if self.closing then return end
+    if theme then
+        self:Go(theme)
+    elseif not item then
+        self:Close()
+    elseif button == "RightButton" then
+        self:Pin(item)
+    elseif button == "LeftButton" then
+        self:Use(item)
+    end
+end
+
+M.Arm = function(self, btn, item)
+    if not (item and item.secure) or InCombatLockdown() then return end
+    for k, v in pairs(item.secure) do btn:SetAttribute(k, v) end
+    btn.armed = item
+end
+
+M.Fired = function(self, btn)
+    local item = btn.armed
+    if not item then return false end
+    btn.armed = nil
+    if not InCombatLockdown() then
+        for k in pairs(item.secure) do btn:SetAttribute(k, nil) end
+    end
+    self:Close()
+    return true
+end
+
+M.ShowCatcher = function(self, on)
+    local b = self.catcher
+    if not b or InCombatLockdown() then return end
+    b:SetShown(on and self.frame and self.frame:IsShown() and not self.closing or false)
+end
+
 M.Open = function(self)
     self:Build()
-    self.cat, self.items, self.page = nil, {}, 1
-    for _, b in ipairs(self.cats) do
-        b.glow:SetAlpha(0)
-        if b.portrait then SetPortraitTexture(b.portrait, "player") end
-    end
-    self:Layout()
-    for _, b in ipairs(self.cats) do self:Tween(b, CX, CY, b.tx, b.ty, 0, GROW) end
-    self.closing = false
-    self.fade = { from = self.frame:IsShown() and self.frame:GetAlpha() or 0, to = 1, t = 0, dur = FADE_IN }
-    self.frame:SetAlpha(self.fade.from)
+    local f = self.frame
+    self.closing, self.pick, self.stickX, self.stickOff = false, nil, nil, nil
+    self.arc = self:IsArc()
+    self.y = self.arc and ArcY(f) or CY
+    self.fade = { from = f:IsShown() and f:GetAlpha() or 0, to = 1, t = 0, dur = FADE_IN }
+    f:SetAlpha(self.fade.from)
     if IsMouselooking and IsMouselooking() then pcall(MouselookStop) end
-    self.frame:Show()
+    f:Show()
+    self:Go(1)
+    self:Anchor()
+    self.wake = WAKE
+    if f.EnableGamePadStick then f:EnableGamePadStick(ns.Pad and ns.Pad.Connected() and true or false) end
+    self:ShowCatcher(true)
 end
 
 M.Close = function(self)
     local f = self.frame
     if not (f and f:IsShown()) or self.closing then return end
     self.closing = true
-    self.hover = nil
-    GameTooltip_Hide()
+    if f.EnableGamePadStick then f:EnableGamePadStick(false) end
+    self:ShowCatcher(false)
     self.fade = { from = f:GetAlpha(), to = 0, t = 0, dur = FADE_OUT }
 end
 
 M.Closed = function(self)
-    self.hover, self.closing, self.fade = nil, false, nil
+    self.closing, self.fade, self.pick, self.note, self.stickX = false, nil, nil, nil, nil
     wipe(self.tweens)
+    if self.frame.EnableGamePadStick then self.frame:EnableGamePadStick(false) end
+    self:ShowCatcher(false)
+    self:HideUnits(0)
     self.frame:SetAlpha(1)
-    GameTooltip_Hide()
+end
+
+M.IsOpen = function(self)
+    return self.frame and self.frame:IsShown() and not self.closing or false
 end
 
 M.Key = function(self, state)
-    local open = self.frame and self.frame:IsShown() and not self.closing
     if state ~= "up" then
-        if open then
-            self.skipUp = true
-            self:Close()
+        if self:IsOpen() then
+            self.skipUp = not self.stickX
+            if self.skipUp then self:Close() end
             return
         end
         self.skipUp = false
@@ -499,9 +682,10 @@ M.Key = function(self, state)
         return
     end
     if self.skipUp then self.skipUp = false return end
-    if not open then return end
-    if self.hover and self.hover.item then
-        self:Use(self.hover.item)
+    if not self:IsOpen() then return end
+    local item = self:Picked()
+    if item then
+        self:Use(item)
     elseif GetTime() - (self.downAt or 0) > TAP then
         self:Close()
     end
@@ -513,4 +697,87 @@ function GonkastUI_Radial(keystate)
     if m and m:IsEnabled() then m:Key(keystate) end
 end
 
-M.OnEnable = function(self) end
+local function SecureButton(name)
+    local b = CreateFrame("Button", name, UIParent, "SecureActionButtonTemplate")
+    b:SetAttribute("useOnKeyDown", false)
+    if ns.Pad then ns.Pad.Ignore(b) end
+    return b
+end
+
+M.BindKeys = function(self)
+    if InCombatLockdown() then self.bindLater = true return end
+    self.bindLater = nil
+    local keys = { GetBindingKey("GONKASTUI_RADIAL") }
+    local sign = table.concat(keys, " ")
+    if sign == self.bound then return end
+    self.bound = sign
+    ClearOverrideBindings(self.keyButton)
+    for _, key in ipairs(keys) do
+        SetOverrideBindingClick(self.keyButton, false, key, "GonkastUIRadialKey")
+    end
+end
+
+M.BuildSecure = function(self)
+    if self.keyButton then return end
+    local key = SecureButton("GonkastUIRadialKey")
+    key:RegisterForClicks("AnyDown", "AnyUp")
+    key:SetScript("PreClick", function(b, _, down)
+        if not down and not self.skipUp then self:Arm(b, (self:Picked())) end
+    end)
+    key:SetScript("PostClick", function(b, _, down)
+        if down or not self:Fired(b) then self:Key(down and "down" or "up") end
+    end)
+    self.keyButton = key
+
+    local catcher = SecureButton("GonkastUIRadialClick")
+    catcher:SetFrameStrata("FULLSCREEN")
+    catcher:SetAllPoints(UIParent)
+    catcher:RegisterForClicks("AnyUp")
+    catcher:EnableMouseWheel(true)
+    catcher:Hide()
+    catcher:SetScript("OnMouseWheel", function(_, d) self:Turn(d > 0 and -1 or 1) end)
+    catcher:SetScript("PreClick", function(b, button)
+        if button ~= "LeftButton" then return end
+        self.still = false
+        local item, theme = self:Picked()
+        if not theme then self:Arm(b, item) end
+    end)
+    catcher:SetScript("PostClick", function(b, button)
+        if not self:Fired(b) then self:Click(button) end
+    end)
+    self.catcher = catcher
+end
+
+M.OnEnable = function(self)
+    local ev = self.events or CreateFrame("Frame")
+    self.events = ev
+    local function Start()
+        self:BuildSecure()
+        self:BindKeys()
+    end
+    ev:RegisterEvent("UPDATE_BINDINGS")
+    ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+    ev:RegisterEvent("PLAYER_REGEN_DISABLED")
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" then
+            if self.catcher then self.catcher:Hide() end
+        elseif not InCombatLockdown() then
+            Start()
+            self:ShowCatcher(self:IsOpen())
+        end
+        if self:IsOpen() then
+            for i = 1, self.count do Paint(self.opts[i], i == self.pick) end
+            self:ShowName()
+        end
+    end)
+    if not InCombatLockdown() then Start() end
+end
+
+M.OnDisable = function(self)
+    if self.frame then self.frame:Hide() end
+    if self.keyButton and not InCombatLockdown() then
+        ClearOverrideBindings(self.keyButton)
+        self.bound = nil
+    end
+end

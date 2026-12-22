@@ -515,7 +515,7 @@ end
 
 M.SetScene = function(self, scene)
     if scene == "off" then return self:Stop() end
-    if not self.SCENE_NAMES[scene] then ns:Print("/gui test party | boss | raid | arena | loot | off") return end
+    if not self.SCENE_NAMES[scene] then ns:Print("/gui test party | boss | raid | arena | loot | dialogue | off") return end
     if InCombatLockdown() then ns:Print("Test mode is not available in combat.") return end
     local uf = UF()
     if not (self:IsEnabled() and uf and uf:IsEnabled() and uf.player) then

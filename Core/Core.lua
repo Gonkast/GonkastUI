@@ -198,7 +198,7 @@ local PrintHelp = function(self)
     print("  /gui allies  - friendly nameplates: /gui allies name | bar (no argument toggles)")
     print("  /gui camera  - dynamic centered camera: /gui camera on | off (no argument toggles)")
     print("  /gui bags    - open/close the bags | /gui bags scale <0.6-1.4> | /gui bags reset (position)")
-    print("  /gui test party | boss | raid | arena | loot | off  - show made-up units to check the interface")
+    print("  /gui test party | boss | raid | arena | loot | dialogue | off  - show made-up units to check the interface")
     print("  /gui explorer  - Explorer Mode: on | off | show (visible until /reload) | auto")
 end
 
@@ -446,6 +446,12 @@ ns.SlashCommand = function(self, input)
             return
         end
         if loot and loot.testing then loot:Test(false) end
+        local talk = self:GetModule("Dialogue", true)
+        if which == "dialogue" then
+            if talk and talk:IsEnabled() then talk:Test() else self:Print("The dialogue module is off.") end
+            return
+        end
+        if talk and talk.testing then talk:Test(false) end
         if m and m:IsEnabled() then m:SetScene(arg and arg:lower() or (m.scene and "off" or "party"))
         else self:Print("The test mode module is off.") end
     elseif cmd == "reset" then

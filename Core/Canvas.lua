@@ -320,6 +320,8 @@ C.PIECES = {
     errors = { groups = { "ErrorsGroup" } },
     loot = { groups = { "LootGroup" } },
     lootfeed = { groups = { "LootFeedGroup" } },
+    talk = { groups = { "DialogueGroup" } },
+    birdy = { groups = { "BirdyDialogueGroup" } },
 }
 local pieceOf, liveGroups = {}, {}
 for key, p in pairs(C.PIECES) do

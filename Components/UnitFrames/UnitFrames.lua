@@ -505,6 +505,10 @@ end
 
 PaintPortrait = function(p, unit)
     local m = p.model
+    if unit == "target" and not UnitExists("target") then
+        if p.corner then return end
+        unit = "player"
+    end
     HookModelShow(p)
     HookModelLoaded(p)
     if p.corner and unit == "target" and not p.__gonkRetry then

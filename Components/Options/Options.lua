@@ -1082,17 +1082,49 @@ local function BuildLoot(self, page, col)
         function() return m:Window() end, function(v) m:SetWindow(v) end, plumber))
     col.Add(Toggle(self, page, "Hide the rest while looting", function() return p.hide end,
         function(v) p.hide = v end, nil, "Only with the GonkastUI row, and never in combat"))
+    col.Add(Toggle(self, page, "Take everything in combat", function() return p.combat end,
+        function(v) p.combat = v end, nil, "The GonkastUI row only shows if something is left"))
     col.Add(Toggle(self, page, "Loot notices", function() return p.notices end,
         function(v) p.notices = v end, nil,
         plumber and "What you pick up, on the right. Plumber shows its own" or "What you pick up shows on the right and fades away"))
     col.Add(Toggle(self, page, "Auto loot", function() return GetCVarBool("autoLootDefault") end,
-        function(v) SetCVar("autoLootDefault", v and "1" or "0") end, nil, "The game's own setting: picks everything up for you"))
+        function(v) SetCVar("autoLootDefault", v and "1" or "0") end, nil, "The game's own setting. With it on, the row only shows leftovers"))
     col.Add(Slider(self, page, "Row size", 0.5, 1.5, 0.05, function() return p.rowScale end,
         function(v) m:SetSize("rowScale", v) end, Percent))
     col.Add(Slider(self, page, "Notices size", 0.5, 1.5, 0.05, function() return p.feedScale end,
         function(v) m:SetSize("feedScale", v) end, Percent))
     col.Add(ButtonRow(self, page, "Try it", "Made-up loot, to see both. Escape closes it", "Test loot", function() m:Test() end))
-    Note(page, col, "To see the row, turn Auto loot off. With it on, only leftovers show.")
+end
+
+local function BuildDialogue(self, page, col)
+    local m = Group("Dialogue")
+    if not m then return end
+    local p, plumber = m.db.profile, m.HasPlumber()
+    local list = plumber and { "gonkast", "plumber", "game" } or { "gonkast", "game" }
+    col.Add(Radio(self, page, "When an NPC talks to you", list, { gonkast = "GonkastUI text", plumber = "Plumber", game = "The game's own" },
+        function() return m:Window() end, function(v) m:SetWindow(v) end, plumber))
+    if m.HasBirdy() then
+        col.Add(Toggle(self, page, "Birdy in the same style", function() return p.birdy end,
+            function(v) p.birdy = v; if m:IsEnabled() then m:ApplyBirdy() end end, nil, "Off: Birdy's own bubble, over the bird"))
+    end
+    col.Add(Slider(self, page, "Text size", 0.4, 1.5, 0.05, function() return p.scale end,
+        function(v) if m:IsEnabled() then m:SetSize(v) else p.scale = v end end, Percent))
+    col.Add(ButtonRow(self, page, "Where it goes", "Shows the texts: drag them with the mouse", "Show & move", function() if m:IsEnabled() then m:Test() end end))
+end
+
+local function BuildChat(self, page, col)
+    if not Group("Chat") then return end
+    col.Add(ButtonRow(self, page, "Chat settings", "Size, tabs, whispers, history and more", "Open", function()
+        local core = ns.Chat and ns.Chat[1]
+        local config = core and core.GetModule and core:GetModule("Config", true)
+        if config and config.OnSlashCommand then
+            self.frame:Hide()
+            config:OnSlashCommand("")
+        else
+            ns:Print("The chat module is off.")
+        end
+    end))
+    Note(page, col, "They open in their own window. Also: /gchat. Move the chat in Edit Mode.")
 end
 
 local function Modules(list)
@@ -1114,6 +1146,7 @@ local function BuildHides(self, page, col)
         { "pet", "Pet frame" }, { "buffs", layout == "plates" and "Top-right buffs" or "Buffs and debuffs" },
         layout == "plates" and { "feet", "Buffs at your feet" } or false,
         { "tracker", "Quest tracker" }, { "chat", "Chat" }, { "minimap", "Minimap" }, { "micro", "Menu buttons" },
+        _G.BirdyPerch and { "birdy", "Birdy" } or false,
     }, function(it)
         return Check(self, page, it[2], function() return p.parts[it[1]] ~= false end,
             function(v) p.parts[it[1]] = v; m:Reapply() end)
@@ -1245,7 +1278,7 @@ local function BuildTest(self, page, col)
         col.Add(Check(self, page, o[2], function() return t.opt[o[1]] end,
             function(v) t.opt[o[1]] = v; t:Update() end), 0)
     end
-    Note(page, col, "Ends on its own when combat starts. Also: /gui test party, boss, raid, arena, loot or off")
+    Note(page, col, "Ends on its own when combat starts. Also: /gui test party, boss, raid, arena, loot, dialogue or off")
 end
 
 local THEMES = {
@@ -1262,24 +1295,27 @@ local THEMES = {
     { key = "actionbars", label = "Action bars", sub = "Your spells, the radial menu and the bags", icon = "02_crossed_hammers", tabs = {
         { "bars", "Buttons", BuildBars, "ActionBars" }, { "dynamic", "Dynamic bar", BuildDynamic, "ActionBars" },
         { "radial", "Radial menu", BuildRadial, "Radial" },
-        { "menus", "Menus & bags", Modules({
-            { "MicroMenu", "Menu buttons", "The ring of buttons around the minimap" },
-            { "GameMenu", "Game menu", "The window that opens with Escape" },
-            { "Bags", "Bags", "One window for everything you carry" } }) } } },
-    { key = "minimap", label = "Map & alerts", sub = "Minimap, quests, warnings and tooltips", icon = "05_exclamation", tabs = {
+        { "menus", "Bags & menu", Modules({
+            { "Bags", "Bags", "One window for everything you carry" },
+            { "GameMenu", "Game menu", "The window that opens with Escape" } }) } } },
+    { key = "minimap", label = "Map & quests", sub = "Minimap, experience and quests", icon = "05_exclamation", tabs = {
         { "map", "Map & quests", Modules({
             { "Minimap", "Minimap", "Round, with your skin's frame" },
+            { "MicroMenu", "Menu buttons", "The ring of buttons around the minimap" },
             { "StatusBars", "Experience wheel", "Experience, reputation and honor" },
-            { "Tracker", "Quest tracker", "Your quests on the left" } }) },
-        { "alerts", "Alerts & tooltips", Modules({
+            { "Tracker", "Quest tracker", "Your quests on the left" } }) } } },
+    { key = "loot", label = "Loot & dialogue", sub = "What you pick up and who talks to you", icon = "09_horseshoe", tabs = {
+        { "loot", "Loot", BuildLoot, "Loot" }, { "dialogue", "Dialogue", BuildDialogue, "Dialogue" } } },
+    { key = "alerts", label = "Tooltips & alerts", sub = "Descriptions and warnings", icon = "12_question_mark", tabs = {
+        { "alerts", "Tooltips & alerts", Modules({
+            { "Tooltip", "Tooltips", "Same frame as the rest of the HUD" },
             { "MirrorTimers", "Breath and fatigue", "The bars that appear under water" },
             { "GroupAlerts", "Group alerts", "Ready checks, invitations and summons" },
-            { "PadAlert", "Controller notice", "When your controller connects or disconnects" },
-            { "Tooltip", "Tooltips", "Same frame as the rest of the HUD" } }) },
-        { "loot", "Loot", BuildLoot, "Loot" } } },
+            { "PadAlert", "Controller notice", "When your controller connects or disconnects" } }) } } },
+    { key = "chat", label = "Chat", sub = "Tabs, whispers and history", module = "Chat", icon = "11_w_emblem", tabs = { { "chat", "Chat", BuildChat } } },
 }
 local ALIAS = {
-    skin = { "look", "skin" }, look = { "look", "size" }, tooltips = { "minimap", "alerts" }, test = { "profiles", "test" },
+    skin = { "look", "skin" }, look = { "look", "size" }, tooltips = { "alerts", "alerts" }, dialogue = { "loot", "dialogue" }, test = { "profiles", "test" },
 }
 local LINKS = {
     { "Skin", "Walnut, iron, dwarf, Rexxar or hunter", "look", "skin", "theme style" },
@@ -1354,11 +1390,11 @@ end
 local GREEN, RED = { 0.27, 0.46, 0.16 }, { 0.62, 0.14, 0.11 }
 local FACE, FOE = { 0.16, 0.17, 0.2 }, { 0.3, 0.09, 0.07 }
 
-local function DrawSlots(area, skin, x, y, size, step, n)
+local function DrawSlots(area, skin, x, y, size, step, n, first)
     local k, key = MAP_W / SCREEN, "skin/04_square_frame"
     for i = 1, n do
         local icon = area:CreateTexture(nil, "ARTWORK", nil, 1)
-        icon:SetTexture("Interface\\Icons\\" .. SKIN_ICONS[(i - 1) % #SKIN_ICONS + 1])
+        icon:SetTexture("Interface\\Icons\\" .. SKIN_ICONS[(i - 1 + (first or 0)) % #SKIN_ICONS + 1])
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         icon:SetSize(size * 0.76 * k, size * 0.76 * k)
         icon:SetPoint("TOPLEFT", area, "TOPLEFT", (x + (i - 1) * step + size * 0.12) * k, -(y + size * 0.12) * k)
@@ -1382,6 +1418,53 @@ local function DrawComb(area, skin)
         icon:AddMaskTexture(mask)
         SkinPiece(area, skin, key, box.x * k, box.y * k, box.w * k, box.h * k, 2)
     end
+end
+
+local WORDS, NAME = { 0.86, 0.83, 0.76 }, { 0.95, 0.78, 0.4 }
+
+local function DrawLine(area, x, y, w, color, alpha)
+    local k = MAP_W / SCREEN
+    local t = area:CreateTexture(nil, "ARTWORK", nil, 2)
+    t:SetSize(w * k, 9 * k)
+    t:SetPoint("TOPLEFT", area, "TOPLEFT", x * k, -y * k)
+    t:SetColorTexture(color[1], color[2], color[3], alpha or 0.75)
+end
+
+local function DrawPanel(area, x, y, w, h, alpha)
+    local k = MAP_W / SCREEN
+    local t = area:CreateTexture(nil, "ARTWORK", nil, 0)
+    t:SetSize(w * k, h * k)
+    t:SetPoint("TOPLEFT", area, "TOPLEFT", x * k, -y * k)
+    t:SetColorTexture(0.05, 0.045, 0.04, alpha)
+end
+
+local function DrawExtras(area, skin, layout, Zone)
+    local corners = layout == "corners"
+    if not corners then
+        DrawSlots(area, skin, 1644, 44, 42, 48, 5)
+        Zone("unitframes", "you", "Buffs", 1632, 32, 260, 66)
+    end
+    DrawPanel(area, 690, 446, 540, 70, 0.4)
+    DrawLine(area, 716, 462, 90, NAME, 0.95)
+    DrawLine(area, 822, 462, 382, WORDS, 0.9)
+    DrawLine(area, 800, 490, 320, WORDS, 0.9)
+    Zone("loot", "dialogue", "What NPCs say", 680, 436, 560, 90)
+    for i = 0, 2 do
+        DrawPanel(area, 1312, 508 + i * 58, 210, 32, 0.55)
+        DrawSlots(area, skin, 1290, 500 + i * 58, 48, 0, 1, i)
+        DrawLine(area, 1352, 520 + i * 58, i == 1 and 104 or 146, i == 1 and NAME or WORDS, 0.9)
+    end
+    Zone("loot", "loot", "Loot", 1278, 488, 256, 188)
+    DrawPanel(area, 1350, 756, 216, 122, 0.8)
+    for i, w in ipairs({ 130, 176, 150, 90 }) do DrawLine(area, 1368, 750 + i * 24, w, i == 1 and NAME or WORDS, i == 1 and 0.95 or 0.7) end
+    Zone("alerts", "alerts", "Tooltips and alerts", 1338, 744, 240, 146)
+    local x, y = corners and 256 or 48, corners and 590 or 822
+    DrawPanel(area, x, y, 340, 170, 0.35)
+    for i, w in ipairs({ 250, 300, 190, 270, 220 }) do
+        DrawLine(area, x + 16, y - 8 + i * 28, 56, NAME, 0.8)
+        DrawLine(area, x + 80, y - 8 + i * 28, w - 64, WORDS, 0.7)
+    end
+    Zone("chat", "chat", "Chat", x - 12, y - 12, 364, 194)
 end
 
 local function DrawMap(root, layout, bars, parts)
@@ -1485,14 +1568,11 @@ local function DrawMap(root, layout, bars, parts)
     if badge then
         SkinPiece(area, skin, badge.tex, badge.x * k, badge.y * k, badge.w * k, badge.h * k, 2)
         for i, w in ipairs({ 170, 120, 146, 96 }) do
-            local t = area:CreateTexture(nil, "ARTWORK", nil, 2)
-            t:SetSize(w * k, 9 * k)
-            t:SetPoint("TOPLEFT", area, "TOPLEFT", (i == 1 and 98 or 60) * k, -(i == 1 and 62 or 74 + i * 20) * k)
-            local c = i == 1 and { 0.95, 0.78, 0.4 } or { 0.86, 0.83, 0.76 }
-            t:SetColorTexture(c[1], c[2], c[3], i == 1 and 0.95 or 0.75)
+            DrawLine(area, i == 1 and 98 or 60, i == 1 and 62 or 74 + i * 20, w, i == 1 and NAME or WORDS, i == 1 and 0.95 or 0.75)
         end
         Zone("minimap", "map", "Quests", 36, 36, 260, 142)
     end
+    if not parts then DrawExtras(area, skin, layout, Zone) end
     return zones
 end
 
@@ -1632,6 +1712,7 @@ local function BuildMap(self, f)
 end
 
 local TOP = 102
+local OWN_NAME = { Radial = true, Loot = true, Dialogue = true }
 local function BuildPages(self, box)
     SoftShadow(box)
     local rim = CreateFrame("Frame", nil, box, "BackdropTemplate")
@@ -1720,11 +1801,11 @@ local function BuildPages(self, box)
             end
             local name = d[4] or t.module
             if name and not self.moduleRows[name] then
-                local row = Module(self, hidden, name, (name == "Radial" or name == "Loot") and d[2] or t.label, "Turns this part of the interface on or off")
+                local row = Module(self, hidden, name, OWN_NAME[name] and d[2] or t.label, "Turns this part of the interface on or off")
                 if row then
                     self.moduleRows[name] = row
                     row.home = { hidden, 0, 0, CW }
-                    self.entries[#self.entries + 1] = { row = row, path = t.label .. ((name == "Radial" or name == "Loot") and " > " .. d[2] or "") }
+                    self.entries[#self.entries + 1] = { row = row, path = t.label .. (OWN_NAME[name] and " > " .. d[2] or "") }
                 end
             end
         end

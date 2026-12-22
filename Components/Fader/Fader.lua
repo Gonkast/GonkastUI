@@ -9,7 +9,7 @@ M.defaults = { profile = {
     hold = 0.5,
     lowHealth = 0.9,
     combat = true, target = true, mouseover = true, dungeons = true, casting = true, power = true, flying = true,
-    parts = { bars = true, player = true, pet = true, buffs = true, feet = true, tracker = false, chat = false, minimap = false, micro = false },
+    parts = { bars = true, player = true, pet = true, buffs = true, feet = true, birdy = true, tracker = false, chat = false, minimap = false, micro = false },
 } }
 
 local API = ns.API
@@ -20,7 +20,7 @@ local CONTEXT = {
 }
 local HOVER = {
     GonkastUIActionBar = "bars", GonkastUIActionBar2 = "bars", GonkastUIPetBar = "bars", GonkastUIStanceBar = "bars", GonkastUIPlayerFrame = "player",
-    GonkastUIPetFrame = "pet", GonkastUIAurasHot = "buffs", GonkastUITrackerHot = "tracker", GonkGlassFrame = "chat",
+    GonkastUIPetFrame = "pet", GonkastUIAurasHot = "buffs", GonkastUITrackerHot = "tracker", GonkGlassFrame = "chat", BirdyPerch = "birdy",
 }
 local SPLIT = { GonkastUITargetAurasGroup = true, GonkastUITotGroup = true, GonkastUITargetCastGroup = true }
 local SPLIT_HOVER = { "GonkastUITargetFrame", "GonkastUIToTFrame" }
@@ -48,8 +48,12 @@ local KEEP = {
     GonkastUITargetGroup = true, GonkastUICornerTargetGroup = true, GonkastUIBossGroup = true, GonkastUIBossBarGroup = true, GonkastUITargetAurasGroup = true, GonkastUITargetCastGroup = true,
     GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true, GonkastUITargetReserveGroup = true,
     GonkastUILootGroup = true, GonkastUILootFeedGroup = true,
+    GonkastUIDialogueGroup = true, GonkastUIBirdyDialogueGroup = true,
 }
-local LOOTING = { GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true, GonkastUILootGroup = true, GonkastUILootFeedGroup = true }
+local LOOTING = {
+    GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true, GonkastUILootGroup = true, GonkastUILootFeedGroup = true,
+    GonkastUIDialogueGroup = true, GonkastUIBirdyDialogueGroup = true,
+}
 local function ChatFrames()
     local list = { _G.GonkGlassFrame }
     for i = 1, (NUM_CHAT_WINDOWS or 10) do
@@ -195,6 +199,54 @@ local function ShowMap(on)
     end
 end
 
+local bird
+local function FindBird()
+    local perch = _G.BirdyPerch
+    if bird ~= nil or not perch then return bird end
+    bird = false
+    for _, f in ipairs({ perch:GetChildren() }) do
+        if f:GetObjectType() == "PlayerModel" then bird = { perch = perch, model = f } break end
+    end
+    if not bird then return bird end
+    for _, f in ipairs({ UIParent:GetChildren() }) do
+        if not (f.IsForbidden and f:IsForbidden()) and f:GetObjectType() == "Button" and not f:GetName() then
+            local ok, _, to = pcall(f.GetPoint, f, 1)
+            if ok and to == perch then
+                bird.icon = f
+                f:HookScript("OnShow", function() if bird.away then f:Hide() end end)
+                break
+            end
+        end
+    end
+    return bird
+end
+
+local function BirdBusy()
+    for _, n in ipairs({ "BirdySkyGuardEsc", "BirdyOnboarding" }) do
+        local f = _G[n]
+        if f and f:IsShown() then return true end
+    end
+    return false
+end
+
+local function FadeBird(a)
+    local b = FindBird()
+    if not b then return end
+    local away = a <= 0.01
+    b.model:SetAlpha(a)
+    if b.icon then b.icon:SetAlpha(a) end
+    if away == (b.away or false) then return end
+    b.away = away
+    b.perch:EnableMouse(not away)
+    b.model:SetShown(not away)
+    if away then
+        if b.icon then b.icon:Hide() end
+    elseif b.perch:IsShown() then
+        local wake = b.perch:GetScript("OnShow")
+        if wake then pcall(wake, b.perch) end
+    end
+end
+
 local function Apply(self, a)
     self.alpha = a
     local clear = 1 - (self.loot or 0)
@@ -233,6 +285,7 @@ local function Apply(self, a)
         self.chatTouched = chat < 1
         for _, cf in ipairs(ChatFrames()) do cf:SetAlpha(chat) end
     end
+    FadeBird(self.birdBusy and 1 or (parts.birdy ~= false and a or 1) * d * u)
     a = (parts.player and a or 1) * d * u
     local m = PlayerModel()
     if m then
@@ -297,6 +350,10 @@ M.OnEnable = function(self)
         if Wanted(self) then self.lastWanted = now end
         local dTarget = (DialogOpen(self) and not InCombatLockdown()) and 0 or 1
         local dMoving, dirty = false, false
+        if _G.BirdyPerch then
+            local busy = BirdBusy()
+            if busy ~= (self.birdBusy or false) then self.birdBusy, dirty = busy, true end
+        end
         if self.dlg ~= dTarget then
             local step = dt / (dTarget < self.dlg and FADE_OUT or FADE_IN)
             self.dlg = (self.dlg < dTarget) and math.min(dTarget, self.dlg + step) or math.max(dTarget, self.dlg - step)

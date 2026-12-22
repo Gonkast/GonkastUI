@@ -25,7 +25,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | `/gui castfill` | `on`: the cast runs over the health bar (yours and the target's), with no separate bar. `off` (default): normal cast bar. Also in Options > Unit Frames |
 | Alt + mouse wheel | Changes the action bar page ("Paged" mode) with the mouse anywhere, also in combat. Over the bar, the wheel alone is enough |
 | `/gchat` | Chat options (Glass Forever engine inside GonkastUI: tabs, edit box, messages, whispers, history). The chat only starts with Glass and Glassy disabled |
-| `/gui test` | Made-up units to check the interface: `party`, `boss`, `raid`, `arena`, `loot` or `off` |
+| `/gui test` | Made-up units to check the interface: `party`, `boss`, `raid`, `arena`, `loot`, `dialogue` or `off` |
 | `/gui explorer` | Explorer Mode (hides the HUD while you explore): `on`, `off`, `show` (everything visible until you reload) or `auto`. What is hidden and what brings it back is set on its `/gui` page. `/gui fade` does the same |
 | `/gui allies` | Friendly nameplates: `name` (class-colored name only) or `bar` (full bar); with no argument it toggles |
 | `/gui camera` | Centered dynamic camera: `on` / `off` (restores your previous camera); with no argument it toggles |
@@ -68,12 +68,19 @@ You can keep every ConsolePort module enabled. The GonkastUI bar stays and Conso
 
 ## Loot
 
-- **Row**: what the enemy drops, in a row above your action bar. Click an item to take it, or Take all; Escape closes it. The rest of the interface hides while you loot, except in combat.
+- **Row**: what the enemy drops, in a row above your action bar. Click an item to take it, or Take all; Escape closes it. The rest of the interface hides while you loot, except in combat: there, everything is taken at once and the row only shows what is left (it can be turned off).
 - **Notices**: what you pick up shows on the right and fades away.
 
-Each one can be turned off, and has its own size, in `/gui`, Map & alerts, Loot. With the game's Auto loot on, the row only shows what did not fit in your bags. `/gui test loot` shows both with made-up items.
+Each one can be turned off, and has its own size, in `/gui`, Loot & dialogue. With the game's Auto loot on, the row only shows what did not fit in your bags. `/gui test loot` shows both with made-up items.
 
 If you use Plumber and its Loot Window is on, GonkastUI leaves the loot to it. Choose one or the other on the same page.
+
+## Dialogue
+
+- **NPCs**: when a character talks to you in the game's portrait window, you see only the words, soft and centered, with the voice as always.
+- **Birdy**: with the Birdy addon, what the bird says uses the same style instead of its bubble. Everything else is still Birdy's: click the text to close it, right-click for its menu. It goes away at once when combat starts. The bird itself hides and comes back with the rest of the interface in Explorer Mode, and also while you loot; what it says still shows.
+
+To place them, use Show & move in `/gui`, Loot & dialogue (or `/gui test dialogue`) and drag each text; right-click puts it back. `/gui edit` moves them too. The size, and which window to use (GonkastUI, Plumber's Talking Head or the game's own), are on the same page.
 
 ## Conversations (DialogueUI)
 

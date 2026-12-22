@@ -94,6 +94,14 @@ local PIECES = {
     end },
     { key = "loot", label = "Loot row", frames = Named("GonkastUILootRow") },
     { key = "lootfeed", label = "Loot notices", frames = Named("GonkastUILootFeed") },
+    { key = "talk", label = "NPC dialogue", frames = function()
+        local d = Mod("Dialogue")
+        return { d and d.mine and d.npc or nil }
+    end },
+    { key = "birdy", label = "Birdy's dialogue", frames = function()
+        local d = Mod("Dialogue")
+        return { d and d.db.profile.birdy and d.birdy or nil }
+    end },
     { key = "errors", label = "Error messages", box = function()
         local a = _G.UIErrorsFrame and _G.UIErrorsFrame.__gonkAnchor
         local g = a and a:GetParent()

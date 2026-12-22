@@ -3,7 +3,7 @@ local _, ns = ...
 local M = ns:NewModule("Loot")
 M.label = "Loot"
 M.standDowns = { "XLoot" }
-M.defaults = { profile = { row = true, hide = true, notices = true, rowScale = 0.9, feedScale = 0.9 } }
+M.defaults = { profile = { row = true, hide = true, combat = true, notices = true, rowScale = 0.9, feedScale = 0.9 } }
 
 local C = ns.Canvas
 local API = ns.API
@@ -126,6 +126,12 @@ local function Take(b)
     if not M.open then return end
     if b.it.link and IsModifiedClick and IsModifiedClick() and HandleModifiedItemClick and HandleModifiedItemClick(b.it.link) then return end
     LootSlot(b.it.slot)
+end
+
+local function TakeAll()
+    for i = GetNumLootItems(), 1, -1 do
+        if LootSlotHasItem(i) then LootSlot(i) end
+    end
 end
 
 local function Point(self, b)
@@ -290,10 +296,7 @@ local function BuildRow(self)
     self.all:SetPoint("BOTTOM", f, "BOTTOM", 0, 0)
     self.all:SetScript("OnClick", function()
         if self.full then self.keep:Hide() return end
-        if not self.open then return end
-        for i = GetNumLootItems(), 1, -1 do
-            if LootSlotHasItem(i) then LootSlot(i) end
-        end
+        if self.open then TakeAll() end
     end)
     f:Hide()
     f:SetScript("OnHide", function() self.at = nil end)
@@ -507,13 +510,15 @@ EVENTS.LOOT_OPENED = function(self, auto, fromItem)
             PlaySound(SOUNDKIT.UI_CONTAINER_ITEM_OPEN)
         end
     end
+    local sweep = self.db.profile.combat and InCombatLockdown()
     if GetNumLootItems() == 0 then
         self.open = false
         CloseLoot()
-    elseif auto == true or auto == 1 then
+    elseif sweep or auto == true or auto == 1 then
         self.turn = (self.turn or 0) + 1
         local turn = self.turn
         C_Timer.After(AUTO_WAIT, function() if turn == self.turn then self:ShowRow() end end)
+        if sweep then TakeAll() end
     else
         self:ShowRow()
     end

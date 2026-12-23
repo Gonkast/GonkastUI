@@ -1695,7 +1695,7 @@ local function BuildFooter()
     F.money:SetPoint("RIGHT", F.strip, "RIGHT", -12, 0)
 end
 
-local function Window(name, w, h, free)
+local function Window(name, w, h, free, bare)
     local F = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
     F:Hide()
     F:SetSize(w, h)
@@ -1704,17 +1704,19 @@ local function Window(name, w, h, free)
     F:SetFrameLevel(10)
     F:SetClampedToScreen(true)
     F:SetMovable(true)
-    F:EnableMouse(true)
-    F:SetBackdrop({
-        bgFile = SkinFile("window_bg"), edgeFile = SkinFile("window_border"),
-        tile = true, tileSize = 192, edgeSize = 30,
-        insets = { left = 7, right = 7, top = 7, bottom = 7 },
-    })
-    local shadow = CreateFrame("Frame", nil, F, "BackdropTemplate")
-    shadow:SetPoint("TOPLEFT", F, "TOPLEFT", -20, 18)
-    shadow:SetPoint("BOTTOMRIGHT", F, "BOTTOMRIGHT", 20, -24)
-    shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 36 })
-    shadow:SetFrameLevel(F:GetFrameLevel() - 1)
+    F:EnableMouse(not bare)
+    if not bare then
+        F:SetBackdrop({
+            bgFile = SkinFile("window_bg"), edgeFile = SkinFile("window_border"),
+            tile = true, tileSize = 192, edgeSize = 30,
+            insets = { left = 7, right = 7, top = 7, bottom = 7 },
+        })
+        local shadow = CreateFrame("Frame", nil, F, "BackdropTemplate")
+        shadow:SetPoint("TOPLEFT", F, "TOPLEFT", -20, 18)
+        shadow:SetPoint("BOTTOMRIGHT", F, "BOTTOMRIGHT", 20, -24)
+        shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 36 })
+        shadow:SetFrameLevel(F:GetFrameLevel() - 1)
+    end
     if not free then ns.EscClose(F) end
     if Pad then Pad.Window(F) end
     windows[#windows + 1] = F

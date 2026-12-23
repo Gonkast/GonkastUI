@@ -140,12 +140,17 @@ local function CardClick(b)
     Buy(b)
 end
 
+local function Costs(special, high)
+    for k, v in pairs({ extendedCost = special or false, highPrice = high or false }) do
+        if v then MerchantFrame[k] = v elseif not issecurevariable(MerchantFrame, k) then ns.Blizzard.Purge(MerchantFrame, k) end
+    end
+end
+
 local function CardDrag(b)
     local e = b.item
     if not e or e.sold or not e.buyable then return end
     local special = b.extendedCost or b.showNonrefundablePrompt
-    MerchantFrame.extendedCost = special and b or nil
-    MerchantFrame.highPrice = not special and e.price >= HIGH and b or nil
+    Costs(special and b, not special and e.price >= HIGH and b)
     PickupMerchantItem(e.index)
 end
 
@@ -542,7 +547,7 @@ local function Build()
     V:SetScript("OnHide", function()
         V.list:Hide()
         if InRepairMode and InRepairMode() then HideRepairCursor() end
-        MerchantFrame.extendedCost, MerchantFrame.highPrice = nil, nil
+        Costs()
         V.edit:SetText("")
         V.edit:ClearFocus()
         if StackSplitFrame and StackSplitFrame:IsShown() then

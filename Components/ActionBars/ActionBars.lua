@@ -160,14 +160,7 @@ end
 local hider = CreateFrame("Frame")
 hider:Hide()
 
-local function PurgeKey(t, k)
-    t[k] = nil
-    local c = 42
-    repeat
-        if t[c] == nil then t[c] = nil end
-        c = c + 1
-    until issecurevariable(t, k)
-end
+local PurgeKey = ns.Blizzard.Purge
 
 local function HideBarFrame(frame, clearEvents)
     if not frame then return end
@@ -193,7 +186,8 @@ local function HideBlizzard()
             if b then
                 b:Hide()
                 b:UnregisterAllEvents()
-                b:SetAttribute("statehidden", true)
+                local put = b.SetAttributeNoHandler or b.SetAttribute
+                put(b, "statehidden", true)
             end
         end
     end
@@ -1329,15 +1323,6 @@ local EXTRA_FRAME = "skin/04_square_frame"
 local EXTRA_BOX = { x = 1235, y = 932, w = 76, h = 76 }
 
 local function noop() end
-
-local function PurgeKey(t, k)
-    t[k] = nil
-    local c = 42
-    repeat
-        if t[c] == nil then t[c] = nil end
-        c = c + 1
-    until issecurevariable(t, k)
-end
 
 local function SkinExtraButton(b)
     if not b or b.__gonkSkinned then return end

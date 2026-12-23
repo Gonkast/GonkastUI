@@ -117,6 +117,8 @@ local function SetProgress(cd, p)
     if cd.Pause then pcall(cd.Pause, cd) end
 end
 
+M.XPState, M.Progress = XPState, SetProgress
+
 local function Update(self)
     local btn, w = self.button, self.wheel
     if not btn then return end

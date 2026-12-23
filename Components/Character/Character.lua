@@ -9,15 +9,31 @@ local C = ns.Canvas
 local Pad = ns.Pad
 local API = ns.API
 
-local W, H, TOP, BODY = 860, 600, 72, 452
-local LEFT_X, LEFT_W, RIGHT_X, RIGHT_W = 22, 396, 430, 408
-local CELL, STEP = 44, 53
-local INNER_X, INNER_W = 20, 366
-local BIG = 72
+local W, H = 984, 676
+local CX, CY, R = 290, 342, 262
+local FROM, TO = 27, 134
+local COIN, HEX, HEX_GAP = 64, 84, 14
+local WHEEL, SHADE = 480, 700
+local LOW_Y = 556
+local RIGHT_X, INNER_W = 612, 344
+local BIG = 60
 local ALT_H, ALTS = 42, 2
 local FACTS = 4
-local SHORT, FULL = 9, 32
+local SHORT, FULL = 8, 32
+local STAT_Y, FULL_Y, STAT_H = 512, 194, 22
+local MEDAL, HEXF = "skin/06_circular_medallion", "skin/hex_frame"
+local FX = "Interface\\AddOns\\GonkastUI\\Media\\FX\\"
+local DISC = "Interface\\AddOns\\GonkastUI\\Media\\Masks\\circle"
+local HOLE = "Interface\\AddOns\\GonkastUI\\Media\\Masks\\porthole"
+local GOLD = { 1, 0.78, 0.31 }
+local STIFF, DAMP = 520, 27
+local HOVER, PRESS = 1.12, 0.9
+local WAVE, SLIDE, OPEN = 0.022, 0.24, 0.62
+local FLASH, SWAP = 0.5, 0.2
 local TURN = 0.012
+local ZOOM_STEP, FACE = 0.2, 0.85
+local BODY_W, BODY_H, PORT, DROP = 370, 460, 300, 20
+local XP_ALPHA, XP_WAIT = 0.62, 0.25
 local LEVEL = 40
 local WORDS = { Character = "Character", Reputation = "Reputation", Skills = "Skills", PVP = "PvP", Currency = "Currency", Statistics = "Statistics" }
 local PANES = { Character = "PaperDollFrame", Reputation = "ReputationFrame", Skills = "SkillsFrame", PVP = "PVPRankFrame", Currency = "TokenFrame" }
@@ -123,10 +139,21 @@ local function Tabs()
     return list
 end
 
+local function RealTab(t)
+    if t.id == 1 then return end
+    local mode = CharacterFrame.ModeTabs and CharacterFrame.ModeTabs.Tabs or CharacterFrame.Tabs
+    return mode and mode[t.id] or _G["CharacterFrameTab" .. t.id]
+end
+
+local function TabMissed(t)
+    local pane = t.pane and _G[t.pane]
+    return pane and pane.IsShown and not pane:IsShown()
+end
+
 local function PlaceTabs()
-    local list, right = Tabs(), -44
+    local list, x, sum = Tabs(), 0, 0
     for _, t in ipairs(V.tabs) do t:Hide() end
-    for i = #list, 1, -1 do
+    for i = 1, #list do
         local t = V.tabs[i]
         if not t then
             t = CreateFrame("Button", nil, V)
@@ -138,7 +165,8 @@ local function PlaceTabs()
             end)
             t:SetScript("OnEnter", function(self) C.Paint(self.text, "title") end)
             t:SetScript("OnLeave", function(self) C.Paint(self.text, self.id == 1 and "title" or "text") end)
-            t.text = K.Text(t, 14, nil, "CENTER")
+            ns.Blizzard.Through(t, RealTab, TabMissed)
+            t.text = K.Text(t, 13, nil, "CENTER")
             t.text:SetPoint("CENTER")
             V.tabs[i] = t
         end
@@ -146,11 +174,17 @@ local function PlaceTabs()
         t.id, t.pane = e.id, e.pane
         t.text:SetText(e.word)
         C.Paint(t.text, e.id == 1 and "title" or "text")
-        t:SetWidth(math.ceil(t.text:GetStringWidth() or 60) + 14)
+        t.wide = math.ceil(t.text:GetStringWidth() or 60)
+        sum = sum + t.wide
+    end
+    local gap = math.max(4, math.min(26, (INNER_W - sum) / math.max(1, #list - 1)))
+    for i = 1, #list do
+        local t = V.tabs[i]
+        t:SetWidth(t.wide + gap)
         t:ClearAllPoints()
-        t:SetPoint("RIGHT", V.head, "RIGHT", right, 0)
+        t:SetPoint("LEFT", V.right, "TOPLEFT", x - gap / 2, -60)
         t:Show()
-        right = right - t:GetWidth()
+        x = x + t.wide + gap
     end
 end
 
@@ -181,6 +215,7 @@ local function PaintSlot(s)
         s.n:SetText(level and level > 1 and level or "")
     end
     s.glow:SetShown(s.id == picked)
+    s.rim:SetShown(s.id == picked)
     pcall(function()
         local start, length, on = GetInventoryItemCooldown("player", s.id)
         s.cd:SetCooldown(on ~= 0 and start or 0, on ~= 0 and length or 0)
@@ -190,6 +225,7 @@ end
 local function Pick(id)
     picked, page = id, 0
     full = false
+    V.swap = 0
     Click()
     Refresh()
 end
@@ -200,31 +236,97 @@ local function Free(s)
     return not wait
 end
 
-local function BuildSlot(name, x, y, col)
+local function Kick(s, v)
+    if s then s.speed, s.busy = s.speed + v, true end
+end
+
+local function BuildArt(s, hex)
+    local a = CreateFrame("Frame", nil, s)
+    a:SetSize(s:GetSize())
+    a:SetPoint("CENTER")
+    local w, h = s:GetSize()
+    local key = hex and HEXF or MEDAL
+    local shape = hex and C.SkinTga("hexagon") or DISC
+    local _, _, _, _, _, info = C.Texture(key)
+    local hole = hex and info and info.rect or { x = 0.13, y = 0.13, w = 0.74, h = 0.74 }
+    local dx, dy = (hole.x + hole.w / 2 - 0.5) * w, (0.5 - hole.y - hole.h / 2) * h
+    local function Layer(grow, sub, cut)
+        local t = a:CreateTexture(nil, "ARTWORK", nil, sub)
+        t:SetSize(hole.w * w + grow, hole.h * h + grow)
+        t:SetPoint("CENTER", a, "CENTER", dx, dy)
+        if cut then
+            local mask = a:CreateMaskTexture()
+            mask:SetTexture(shape, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(t)
+            t:AddMaskTexture(mask)
+        end
+        return t
+    end
+    local frame = a:CreateTexture(nil, "ARTWORK", nil, hex and 5 or 0)
+    frame:SetSize(w, h)
+    frame:SetPoint("CENTER")
+    C.ApplyTexture(frame, key)
+    C.Shadow(a, frame, key)
+    s.glow = a:CreateTexture(nil, "BACKGROUND", nil, -5)
+    s.glow:SetTexture(FX .. "soft_light.tga")
+    s.glow:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    s.glow:SetSize(w * 1.75, h * 1.75)
+    s.glow:SetPoint("CENTER")
+    s.rim = a:CreateTexture(nil, "BACKGROUND", nil, -4)
+    s.rim:SetTexture(shape)
+    s.rim:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    s.rim:SetSize(w + 5, h + 5)
+    s.rim:SetPoint("CENTER")
+    s.back = Layer(2, 1, true)
+    s.back:SetColorTexture(0.05, 0.045, 0.04, 1)
+    s.edge = Layer(1, 2, true)
+    s.edge:SetTexture("Interface\\Buttons\\WHITE8X8")
+    s.icon = Layer(-4, 3, true)
+    s.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local inner = Layer(0, 4)
+    if hex then C.InnerShadow(a, frame, HEXF, "ARTWORK", 4) inner:Hide() else C.ApplyTexture(inner, "fx/round_inner_shadow") end
+    s.cd = CreateFrame("Cooldown", nil, a, "CooldownFrameTemplate")
+    s.cd:SetAllPoints(s.icon)
+    s.cd:SetSwipeTexture(shape)
+    s.cd:SetDrawEdge(false)
+    local top = CreateFrame("Frame", nil, a)
+    top:SetAllPoints(a)
+    top:SetFrameLevel(s.cd:GetFrameLevel() + 1)
+    s.warm = top:CreateTexture(nil, "ARTWORK")
+    s.warm:SetTexture(FX .. "soft_light.tga")
+    s.warm:SetBlendMode("ADD")
+    s.warm:SetVertexColor(1, 0.86, 0.6)
+    s.warm:SetSize(w * 0.95, h * 0.95)
+    s.warm:SetPoint("CENTER")
+    s.warm:SetAlpha(0)
+    s.n = K.Text(top, 12, "text", "CENTER")
+    s.n:SetPoint("BOTTOM", a, "BOTTOM", 0, h * (hex and 0.17 or 0.11))
+    s.burst = top:CreateTexture(nil, "OVERLAY")
+    s.burst:SetTexture(FX .. "soft_light.tga")
+    s.burst:SetBlendMode("ADD")
+    s.burst:SetPoint("CENTER")
+    s.burst:Hide()
+    s.art, s.wide = a, w
+end
+
+local function BuildSlot(name, x, y, hex)
     local real = _G["Character" .. name .. "Slot"]
     if not real then return end
     local ok, id, empty = pcall((C_PaperDollInfo and C_PaperDollInfo.GetInventorySlotInfo) or GetInventorySlotInfo, name .. "Slot")
     if not (ok and id) then return end
     local s = CreateFrame("Frame", nil, V)
-    s:SetSize(CELL, CELL)
-    s:SetPoint("TOPLEFT", V, "TOPLEFT", x, -y)
+    local tall = COIN
+    if hex then
+        local _, _, _, _, _, info = C.Texture(HEXF)
+        tall = info and info.h and info.w and HEX * info.h / info.w or HEX * 1.145
+    end
+    s:SetSize(hex and HEX or COIN, tall)
+    s:SetPoint("CENTER", V, "TOPLEFT", x, -y)
     s:SetFrameLevel(V:GetFrameLevel() + 6)
-    s.id, s.empty, s.real, s.col = id, empty, real, col
-    s.edge, s.icon, s.art = C.Slot(s, CELL, "ARTWORK")
-    s.edge:SetPoint("CENTER")
-    s.cd = CreateFrame("Cooldown", nil, s, "CooldownFrameTemplate")
-    s.cd:SetAllPoints(s.icon)
-    local top = CreateFrame("Frame", nil, s)
-    top:SetAllPoints(s)
-    top:SetFrameLevel(s.cd:GetFrameLevel() + 1)
-    s.n = K.Text(top, 12, "text", "RIGHT")
-    s.n:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", -5, 5)
-    s.glow = CreateFrame("Frame", nil, top, "BackdropTemplate")
-    s.glow:SetPoint("TOPLEFT", s, "TOPLEFT", -2, 2)
-    s.glow:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", 2, -2)
-    s.glow:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
-    s.glow:SetBackdropBorderColor(1, 0.78, 0.31, 1)
-    s.glow:Hide()
+    s.id, s.empty, s.real, s.name = id, empty, real, name
+    s.inX, s.inY = (CX - x) * 0.22, (y - CY) * 0.22
+    s.size, s.speed, s.want, s.heat = 1, 0, 1, 0
+    BuildArt(s, hex)
     local b = CreateFrame("Button", nil, V)
     b:SetAllPoints(s)
     b:SetFrameLevel(V:GetFrameLevel() + LEVEL + 10)
@@ -233,16 +335,151 @@ local function BuildSlot(name, x, y, col)
     b:SetPassThroughButtons("RightButton")
     b:SetPropagateMouseMotion(true)
     if Pad then Pad.Pass(b) end
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetPoint("TOPLEFT", s.icon)
-    hl:SetPoint("BOTTOMRIGHT", s.icon)
-    hl:SetColorTexture(1, 0.9, 0.7, 0.18)
+    local function Aim(want)
+        s.want, s.busy = want, true
+    end
+    b:SetScript("OnEnter", function() s.hot = true Aim(HOVER) end)
+    b:SetScript("OnLeave", function() s.hot = nil Aim(1) end)
+    b:SetScript("OnHide", function() s.hot = nil Aim(1) end)
+    b:SetScript("OnMouseDown", function() Aim(PRESS) end)
+    b:SetScript("OnMouseUp", function() Aim(s.hot and HOVER or 1) end)
     b:SetScript("OnClick", function() Pick(id) end)
     b:SetScript("OnDragStart", function() PickupInventoryItem(id) end)
     b:SetScript("OnReceiveDrag", function() PickupInventoryItem(id) end)
     s.over = b
     slots[id], order[#order + 1] = s, s
     return s
+end
+
+local function Burst(id)
+    local s = slots[id]
+    if not (s and s:IsShown()) then return end
+    local q = C.QUALITY[Safe(GetInventoryItemQuality("player", id)) or 1] or C.QUALITY[1]
+    s.burst:SetVertexColor(q[1], q[2], q[3])
+    s.flash = 0
+    Kick(s, 5)
+end
+
+local function Settle(s, el)
+    if s.busy then
+        s.speed = s.speed + ((s.want - s.size) * STIFF - s.speed * DAMP) * el
+        s.size = math.max(0.5, math.min(1.5, s.size + s.speed * el))
+        local heat = s.hot and 1 or 0
+        s.heat = s.heat + (heat - s.heat) * math.min(1, el * 16)
+        if math.abs(s.want - s.size) < 0.002 and math.abs(s.speed) < 0.02 and math.abs(heat - s.heat) < 0.01 then
+            s.size, s.speed, s.heat, s.busy = s.want, 0, heat, nil
+        end
+        s.art:SetScale(s.size)
+        s.warm:SetAlpha(0.32 * s.heat)
+    end
+    if s.flash then
+        s.flash = s.flash + el
+        local t = s.flash / FLASH
+        if t >= 1 then
+            s.flash = nil
+            s.burst:Hide()
+        else
+            local out = 1 - (1 - t) ^ 3
+            local size = s.wide * (0.9 + 1.5 * out)
+            s.burst:SetSize(size, size)
+            s.burst:SetAlpha(0.95 * (1 - t) ^ 1.6)
+            s.burst:Show()
+        end
+    end
+end
+
+local function Ease(t)
+    t = math.max(0, math.min(1, t))
+    return 1 - (1 - t) ^ 3
+end
+
+local function Entrance()
+    local t = V.age
+    local k = Ease(t / 0.3)
+    V.stage:SetAlpha(k)
+    V.wheelBox:SetScale(0.9 + 0.1 * Ease(t / 0.42))
+    V.model:SetAlpha(Ease((t - 0.06) / 0.26))
+    V.right:SetAlpha(Ease((t - 0.14) / 0.24))
+    for _, b in ipairs(V.tabs) do b:SetAlpha(Ease((t - 0.14) / 0.24)) end
+    for _, s in ipairs(order) do
+        local e = Ease((t - 0.05 - (s.turn or 0) * WAVE) / SLIDE)
+        s.art:SetAlpha(e)
+        s.art:ClearAllPoints()
+        s.art:SetPoint("CENTER", s, "CENTER", s.inX * (1 - e), s.inY * (1 - e))
+        if e > 0 and not s.came then
+            s.came = true
+            s.size, s.busy = 0.72, true
+        end
+    end
+    if t >= OPEN then V.age = nil end
+end
+
+local function Zoom(z)
+    local m = V.model
+    V.zoom = z
+    m:SetSize(BODY_W + (PORT - BODY_W) * z, BODY_H + (PORT - BODY_H) * z)
+    m:ClearAllPoints()
+    m:SetPoint("CENTER", V, "TOPLEFT", CX, -(CY - DROP * (1 - z)))
+    if m.SetPortraitZoom then m:SetPortraitZoom(FACE * z) end
+    V.front:SetAlpha(math.min(1, z * 2.5))
+    V.front:SetShown(z > 0)
+end
+
+local function PaintXP(v)
+    V.xp = v
+    local bars = ns:GetModule("StatusBars", true)
+    for _, cd in ipairs(V.fills) do
+        if bars and bars.Progress then bars.Progress(cd, v) else cd:Hide() end
+    end
+end
+
+local function ReadXP()
+    local bars = ns:GetModule("StatusBars", true)
+    if not (bars and bars.XPState) then V.xpWant = 0 return end
+    local _, maxed, cur, max = bars.XPState()
+    V.xpWant = not maxed and Safe(cur) and Safe(max) and max > 0 and math.min(1, cur / max) or 0
+    local c = C.ClassFill("player") or GOLD
+    local r, g, b = C.FillColor(c[1], c[2], c[3])
+    local art = C.Texture("skin/xp_fill_ring") .. "_big"
+    local size = WHEEL * C.Art("xpFill")
+    for _, cd in ipairs(V.fills) do
+        if cd.art ~= art then
+            cd.art = art
+            cd:SetSwipeTexture(art)
+            cd:SetSize(size, size)
+        end
+        cd:SetSwipeColor(r, g, b, XP_ALPHA)
+    end
+end
+
+local function Toward(now, want, el, rate)
+    now = now + (want - now) * (1 - math.exp(-rate * el))
+    return math.abs(want - now) < 0.002 and want or now
+end
+
+local function Animate(el)
+    el = math.min(el or 0, 0.033)
+    if V.zoom ~= V.zoomWant then Zoom(Toward(V.zoom, V.zoomWant, el, 11)) end
+    if V.xp ~= V.xpWant and (V.age or OPEN) > XP_WAIT then PaintXP(Toward(V.xp, V.xpWant, el, 5)) end
+    if V.age then
+        V.age = V.age + el
+        Entrance()
+    end
+    for _, s in ipairs(order) do
+        if s.busy or s.flash then Settle(s, el) end
+    end
+    if V.swap then
+        V.swap = V.swap + el
+        local e = Ease(V.swap / SWAP)
+        V.card:SetAlpha(0.15 + 0.85 * e)
+        V.piece.art:SetScale(0.86 + 0.14 * e + 0.05 * math.sin(math.pi * e))
+        if e >= 1 then V.swap = nil end
+    end
+    local s = slots[picked]
+    if s then
+        V.beat = (V.beat or 0) + el
+        s.glow:SetAlpha(0.62 + 0.16 * math.sin(V.beat * 2.4))
+    end
 end
 
 local function StatFrame(i)
@@ -313,8 +550,7 @@ end
 
 local function PaintStats()
     local n, most = 0, full and FULL or SHORT
-    local cols = full and 2 or 3
-    local gap = full and 28 or 18
+    local cols, gap = 2, 28
     local w = (INNER_W - gap * (cols - 1)) / cols
     local list = StatList()
     for _, stat in ipairs(list) do
@@ -336,7 +572,7 @@ local function PaintStats()
                 f:SetSize(w, 20)
                 f.Label:SetWidth(w - 44)
                 f:ClearAllPoints()
-                f:SetPoint("TOPLEFT", V.right, "TOPLEFT", INNER_X + (n % cols) * (w + gap), -((full and 56 or 362) + math.floor(n / cols) * (full and 24 or 26)))
+                f:SetPoint("TOPLEFT", V.right, "TOPLEFT", (n % cols) * (w + gap), -((full and FULL_Y or STAT_Y) + math.floor(n / cols) * STAT_H))
                 f:Show()
                 n = n + 1
             else
@@ -353,7 +589,7 @@ local function Facts(link)
     if type(raw) ~= "table" then return list end
     for key, n in pairs(raw) do
         local word = _G[key]
-        if type(word) == "string" and Safe(n) and n ~= 0 then list[#list + 1] = { word, n } end
+        if type(word) == "string" and Safe(n) and n ~= 0 then list[#list + 1] = { (word:gsub("^%l", string.upper)), n } end
     end
     table.sort(list, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
     return list
@@ -457,7 +693,11 @@ local function PaintFoot()
         local now, max = Durability(id)
         if max then a, b = a + now, b + max end
     end
-    V.wear:SetText(b > 0 and "Durability  " .. math.floor(a / b * 100 + 0.5) .. "%" or "")
+    V.wear:SetText(b > 0 and math.floor(a / b * 100 + 0.5) .. "%" or "-")
+    pcall(function()
+        local life = UnitHealthMax("player")
+        V.life:SetText(Safe(life) and life >= 100000 and AbbreviateLargeNumbers and AbbreviateLargeNumbers(life) or life)
+    end)
 end
 
 Refresh = function()
@@ -472,7 +712,8 @@ Refresh = function()
     for _, f in ipairs(V.brief) do f:SetShown(not full) end
     V.head2:SetText(full and "All attributes" or "Attributes")
     V.head2:ClearAllPoints()
-    V.head2:SetPoint("TOPLEFT", V.right, "TOPLEFT", INNER_X, full and -20 or -328)
+    V.head2:SetPoint("TOP", V.right, "TOP", 0, -(full and 166 or 460))
+    V.rule:SetShown(not full)
     V.more.label:SetText(full and "Back" or "Show all")
     FindAlts()
     PaintAlts(PaintPiece())
@@ -494,20 +735,20 @@ local function Title()
     local name, level, class = UnitName("player"), UnitLevel("player"), UnitClass("player")
     V.title:SetText(API.IsSafeString(name) and name or "Character")
     V.free:SetText(("Level %s %s"):format(Safe(level) or "", class or ""))
-    pcall(SetPortraitTexture, V.icon, "player")
-    V.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
 end
 
 local function Dress()
     V.model:SetUnit("player")
     V.model:SetFacing(V.model.turn or 0)
+    if V.zoom > 0 then Zoom(V.zoom) end
 end
 
-local function Line(parent, y)
+local function Rule(parent, y)
     local t = parent:CreateTexture(nil, "ARTWORK")
-    t:SetPoint("TOPLEFT", parent, "TOPLEFT", INNER_X, -y)
-    t:SetSize(INNER_W, 1)
-    C.PaintLine(t, 0.6)
+    local _, _, _, _, _, info = C.Texture("skin/01_divider_stepped")
+    C.ApplyTexture(t, "skin/01_divider_stepped")
+    t:SetSize(INNER_W, INNER_W * (info and info.h / info.w or 0.083))
+    t:SetPoint("TOP", parent, "TOP", 0, -y)
     return t
 end
 
@@ -520,12 +761,18 @@ local function Button(parent, w, text, click)
     return b
 end
 
-local function BuildModel(left)
-    local m = CreateFrame("PlayerModel", nil, left)
-    m:SetPoint("TOPLEFT", left, "TOPLEFT", 66, -12)
-    m:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -66, 62)
+local function BuildModel()
+    local m = CreateFrame("PlayerModel", nil, V)
+    m:SetPoint("CENTER", V, "TOPLEFT", CX, -(CY - DROP))
+    m:SetSize(BODY_W, BODY_H)
+    m:SetFrameLevel(V:GetFrameLevel() + 3)
     m:EnableMouse(true)
     if Pad then Pad.Pass(m) end
+    m:EnableMouseWheel(true)
+    m:SetScript("OnMouseWheel", function(_, d)
+        V.zoomWant = math.max(0, math.min(1, V.zoomWant + d * ZOOM_STEP))
+    end)
+    m:SetScript("OnModelLoaded", function() if V.zoom > 0 then Zoom(V.zoom) end end)
     m.turn = 0
     local from
     m:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then from = GetCursorPosition() end end)
@@ -541,13 +788,20 @@ local function BuildModel(left)
         end
     end)
     V.model = m
+    V.zoom, V.zoomWant = 0, 0
 end
 
-local function BuildRight(right)
+local function BuildRight(frame)
+    local right = CreateFrame("Frame", nil, frame)
+    right:SetAllPoints(frame)
+    V.card = right
     local p = CreateFrame("Button", nil, right)
     p:SetSize(BIG, BIG)
-    p:SetPoint("TOPLEFT", right, "TOPLEFT", 18, -18)
-    p.edge, p.icon = C.Slot(p, BIG, "ARTWORK")
+    p:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -172)
+    p.art = CreateFrame("Frame", nil, p)
+    p.art:SetSize(BIG, BIG)
+    p.art:SetPoint("CENTER")
+    p.edge, p.icon = C.Slot(p.art, BIG, "ARTWORK")
     p.edge:SetPoint("CENTER")
     p:SetScript("OnEnter", function(self)
         if not picked then return end
@@ -560,9 +814,9 @@ local function BuildRight(right)
         if link and IsModifiedClick() then HandleModifiedItemClick(link) end
     end)
     V.piece = p
-    V.name = K.Text(right, 18)
-    V.name:SetPoint("TOPLEFT", right, "TOPLEFT", 104, -24)
-    V.name:SetWidth(284)
+    V.name = K.Text(right, 17)
+    V.name:SetPoint("TOPLEFT", right, "TOPLEFT", 74, -174)
+    V.name:SetWidth(INNER_W - 74)
     V.spot = K.Text(right, 13, "sub")
     V.spot:SetPoint("TOPLEFT", V.name, "BOTTOMLEFT", 0, -5)
     V.level = K.Text(right, 13, "sub")
@@ -570,8 +824,8 @@ local function BuildRight(right)
     V.facts = {}
     for i = 1, FACTS do
         local f = CreateFrame("Frame", nil, right)
-        f:SetSize(INNER_W, 22)
-        f:SetPoint("TOPLEFT", right, "TOPLEFT", INNER_X, -(98 + (i - 1) * 22))
+        f:SetSize(INNER_W, 21)
+        f:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -(240 + (i - 1) * 21))
         f.label = K.Text(f, 14, "sub")
         f.label:SetPoint("LEFT")
         f.value = K.Text(f, 14, "text", "RIGHT")
@@ -579,16 +833,16 @@ local function BuildRight(right)
         V.facts[i] = f
     end
     local h = K.Text(right, 15, "title")
-    h:SetPoint("TOPLEFT", right, "TOPLEFT", INNER_X, -196)
+    h:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -334)
     h:SetText("In your bags")
     V.many = K.Text(right, 12, "sub", "RIGHT")
-    V.many:SetPoint("TOPRIGHT", right, "TOPLEFT", INNER_X + INNER_W, -198)
+    V.many:SetPoint("TOPRIGHT", right, "TOPLEFT", INNER_W, -336)
     V.none = K.Text(right, 13, "muted")
-    V.none:SetPoint("TOPLEFT", right, "TOPLEFT", INNER_X, -232)
+    V.none:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -366)
     V.none:SetText("Nothing else for this slot")
     V.alts = {}
     local wheel = CreateFrame("Frame", nil, right)
-    wheel:SetPoint("TOPLEFT", right, "TOPLEFT", INNER_X, -190)
+    wheel:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -330)
     wheel:SetSize(INNER_W, 130)
     wheel:EnableMouseWheel(true)
     wheel:SetScript("OnMouseWheel", function(_, d)
@@ -598,7 +852,7 @@ local function BuildRight(right)
     for i = 1, ALTS do
         local r = CreateFrame("Button", nil, wheel)
         r:SetSize(INNER_W, ALT_H)
-        r:SetPoint("TOPLEFT", right, "TOPLEFT", INNER_X, -(226 + (i - 1) * (ALT_H + 4)))
+        r:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -(358 + (i - 1) * (ALT_H + 4)))
         local back = r:CreateTexture(nil, "BACKGROUND")
         back:SetAllPoints(r)
         back:SetColorTexture(0.52, 0.38, 0.25, 0.14)
@@ -606,7 +860,7 @@ local function BuildRight(right)
         r.edge:SetPoint("CENTER", r, "LEFT", 22, 0)
         r.name = K.Text(r, 14)
         r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 48, -5)
-        r.name:SetWidth(186)
+        r.name:SetWidth(160)
         r.info = K.Text(r, 12, "sub")
         r.info:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 48, 5)
         r.diff = K.Text(r, 15, nil, "RIGHT")
@@ -624,14 +878,16 @@ local function BuildRight(right)
         end)
         V.alts[i] = r
     end
-    V.head2 = K.Text(right, 15, "title")
-    V.more = Button(right, 92, "Show all", function()
+    V.head2 = K.Text(frame, 15, "title", "CENTER")
+    V.more = Button(frame, 130, "Show all", function()
         full = not full
         Click()
         Refresh()
     end)
-    V.more:SetPoint("RIGHT", V.head2, "LEFT", INNER_W, 0)
-    V.brief = { p, V.name, V.spot, V.level, h, wheel, Line(right, 220), Line(right, 352) }
+    V.more:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -614)
+    Rule(frame, 132)
+    V.rule = Rule(frame, 480)
+    V.brief = { p, V.name, V.spot, V.level, h, wheel }
 end
 
 local function Native()
@@ -639,51 +895,142 @@ local function Native()
     V:Hide()
 end
 
+local function Drag(f)
+    f:EnableMouse(true)
+    if Pad then Pad.Pass(f) end
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function() V:StartMoving() end)
+    f:SetScript("OnDragStop", function()
+        V:StopMovingOrSizing()
+        M.db.profile.point = { "BOTTOMLEFT", "BOTTOMLEFT", V:GetLeft(), V:GetBottom() }
+    end)
+end
+
+local function Glow(parent, file, size, layer, sub, r, g, b, a)
+    local t = parent:CreateTexture(nil, layer, nil, sub)
+    t:SetTexture(FX .. file)
+    t:SetSize(size, size)
+    t:SetPoint("CENTER", V, "TOPLEFT", CX, -CY)
+    t:SetVertexColor(r, g, b, a)
+    return t
+end
+
+local function Fill(parent, level)
+    local cd = CreateFrame("Cooldown", nil, parent)
+    local size = WHEEL * C.Art("xpFill")
+    cd:SetSize(size, size)
+    cd:SetPoint("CENTER", parent, "CENTER")
+    cd:SetFrameLevel(level)
+    cd:EnableMouse(false)
+    cd:SetSwipeTexture((C.Texture("skin/xp_fill_ring")) .. "_big")
+    cd:SetDrawEdge(false)
+    cd:SetDrawBling(false)
+    cd:SetHideCountdownNumbers(true)
+    cd:SetReverse(false)
+    cd:Hide()
+    V.fills[#V.fills + 1] = cd
+end
+
+local function BuildStage()
+    local st = CreateFrame("Frame", nil, V)
+    st:SetAllPoints(V)
+    st:SetFrameLevel(V:GetFrameLevel() + 1)
+    Glow(st, "round_shade.tga", SHADE, "BACKGROUND", -8, 0.04, 0.028, 0.02, 0.92)
+    for i = 1, 2 do
+        local t = st:CreateTexture(nil, "BACKGROUND", nil, -7)
+        t:SetTexture(FX .. "dialogue_shade.tga")
+        if t.SetTextureSliceMargins then t:SetTextureSliceMargins(48, 48, 48, 48) end
+        t:SetPoint("TOPLEFT", V, "TOPLEFT", RIGHT_X - 44, 20)
+        t:SetPoint("BOTTOMRIGHT", V, "BOTTOMRIGHT", 16, -14)
+        t:SetAlpha(i == 1 and 1 or 0.9)
+    end
+    local box = CreateFrame("Frame", nil, st)
+    box:SetSize(WHEEL, WHEEL)
+    box:SetPoint("CENTER", V, "TOPLEFT", CX, -CY)
+    local wheel = box:CreateTexture(nil, "BACKGROUND", nil, -4)
+    wheel:SetAllPoints(box)
+    C.ApplyTexture(wheel, "skin/10_xp_wheel")
+    Glow(st, "soft_light.tga", 520, "ARTWORK", 0, 1, 0.70, 0.34, 0.42)
+    V.stage, V.wheelBox = st, box
+    box:SetFrameLevel(st:GetFrameLevel())
+    V.fills = {}
+    Fill(box, st:GetFrameLevel() + 1)
+    local front = CreateFrame("Frame", nil, box)
+    front:SetAllPoints(box)
+    front:SetFrameLevel(V:GetFrameLevel() + 4)
+    local rim = front:CreateTexture(nil, "ARTWORK")
+    rim:SetAllPoints(front)
+    C.ApplyTexture(rim, "skin/10_xp_wheel")
+    local hole = front:CreateMaskTexture()
+    hole:SetTexture(HOLE)
+    hole:SetAllPoints(front)
+    rim:AddMaskTexture(hole)
+    Fill(front, front:GetFrameLevel() + 1)
+    front:Hide()
+    V.front, V.xp, V.xpWant = front, 0, 0
+end
+
+local function Number(x, w, word, role)
+    local v = K.Text(V.right, 26, role, "CENTER")
+    v:SetPoint("TOP", V.right, "TOPLEFT", x + w / 2, -84)
+    local t = K.Text(V.right, 12, "sub", "CENTER")
+    t:SetPoint("TOP", V.right, "TOPLEFT", x + w / 2, -114)
+    t:SetText(word)
+    return v
+end
+
+local function Around(list, side)
+    for i, n in ipairs(list) do
+        local a = math.rad(FROM + (TO - FROM) * (i - 1) / (#list - 1))
+        local s = BuildSlot(n, CX + side * R * math.sin(a), CY - R * math.cos(a))
+        if s then s.turn = i - 1 end
+    end
+end
+
 local function Build()
-    V = K.Window("GonkastUICharacterFrame", W, H, true)
-    K.Header(V, "Character", "Interface\\Icons\\INV_Misc_QuestionMark", function(pt) M.db.profile.point = pt end, function() end)
-    V.box:Hide()
-    V.close:SetScript("OnClick", function()
+    V = K.Window("GonkastUICharacterFrame", W, H, true, true)
+    BuildStage()
+    local head = CreateFrame("Frame", nil, V)
+    head:SetPoint("TOPLEFT", V, "TOPLEFT", CX - 130, 0)
+    head:SetSize(260, 52)
+    head:SetFrameLevel(V:GetFrameLevel() + 5)
+    Drag(head)
+    V.head = head
+    V.title = K.Text(head, 24, "title", "CENTER")
+    V.title:SetPoint("TOP", head, "TOP", 0, -2)
+    V.free = K.Text(head, 13, "sub", "CENTER")
+    V.free:SetPoint("TOP", V.title, "BOTTOM", 0, -4)
+    V.tabs = {}
+    local right = CreateFrame("Frame", nil, V)
+    right:SetPoint("TOPLEFT", V, "TOPLEFT", RIGHT_X, 0)
+    right:SetSize(INNER_W, H - 24)
+    right:SetFrameLevel(V:GetFrameLevel() + 4)
+    Drag(right)
+    V.right = right
+    local close = K.ArtButton(right, "close_button_x", 26, 26)
+    close:SetPoint("TOPRIGHT", right, "TOPRIGHT", 4, -12)
+    close:SetScript("OnClick", function()
         if InCombatLockdown() then CharacterFrame:Hide() else HideUIPanel(CharacterFrame) end
     end)
-    V.title:SetWidth(240)
-    V.tabs = {}
-    local left, right = K.Inset(V, 16), K.Inset(V, 16)
-    left:SetPoint("TOPLEFT", V, "TOPLEFT", LEFT_X, -TOP)
-    left:SetSize(LEFT_W, BODY)
-    right:SetPoint("TOPLEFT", V, "TOPLEFT", RIGHT_X, -TOP)
-    right:SetSize(RIGHT_W, BODY)
-    V.left, V.right = left, right
-    BuildModel(left)
+    V.close = close
+    BuildModel()
     BuildRight(right)
-    for i, n in ipairs(LEFT) do
-        local s = BuildSlot(n, LEFT_X + 12, TOP + 14 + (i - 1) * STEP, "left")
-        if s then s.name = n end
-    end
-    for i, n in ipairs(RIGHT) do
-        local s = BuildSlot(n, LEFT_X + LEFT_W - 12 - CELL, TOP + 14 + (i - 1) * STEP, "right")
-        if s then s.name = n end
-    end
+    local third = INNER_W / 3
+    V.avg = Number(0, third, "Item level", "title")
+    V.life = Number(third, third, "Health", "text")
+    V.wear = Number(third * 2, third, "Durability", "text")
+    Around(LEFT, -1)
+    Around(RIGHT, 1)
     V.low = {}
-    for _, n in ipairs(LOW) do
-        local s = BuildSlot(n, 0, 0, "low")
+    for i, n in ipairs(LOW) do
+        local s = BuildSlot(n, CX, LOW_Y + 48, true)
         if s then
-            s.name = n
+            s.turn, s.inX, s.inY = 7 + i, 0, 26
             V.low[#V.low + 1] = s
         end
     end
-    local foot = K.Inset(V, 16)
-    foot:SetPoint("TOPLEFT", V, "TOPLEFT", LEFT_X, -(TOP + BODY + 12))
-    foot:SetSize(W - LEFT_X * 2, 44)
-    local word = K.Text(foot, 13, "sub")
-    word:SetPoint("LEFT", foot, "LEFT", 18, 0)
-    word:SetText("Item level")
-    V.avg = K.Text(foot, 17, "title")
-    V.avg:SetPoint("LEFT", word, "RIGHT", 10, 0)
-    V.wear = K.Text(foot, 13, "sub")
-    V.wear:SetPoint("LEFT", V.avg, "RIGHT", 28, 0)
-    local b = Button(foot, 150, "Titles & sets", Native)
-    b:SetPoint("RIGHT", foot, "RIGHT", -10, 0)
+    local b = Button(right, 150, "Titles & sets", Native)
+    b:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, -614)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Titles & sets", 1, 1, 1)
@@ -696,7 +1043,8 @@ local function Build()
         V:ClearAllPoints()
         V:SetPoint("LEFT", UIParent, "LEFT", 40, 20)
     end
-    V:SetScript("OnUpdate", function()
+    V:SetScript("OnUpdate", function(_, el)
+        Animate(el)
         OnTop()
         local free = Free()
         if free ~= V.loose then
@@ -714,12 +1062,12 @@ local function Low()
         s.over:SetShown(shown)
         if shown then n = n + 1 end
     end
-    local x = LEFT_X + (LEFT_W - n * CELL - (n - 1) * 8) / 2
+    local x = CX - (n * HEX + (n - 1) * HEX_GAP) / 2 + HEX / 2
     for _, s in ipairs(V.low) do
         if s:IsShown() then
             s:ClearAllPoints()
-            s:SetPoint("TOPLEFT", V, "TOPLEFT", x, -(TOP + BODY - 12 - CELL))
-            x = x + CELL + 8
+            s:SetPoint("CENTER", V, "TOPLEFT", x, -(LOW_Y + 48))
+            x = x + HEX + HEX_GAP
         end
     end
 end
@@ -746,6 +1094,14 @@ local function Open()
     Title()
     Dress()
     Refresh()
+    V.age, V.swap = 0, nil
+    V.zoomWant = 0
+    Zoom(0)
+    ReadXP()
+    PaintXP(0)
+    V.card:SetAlpha(1)
+    for _, s in ipairs(order) do s.came, s.flash = nil, nil s.burst:Hide() end
+    Entrance()
 end
 
 local function Shut()
@@ -756,7 +1112,7 @@ end
 
 local EVENTS = { "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "UNIT_STATS", "UNIT_AURA", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER",
     "UNIT_RESISTANCES", "UNIT_MAXHEALTH", "COMBAT_RATING_UPDATE", "MASTERY_UPDATE", "PLAYER_AVG_ITEM_LEVEL_UPDATE", "UPDATE_INVENTORY_DURABILITY",
-    "GET_ITEM_INFO_RECEIVED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "BAG_UPDATE_COOLDOWN", "UNIT_MODEL_CHANGED", "CURRENCY_DISPLAY_UPDATE", "ITEM_LOCK_CHANGED" }
+    "GET_ITEM_INFO_RECEIVED", "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "SKILL_LINES_CHANGED", "BAG_UPDATE_COOLDOWN", "UNIT_MODEL_CHANGED", "CURRENCY_DISPLAY_UPDATE", "ITEM_LOCK_CHANGED" }
 
 local function Ready()
     if V then return end
@@ -782,8 +1138,10 @@ local function Ready()
     for _, e in ipairs(EVENTS) do pcall(ev.RegisterEvent, ev, e) end
     ev:SetScript("OnEvent", function(_, event, unit)
         if not V:IsShown() then return end
+        if event == "PLAYER_XP_UPDATE" then return ReadXP() end
         if event:sub(1, 5) == "UNIT_" and unit ~= "player" then return end
         if event == "UNIT_MODEL_CHANGED" or event == "PLAYER_EQUIPMENT_CHANGED" then Dress() end
+        if event == "PLAYER_EQUIPMENT_CHANGED" then Burst(unit) end
         if event == "CURRENCY_DISPLAY_UPDATE" then C_Timer.After(0, function() if V:IsShown() then PlaceTabs() end end) end
         if event == "PLAYER_LEVEL_UP" then C_Timer.After(1, Title) end
         Queue()

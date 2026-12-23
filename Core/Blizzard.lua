@@ -56,6 +56,70 @@ local function Silent(frame)
     Alpha(frame)
 end
 
+B.Purge = function(t, k)
+    t[k] = nil
+    for c = 42, 1000 do
+        if issecurevariable(t, k) then return end
+        if t[c] == nil then t[c] = nil end
+    end
+end
+
+local cover
+
+local function Uncover()
+    if not cover then return end
+    cover.owner = nil
+    if not InCombatLockdown() then cover:Hide() end
+end
+
+local function BuildCover()
+    cover = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    cover:Hide()
+    cover:RegisterForClicks("LeftButtonUp")
+    cover:SetAttribute("useOnKeyDown", false)
+    cover:SetMouseClickEnabled(true)
+    cover:SetMouseMotionEnabled(false)
+    cover:SetPassThroughButtons("RightButton")
+    cover:SetScript("PreClick", function(self)
+        if InCombatLockdown() then return end
+        local b = self.owner
+        local real = b and not IsModifierKeyDown() and b.throughReal(b) or nil
+        self.sent = real ~= nil
+        self:SetAttribute("type1", real and "click" or nil)
+        self:SetAttribute("clickbutton1", real)
+    end)
+    cover:SetScript("PostClick", function(self, mouse)
+        local b = self.owner
+        if not b then return end
+        if self.sent and not (b.throughMissed and b.throughMissed(b)) then return end
+        local own = b:GetScript("OnClick")
+        if own then own(b, mouse) end
+    end)
+    cover:RegisterEvent("PLAYER_REGEN_DISABLED")
+    cover:SetScript("OnEvent", Uncover)
+end
+
+B.Through = function(btn, real, missed)
+    btn.throughReal, btn.throughMissed = real, missed
+    btn:HookScript("OnEnter", function(b)
+        if InCombatLockdown() or not b.throughReal(b) then return end
+        local left, bottom = b:GetLeft(), b:GetBottom()
+        if not (left and bottom) then return end
+        if not cover then BuildCover() end
+        cover.owner = b
+        cover:SetScale(b:GetEffectiveScale() / UIParent:GetEffectiveScale())
+        cover:SetFrameStrata(b:GetFrameStrata())
+        cover:SetFrameLevel(math.min(b:GetFrameLevel() + 10, 9990))
+        cover:SetSize(b:GetWidth(), b:GetHeight())
+        cover:ClearAllPoints()
+        cover:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+        cover:Show()
+    end)
+    local function Leave(b) if cover and cover.owner == b then Uncover() end end
+    btn:HookScript("OnLeave", Leave)
+    btn:HookScript("OnHide", Leave)
+end
+
 B.How = { unit = UnitFrame, cast = CastBar, alpha = Alpha, silent = Silent }
 
 local function Run()

@@ -513,6 +513,19 @@ local function OnRowClick(btn, mouse)
     end
 end
 
+local QUEST_LISTS = { "QuestObjectiveTracker", "CampaignQuestObjectiveTracker" }
+local TASK_LISTS = { "WorldQuestObjectiveTracker" }
+
+local function RealHeader(btn)
+    local e = btn.entry
+    if not e or e.scenario or not e.task and Questie() then return end
+    for _, name in ipairs(e.task and TASK_LISTS or QUEST_LISTS) do
+        local list = _G[name]
+        local block = list and Call(list.GetExistingBlock, list, e.id)
+        if block and block.HeaderButton then return block.HeaderButton end
+    end
+end
+
 local OnWheel, Queue
 
 local function OnRowEnter(btn)
@@ -851,6 +864,7 @@ local function Build(self)
         h.button:SetScript("OnEnter", OnRowEnter)
         h.button:SetScript("OnLeave", GameTooltip_Hide)
         HookShade(h.button)
+        ns.Blizzard.Through(h.button, RealHeader)
         h.button:EnableMouseWheel(true)
         h.button:SetScript("OnMouseWheel", OnWheel)
     end
@@ -890,6 +904,7 @@ local function Build(self)
             r.button:SetScript("OnEnter", OnRowEnter)
             r.button:SetScript("OnLeave", GameTooltip_Hide)
             HookShade(r.button)
+            ns.Blizzard.Through(r.button, RealHeader)
             r.button:EnableMouseWheel(true)
             r.button:SetScript("OnMouseWheel", OnWheel)
             if z1 then

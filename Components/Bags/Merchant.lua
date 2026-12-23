@@ -1,0 +1,420 @@
+local _, ns = ...
+
+local M = ns:NewModule("Merchant")
+M.label = "Merchant"
+M.standDowns = { "CompactVendor", "Krowi_ExtendedVendorUI" }
+M.defaults = { profile = { point = false } }
+
+local C = ns.Canvas
+local Pad = ns.Pad
+
+local W, TOP, LIST, BACK, FOOT = 560, 72, 380, 92, 68
+local CARD_W, CARD_H, GAP_X, GAP_Y = 244, 48, 5, 4
+local BUY_SIZE, BUY_STEP = 38, 42
+local HIGH = 1500000
+local GREY = { 0.55, 0.55, 0.55 }
+
+local V, K, Call
+local cards, goods, known = {}, {}, {}
+local query
+
+local function Have(i)
+    local costs = {}
+    for k = 1, (MAX_ITEM_COST or 3) do
+        local icon, amount, link, currency = Call(GetMerchantItemCostItem, i, k)
+        if icon and (amount or 0) > 0 then costs[#costs + 1] = { icon = icon, n = amount, link = link, currency = currency } end
+    end
+    return costs
+end
+
+local function Known(i, link, class)
+    if not link or not (class == 9 or class == 15 or class == 17) then return false end
+    if known[link] == nil then
+        local data = C_TooltipInfo and Call(C_TooltipInfo.GetMerchantItem, i)
+        local found = false
+        for _, line in ipairs(data and data.lines or {}) do
+            if ns.API.IsSafeString(line.leftText) and line.leftText == ITEM_SPELL_KNOWN then found = true end
+        end
+        if data then known[link] = found end
+        return found
+    end
+    return known[link]
+end
+
+local function Read()
+    wipe(goods)
+    for i = 1, (GetMerchantNumItems() or 0) do
+        local info = Call(C_MerchantFrame.GetItemInfo, i)
+        if info then
+            local link = Call(GetMerchantItemLink, i)
+            local isItem = link and link:find("item:", 1, true)
+            local name, _, quality = nil, nil, nil
+            if isItem then name, _, quality = K.ItemInfo(link) end
+            local sub, class
+            if isItem then
+                local _, _, s, _, _, c = K.ItemInstant(link)
+                sub, class = s, c
+            end
+            local e = {
+                index = i, link = link, texture = info.texture, price = info.price or 0, stack = info.stackCount or 1,
+                left = info.numAvailable or -1, name = info.name or name or "...", quality = quality or 1, kind = sub or "",
+                usable = info.isUsable ~= false, buyable = info.isPurchasable ~= false, extended = info.hasExtendedCost == true,
+            }
+            e.costs = e.extended and Have(i) or {}
+            e.refundable = Call(C_MerchantFrame.IsMerchantItemRefundable, i)
+            e.sold = e.left == 0
+            e.known = Known(i, link, class)
+            e.short = e.price > (GetMoney() or 0) or Call(CanAffordMerchantItem, i) == false
+            e.search = (e.name .. " " .. e.kind):lower()
+            goods[#goods + 1] = e
+        end
+    end
+end
+
+local function Price(e)
+    local out = {}
+    if e.price > 0 then out[1] = K.Money(e.price, 2) end
+    for _, c in ipairs(e.costs) do out[#out + 1] = c.n .. " |T" .. c.icon .. ":14:14:0:0:64:64:5:59:5:59|t" end
+    return #out > 0 and table.concat(out, "  ") or "Free"
+end
+
+local function Say(text)
+    if UIErrorsFrame then UIErrorsFrame:AddMessage(text, K.RED[1], K.RED[2], K.RED[3]) end
+end
+
+local function Buy(b, count)
+    local e = b.item
+    if not e then return end
+    if e.sold then return Say("Sold out.") end
+    if not e.buyable then return Say("You can't buy that.") end
+    if (b.extendedCost or b.showNonrefundablePrompt) and MerchantFrame_ConfirmExtendedItemCost then
+        MerchantFrame_ConfirmExtendedItemCost(b, count)
+    elseif e.price * (count or e.stack) / math.max(1, e.stack) >= HIGH and MerchantFrame_ConfirmHighCostItem then
+        MerchantFrame_ConfirmHighCostItem(b, count)
+    else
+        BuyMerchantItem(e.index, count)
+    end
+end
+
+local function Several(b)
+    local e = b.item
+    local most = Call(GetMerchantItemMaxStack, e.index) or 1
+    if e.sold or most <= 1 then return Buy(b) end
+    local each = math.max(1, e.stack)
+    if e.price > 0 then most = math.min(most, math.floor((GetMoney() or 0) / (e.price / each))) end
+    for _, c in ipairs(e.costs) do
+        if c.link and not c.currency then
+            local mine = Call(C_Item.GetItemCount, c.link, false, false, true) or 0
+            most = math.min(most, math.floor(mine / (c.n / each)))
+        end
+    end
+    if e.left > 0 then most = math.min(most, e.left * each) end
+    if most < 1 then return Say("You can't afford that.") end
+    StackSplitFrame:OpenStackSplitFrame(most, b, "BOTTOMLEFT", "TOPLEFT", each)
+end
+
+local function SellCursor()
+    if not (CursorHasItem and CursorHasItem()) then return false end
+    PickupMerchantItem(0)
+    return true
+end
+
+local function CardClick(b)
+    if not b.item or SellCursor() then return end
+    if IsModifiedClick() then
+        if b.item.link and HandleModifiedItemClick(b.item.link) then return end
+        if IsModifiedClick("SPLITSTACK") then return Several(b) end
+    end
+    Buy(b)
+end
+
+local function CardEnter(b)
+    b.hover:Show()
+    if not b.item then return end
+    K.TipBeside(b, V)
+    GameTooltip:SetMerchantItem(b.item.index)
+    GameTooltip:Show()
+    if GameTooltip_ShowCompareItem and IsModifiedClick("COMPAREITEMS") then GameTooltip_ShowCompareItem(GameTooltip) end
+end
+
+local function CardLeave(b)
+    b.hover:Hide()
+    GameTooltip:Hide()
+end
+
+local function MakeCard()
+    local b = CreateFrame("Button", nil, V.content)
+    b:SetSize(CARD_W, CARD_H)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local back = b:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints(b)
+    back:SetColorTexture(0, 0, 0, 0.22)
+    b.hover = b:CreateTexture(nil, "BORDER")
+    b.hover:SetAllPoints(b)
+    b.hover:SetColorTexture(0.85, 0.90, 1, 0.08)
+    b.hover:Hide()
+    b.edge, b.icon = C.Slot(b, 40, "ARTWORK")
+    b.edge:SetPoint("CENTER", b, "LEFT", 24, 0)
+    b.n = K.Text(b, 12, "text", "RIGHT")
+    b.n:SetPoint("BOTTOMRIGHT", b, "LEFT", 41, -17)
+    b.label = K.Text(b, 13, "text")
+    b.label:SetPoint("TOPLEFT", b, "TOPLEFT", 50, -7)
+    b.label:SetWidth(CARD_W - 56)
+    b.cost = K.Text(b, 12, "text", "RIGHT")
+    b.cost:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -6, 7)
+    b.sub = K.Text(b, 12, "sub")
+    b.sub:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 50, 7)
+    b:SetScript("OnClick", CardClick)
+    b:SetScript("OnReceiveDrag", SellCursor)
+    b:SetScript("OnEnter", CardEnter)
+    b:SetScript("OnLeave", CardLeave)
+    b.SplitStack = function(self, n) if n > 0 then Buy(self, n) end end
+    b.UpdateTooltip = CardEnter
+    return b
+end
+
+local function FillCard(b, e)
+    b.item = e
+    b:SetID(e.index)
+    b.price, b.count, b.link, b.texture, b.name = e.price, e.stack, e.link, e.texture, e.name
+    b.extendedCost = e.extended or nil
+    b.showNonrefundablePrompt = e.refundable == false or nil
+    b.icon:SetTexture(e.texture)
+    b.icon:SetDesaturated(e.sold or e.known)
+    b.icon:SetVertexColor(1, e.usable and 1 or 0.35, e.usable and 1 or 0.35)
+    K.EdgeColor(b.edge, e.quality)
+    b.n:SetText(e.stack > 1 and e.stack or "")
+    b.label:SetText(e.name)
+    local dim = e.sold or e.known
+    local q = dim and GREY or not e.usable and K.RED or K.QUALITY[e.quality] or K.QUALITY[1]
+    b.label:SetTextColor(q[1], q[2], q[3])
+    b.cost:SetText(Price(e))
+    if e.short and not dim then b.cost:SetTextColor(K.RED[1], K.RED[2], K.RED[3]) else C.Paint(b.cost, "text") end
+    local sub = e.sold and "Sold out" or e.known and "Already known" or e.kind
+    if not dim and e.left > 0 then sub = (sub ~= "" and sub .. " · " or "") .. e.left .. " left" end
+    b.sub:SetText(sub)
+    b.sub:SetWidth(math.max(10, CARD_W - 64 - K.Width(b.cost)))
+    b:SetAlpha(dim and 0.6 or 1)
+    b:Show()
+end
+
+local function BackTip(b)
+    if not b.index then return end
+    K.TipBeside(b, V)
+    GameTooltip:SetBuybackItem(b.index)
+    GameTooltip:Show()
+end
+
+local function Buyback()
+    local n = GetNumBuybackItems() or 0
+    for i, b in ipairs(V.back) do
+        local at = n - i + 1
+        local name, icon, price, count, _, usable
+        if at > 0 then name, icon, price, count, _, usable = GetBuybackItemInfo(at) end
+        b.index = name and at or nil
+        b:SetShown(name ~= nil)
+        if name then
+            local link = Call(GetBuybackItemLink, at)
+            local _, _, quality = nil, nil, nil
+            if link then _, _, quality = K.ItemInfo(link) end
+            b.icon:SetTexture(icon)
+            b.icon:SetVertexColor(1, usable == false and 0.35 or 1, usable == false and 0.35 or 1)
+            b.n:SetText((count or 1) > 1 and count or "")
+            K.EdgeColor(b.edge, quality)
+            b:SetAlpha((price or 0) > (GetMoney() or 0) and 0.5 or 1)
+        end
+    end
+    V.backHint:SetShown(n == 0)
+end
+
+local function Foot()
+    local can = CanMerchantRepair() and true or false
+    V.repair:SetShown(can)
+    if can then
+        local cost, needs = GetRepairAllCost()
+        V.repair.cost = cost or 0
+        V.repair.label:SetText(needs and "Repair all  " .. K.Money(cost, 2) or "Repaired")
+        V.repair:SetEnabled(needs and true or false)
+        V.repair:SetAlpha(needs and 1 or 0.5)
+    end
+    local out = {}
+    for _, id in ipairs(Call(C_MerchantFrame.GetMerchantCurrencies) or {}) do
+        local c = C_CurrencyInfo and Call(C_CurrencyInfo.GetCurrencyInfo, id)
+        if c and c.name and c.name ~= "" and #out < 4 then
+            out[#out + 1] = c.quantity .. " |T" .. c.iconFileID .. ":14:14:0:0:64:64:5:59:5:59|t"
+        end
+    end
+    V.note:SetText(#out > 0 and table.concat(out, "   ") or "Shift-click: buy several")
+end
+
+local function Refresh()
+    if not (V and V:IsShown()) then return end
+    Read()
+    local n = 0
+    for _, e in ipairs(goods) do
+        if not query or e.search:find(query, 1, true) then
+            n = n + 1
+            local b = cards[n]
+            if not b then
+                b = MakeCard()
+                cards[n] = b
+                b:SetPoint("TOPLEFT", V.content, "TOPLEFT", ((n - 1) % 2) * (CARD_W + GAP_X), -2 - math.floor((n - 1) / 2) * (CARD_H + GAP_Y))
+            end
+            FillCard(b, e)
+        end
+    end
+    for i = n + 1, #cards do
+        cards[i].item = nil
+        cards[i]:Hide()
+    end
+    local total = 2 + math.ceil(n / 2) * (CARD_H + GAP_Y)
+    V.content:SetHeight(math.max(LIST - 12, total))
+    V.Fit(LIST - 12, total)
+    V.empty:SetShown(n == 0)
+    V.free:SetText(#goods == 1 and "1 item" or #goods .. " items")
+    Buyback()
+    Foot()
+end
+
+local queued
+local function Queue()
+    if queued or not (V and V:IsShown()) then return end
+    queued = true
+    C_Timer.After(0.1, function()
+        queued = nil
+        Refresh()
+    end)
+end
+
+local function Repair(_, mouse)
+    local guild = mouse == "RightButton"
+    if guild and not (CanGuildBankRepair and CanGuildBankRepair()) then return end
+    if not guild and V.repair.cost > (GetMoney() or 0) then return Say("You can't afford the repair.") end
+    RepairAllItems(guild)
+    PlaySound(SOUNDKIT and SOUNDKIT.ITEM_REPAIR or 7994)
+    Queue()
+end
+
+local function Panel(top, height)
+    local p = K.Inset(V, 16)
+    p:SetPoint("TOPLEFT", V, "TOPLEFT", K.PAD, -top)
+    p:SetPoint("TOPRIGHT", V, "TOPRIGHT", -K.PAD, -top)
+    p:SetHeight(height)
+    p:EnableMouse(true)
+    if Pad then Pad.Pass(p) end
+    p:SetScript("OnMouseUp", SellCursor)
+    p:SetScript("OnReceiveDrag", SellCursor)
+    return p
+end
+
+local function Build()
+    V = K.Window("GonkastUIMerchantFrame", W, TOP + LIST + 28 + BACK + FOOT)
+    K.Header(V, "Merchant", "Interface\\Icons\\INV_Misc_Coin_01", function(pt) M.db.profile.point = pt end, function(q)
+        query = q
+        V.Top()
+        Refresh()
+    end)
+    V.title:SetWidth(210)
+    local panel = Panel(TOP, LIST)
+    V.panel = panel
+    K.Scroller(V, panel, CARD_H + GAP_Y)
+    V.child:SetWidth(CARD_W * 2 + GAP_X)
+    V.content = V.child
+    V.empty = K.Text(panel, 13, "muted", "CENTER")
+    V.empty:SetPoint("CENTER")
+    V.empty:SetText("Nothing here")
+
+    local back = Panel(TOP + LIST + 28, BACK)
+    V.backPanel = back
+    local head = K.Text(back, 13, "title")
+    head:SetPoint("TOPLEFT", back, "TOPLEFT", 12, -10)
+    head:SetText("Buyback")
+    V.backHint = K.Text(back, 12, "muted")
+    V.backHint:SetPoint("TOPLEFT", back, "TOPLEFT", 12, -46)
+    V.backHint:SetText("What you sell shows up here. Click to get it back.")
+    V.back = {}
+    for i = 1, 12 do
+        local b = CreateFrame("Button", nil, back)
+        b:SetSize(BUY_SIZE, BUY_SIZE)
+        b:SetPoint("TOPLEFT", back, "TOPLEFT", 8 + (i - 1) * BUY_STEP, -40)
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b.edge, b.icon = C.Slot(b, BUY_SIZE, "ARTWORK")
+        b.edge:SetPoint("CENTER")
+        b.n = K.Text(b, 12, "text", "RIGHT")
+        b.n:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 4)
+        b:SetScript("OnClick", function(self)
+            if SellCursor() or not self.index then return end
+            local link = Call(GetBuybackItemLink, self.index)
+            if IsModifiedClick() and link and HandleModifiedItemClick(link) then return end
+            BuybackItem(self.index)
+        end)
+        b:SetScript("OnReceiveDrag", SellCursor)
+        b:SetScript("OnEnter", BackTip)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        V.back[i] = b
+    end
+
+    local r = K.ArtButton(V, "action_btn_secondary", 210, 26)
+    r:SetPoint("LEFT", V, "BOTTOMLEFT", K.PAD + 2, FOOT / 2)
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r.label = K.Text(r, 13, "text", "CENTER")
+    r.label:SetPoint("CENTER")
+    r.cost = 0
+    r:SetScript("OnClick", Repair)
+    r:SetScript("OnEnter", function(b)
+        GameTooltip:SetOwner(b, "ANCHOR_TOP")
+        GameTooltip:AddLine("Repair everything", 1, 1, 1)
+        if CanGuildBankRepair and CanGuildBankRepair() then GameTooltip:AddLine("Right-click: pay with guild funds", 1, 0.82, 0) end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    V.repair = r
+    V.note = K.Text(V, 12, "sub", "RIGHT")
+    V.note:SetPoint("RIGHT", V, "BOTTOMRIGHT", -K.PAD - 4, FOOT / 2)
+
+    V.Reset = function()
+        M.db.profile.point = false
+        K.Beside(V, false)
+    end
+    V:SetScript("OnShow", function()
+        local npc = Call(UnitName, "npc")
+        V.title:SetText(ns.API.IsSafeString(npc) and npc or "Merchant")
+        wipe(known)
+        K.ApplyScale()
+        K.Beside(V, M.db.profile.point)
+        V.Top()
+        Refresh()
+    end)
+    V:SetScript("OnHide", function()
+        V.edit:SetText("")
+        V.edit:ClearFocus()
+        if StackSplitFrame and StackSplitFrame:IsShown() then
+            for _, b in ipairs(cards) do if StackSplitFrame.owner == b then StackSplitFrame:Hide() break end end
+        end
+        if MerchantFrame:IsShown() then CloseMerchant() end
+    end)
+end
+
+local EVENTS = { "MERCHANT_UPDATE", "MERCHANT_FILTER_ITEM_UPDATE", "GET_ITEM_INFO_RECEIVED", "PLAYER_MONEY", "BAG_UPDATE_DELAYED",
+    "CURRENCY_DISPLAY_UPDATE", "UPDATE_INVENTORY_DURABILITY", "UNIT_INVENTORY_CHANGED", "GUILDBANK_UPDATE_MONEY", "HEIRLOOMS_UPDATED" }
+
+M.OnEnable = function()
+    local Bags = ns:GetModule("Bags", true)
+    if V or not (Bags and Bags:IsEnabled() and Bags.kit and MerchantFrame and C_MerchantFrame and C_MerchantFrame.GetItemInfo) then return end
+    K = Bags.kit
+    Call = K.Call
+    Build()
+    K.Banish(MerchantFrame)
+    MerchantFrame:HookScript("OnShow", function()
+        if SetMerchantFilter and LE_LOOT_FILTER_ALL then Call(SetMerchantFilter, LE_LOOT_FILTER_ALL) end
+        V:Show()
+    end)
+    MerchantFrame:HookScript("OnHide", function() V:Hide() end)
+    C.OnRestyle(Queue)
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs(EVENTS) do pcall(ev.RegisterEvent, ev, e) end
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "HEIRLOOMS_UPDATED" or event == "BAG_UPDATE_DELAYED" then wipe(known) end
+        Queue()
+    end)
+end

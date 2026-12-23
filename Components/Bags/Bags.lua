@@ -251,11 +251,11 @@ local function ReadItem(bag, slot, ci)
     return it
 end
 
-local function Scan()
+local function Collect(bags, items)
     wipe(items)
     wipe(worn)
     local byLink = {}
-    for _, bag in ipairs(BagList()) do
+    for _, bag in ipairs(bags) do
         for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
             local ci = Call(C_Container.GetContainerItemInfo, bag, slot)
             if ci and ci.itemID then
@@ -275,6 +275,10 @@ local function Scan()
             end
         end
     end
+end
+
+local function Scan()
+    Collect(BagList(), items)
     for _, it in ipairs(items) do
         local key = it.link or it.id
         if it.new then fresh[key] = true end
@@ -302,7 +306,10 @@ local function GroupOf(it)
     return it.fav and "fav" or it.group
 end
 
-local function Hit(it) return not M.query or it.search:find(M.query, 1, true) ~= nil end
+local function Hit(it, query)
+    query = query or M.query
+    return not query or it.search:find(query, 1, true) ~= nil
+end
 
 local function IsGrid() return M.db.profile.view ~= "list" end
 
@@ -312,7 +319,7 @@ local function Grouped(a, b)
     return Default(a, b)
 end
 
-local function FilterGrid()
+local function Blocks(items, blocks, query)
     wipe(blocks)
     table.sort(items, Grouped)
     local last, block
@@ -324,7 +331,7 @@ local function FilterGrid()
             blocks[#blocks + 1] = block
         end
         block[#block + 1] = it
-        it.miss = not Hit(it)
+        it.miss = query ~= nil and not Hit(it, query)
     end
 end
 
@@ -369,7 +376,7 @@ local function FilterList()
 end
 
 local function Filter()
-    if IsGrid() then FilterGrid() else FilterList() end
+    if IsGrid() then Blocks(items, blocks, M.query) else FilterList() end
 end
 
 local COIN = { { 10000, "Gold" }, { 100, "Silver" }, { 1, "Copper" } }
@@ -391,7 +398,13 @@ local Refresh, Layout
 
 local function AtMerchant() return MerchantFrame and MerchantFrame:IsShown() and true or false end
 
-local function TipBeside(btn)
+local function Owner(o)
+    local row = o.row or o:GetParent()
+    return row and row.win or F
+end
+
+local function TipBeside(btn, win)
+    local F = win or Owner(btn)
     GameTooltip:SetOwner(btn, "ANCHOR_NONE")
     GameTooltip:ClearAllPoints()
     local k = btn:GetEffectiveScale() / GameTooltip:GetEffectiveScale()
@@ -449,7 +462,7 @@ local function RowLeave(btn)
 end
 
 local function PadFollow(btn)
-    if IsGrid() or not (Pad and Pad.Connected()) then return end
+    if Owner(btn) ~= F or IsGrid() or not (Pad and Pad.Connected()) then return end
     C_Timer.After(0, function()
         if IsGrid() or not Pad.IsNode(btn) then return end
         local at, last = 0, 0
@@ -499,27 +512,44 @@ local function StarClick(star)
     if not (it and it.id) then return end
     local on = not IsFavorite(it.id)
     M.db.profile.favorites[it.id] = on or nil
+    it.fav = on
     for _, other in ipairs(items) do if other.id == it.id then other.fav = on end end
     PlaySound(SOUNDKIT and (on and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF) or 856)
     GameTooltip:Hide()
     Refresh(true)
+    if M.OnFavorite then M.OnFavorite() end
 end
 
 local function Guard(row)
     local it, b = row.item, row.button
-    local on = it ~= nil and it.fav == true and AtMerchant()
+    if row.win then
+        if b and not b.guarded then
+            b.guarded = true
+            b:RegisterForClicks("LeftButtonUp")
+        end
+        return
+    end
+    local on = it ~= nil and (it.fav == true and AtMerchant() or M.Deposit ~= nil)
     if not b or (b.guarded or false) == on then return end
     b.guarded = on
     if on then b:RegisterForClicks("LeftButtonUp") else b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
 end
 
 local function GuardNotice(btn, mouse)
-    if mouse == "RightButton" and btn.guarded and UIErrorsFrame then
+    if mouse ~= "RightButton" or not btn.guarded then return end
+    local win = btn.row and btn.row.win
+    if win then
+        if btn:IsMouseOver() and btn.row.item then win.Use(btn.row.item) end
+    elseif M.Deposit then
+        if btn:IsMouseOver() and btn.row and btn.row.item then M.Deposit(btn.row.item) end
+    elseif UIErrorsFrame then
         UIErrorsFrame:AddMessage("Favorite: remove the star to sell it.", GOLD[1], GOLD[2], GOLD[3])
     end
 end
 
-local function Scroll(_, delta)
+local function Scroll(self, delta)
+    local win = Owner(self)
+    if win ~= F then return win.Wheel(delta) end
     offset = offset - delta * (IsGrid() and CELL + GAP or 2)
     Layout()
 end
@@ -567,13 +597,13 @@ local function MakeButton(holder, name, slot)
     return b
 end
 
-local holders = { list = {}, grid = {} }
+local holders = { list = {}, grid = {}, bank = {} }
 
-local function Holder(view, bag)
+local function Holder(view, bag, parent)
     local h = holders[view][bag]
     if h and not (h.late and not InCombatLockdown()) then return h end
     if h then h:Hide() end
-    local parent = view == "grid" and F.content or F.list
+    parent = parent or (view == "grid" and F.content or F.list)
     h = CreateFrame("Frame", nil, parent)
     h:SetAllPoints(parent)
     h:SetID(bag)
@@ -582,8 +612,8 @@ local function Holder(view, bag)
     return h
 end
 
-local function ItemButton(view, bag, slot)
-    local h = Holder(view, bag)
+local function ItemButton(view, bag, slot, parent)
+    local h = Holder(view, bag, parent)
     local b = h.slots[slot]
     if b and not (b.late and not InCombatLockdown()) then return b end
     if b then
@@ -616,7 +646,7 @@ local function Detach(row)
 end
 
 local function Attach(row, e)
-    local b = ItemButton(row.cell and "grid" or "list", e.bag, e.slot)
+    local b = row.win and ItemButton("bank", e.bag, e.slot, row.win.content) or ItemButton(row.cell and "grid" or "list", e.bag, e.slot)
     if row.button == b then return end
     Detach(row)
     if b.row then b.row.button = nil end
@@ -733,8 +763,9 @@ local function MakeRow(parent, i)
     return row
 end
 
-local function MakeCell(parent, i)
+local function MakeCell(parent, win)
     local row = CreateFrame("Frame", nil, parent)
+    row.win = win
     row:SetSize(CELL, CELL)
     row.cell = true
     row.edge, row.icon, row.frame = Slot(row, CELL, "ARTWORK")
@@ -854,7 +885,7 @@ local function FillCell(row, e)
     row.item = e
     row:Show()
     Attach(row, e)
-    local over = Over(row) and (F.scroll:IsMouseOver() or not row:IsMouseOver())
+    local over = Over(row) and ((row.win or F).scroll:IsMouseOver() or not row:IsMouseOver())
     if not over and Same(row, e) then
         Guard(row)
         Cooldown(row)
@@ -916,14 +947,15 @@ local function LayoutList()
     F.empty:SetText(M.query and "Nothing matches your search" or "Nothing here")
 end
 
-local function LayoutGrid()
+local function Flow(frame, blocks, query, win)
+    local content, cells, titles = frame.content, frame.cells, frame.titles
     local x, y, line, n, hit = 0, 4, 0, 0, nil
     for i, block in ipairs(blocks) do
-        local title = F.titles[i]
+        local title = titles[i]
         if not title then
-            title = { text = Text(F.content, 13, "title"), n = Text(F.content, 12, "muted") }
+            title = { text = Text(content, 13, "title"), n = Text(content, 12, "muted") }
             title.n:SetPoint("LEFT", title.text, "RIGHT", 6, 0)
-            F.titles[i] = title
+            titles[i] = title
         end
         title.text:SetText(block.label)
         title.n:SetText(#block)
@@ -933,31 +965,35 @@ local function LayoutGrid()
         if x > 0 and x + w > GRID_W then
             x, y, line = 0, y + line + LINE_GAP, 0
         end
-        title.text:SetPoint("TOPLEFT", F.content, "TOPLEFT", x + 1, -y)
+        title.text:SetPoint("TOPLEFT", content, "TOPLEFT", x + 1, -y)
         for k, it in ipairs(block) do
             n = n + 1
-            local cell = F.cells[n]
+            local cell = cells[n]
             if not cell then
-                cell = MakeCell(F.content, n)
-                F.cells[n] = cell
+                cell = MakeCell(content, win)
+                cells[n] = cell
             end
             local col, r = (k - 1) % COLS, math.floor((k - 1) / COLS)
-            cell:SetPoint("TOPLEFT", F.content, "TOPLEFT", x + col * (CELL + GAP), -(y + TITLE + r * (CELL + GAP)))
-            if M.query and not it.miss and not hit then hit = y end
+            cell:SetPoint("TOPLEFT", content, "TOPLEFT", x + col * (CELL + GAP), -(y + TITLE + r * (CELL + GAP)))
+            if query and not it.miss and not hit then hit = y end
         end
         x = x + w + GROUP_GAP
         line = math.max(line, TITLE + math.ceil(#block / COLS) * (CELL + GAP) - GAP)
     end
-    for i = #blocks + 1, #F.titles do
-        F.titles[i].text:Hide()
-        F.titles[i].n:Hide()
+    for i = #blocks + 1, #titles do
+        titles[i].text:Hide()
+        titles[i].n:Hide()
     end
-    for i = n + 1, #F.cells do
-        F.cells[i].item = nil
-        F.cells[i]:Hide()
-        Detach(F.cells[i])
+    for i = n + 1, #cells do
+        cells[i].item = nil
+        cells[i]:Hide()
+        Detach(cells[i])
     end
-    local total = y + line + 6
+    return y + line + 6, n, hit
+end
+
+local function LayoutGrid()
+    local total, n, hit = Flow(F, blocks, M.query)
     M.gridH = math.max(M.gridH or GRID_MIN, math.min(GRID_MAX, total + 12))
     Resize(GRID_TOP, M.gridH)
     local shown = M.gridH - 12
@@ -1175,9 +1211,11 @@ local function TabTip(b)
     GameTooltip:Show()
 end
 
+local windows = {}
 local function ApplyScale()
     local a, b = C.Root():GetEffectiveScale(), UIParent:GetEffectiveScale()
-    F:SetScale((a and b and b > 0 and a / b or 1) * (M.db.profile.scale or 1))
+    local k = (a and b and b > 0 and a / b or 1) * (M.db.profile.scale or 1)
+    for _, win in ipairs(windows) do win:SetScale(k) end
 end
 
 local function Place()
@@ -1205,7 +1243,7 @@ local function DropItem()
     end
 end
 
-local function BuildHeader()
+local function Header(F, name, texture, moved, search)
     local head = CreateFrame("Frame", nil, F)
     head:SetPoint("TOPLEFT", F, "TOPLEFT", PAD, -14)
     head:SetPoint("TOPRIGHT", F, "TOPRIGHT", -PAD, -14)
@@ -1216,7 +1254,7 @@ local function BuildHeader()
     head:SetScript("OnDragStart", function() F:StartMoving() end)
     head:SetScript("OnDragStop", function()
         F:StopMovingOrSizing()
-        M.db.profile.point = { "BOTTOMLEFT", "BOTTOMLEFT", F:GetLeft(), F:GetBottom() }
+        moved({ "BOTTOMLEFT", "BOTTOMLEFT", F:GetLeft(), F:GetBottom() })
     end)
     local orb = head:CreateTexture(nil, "ARTWORK")
     orb:SetSize(46, 46)
@@ -1225,7 +1263,7 @@ local function BuildHeader()
     local icon = head:CreateTexture(nil, "OVERLAY")
     icon:SetSize(33, 33)
     icon:SetPoint("CENTER", orb, "CENTER")
-    icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_08")
+    icon:SetTexture(texture)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     local mask = head:CreateMaskTexture()
     mask:SetTexture(PATH .. "Masks\\circle", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
@@ -1233,7 +1271,8 @@ local function BuildHeader()
     icon:AddMaskTexture(mask)
     local title = Text(head, 18, "title")
     title:SetPoint("BOTTOMLEFT", orb, "RIGHT", 12, 0)
-    title:SetText("Bags")
+    title:SetText(name)
+    F.head, F.icon, F.title = head, icon, title
     F.free = Text(head, 12, "sub")
     F.free:SetPoint("TOPLEFT", orb, "RIGHT", 12, -3)
     local close = ArtButton(head, "close_button_x", 26, 26)
@@ -1261,16 +1300,22 @@ local function BuildHeader()
     local function Hint() hint:SetShown(edit:GetText() == "" and not edit:HasFocus()) end
     edit:SetScript("OnTextChanged", function()
         local t = strtrim(edit:GetText() or ""):lower()
-        M.query = t ~= "" and t or nil
-        if IsGrid() then M.seek = true else offset = 0 end
         Hint()
-        Refresh(true)
+        search(t ~= "" and t or nil)
     end)
     edit:SetScript("OnEditFocusGained", Hint)
     edit:SetScript("OnEditFocusLost", Hint)
     edit:SetScript("OnEnterPressed", function() edit:ClearFocus() end)
     edit:SetScript("OnEscapePressed", function() edit:SetText(""); edit:ClearFocus() end)
     F.edit = edit
+end
+
+local function BuildHeader()
+    Header(F, "Bags", "Interface\\Icons\\INV_Misc_Bag_08", function(pt) M.db.profile.point = pt end, function(query)
+        M.query = query
+        if IsGrid() then M.seek = true else offset = 0 end
+        Refresh(true)
+    end)
 end
 
 local function BuildTabs()
@@ -1580,10 +1625,10 @@ local function BuildFooter()
     F.money:SetPoint("RIGHT", F, "BOTTOMRIGHT", -PAD - 4, FOOT / 2)
 end
 
-local function Build()
-    F = CreateFrame("Frame", "GonkastUIBagFrame", UIParent, "BackdropTemplate")
+local function Window(name, w, h)
+    local F = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
     F:Hide()
-    F:SetSize(W, LIST_TOP + LIST_H + FOOT)
+    F:SetSize(w, h)
     F:SetFrameStrata("HIGH")
     F:SetToplevel(true)
     F:SetFrameLevel(10)
@@ -1602,6 +1647,12 @@ local function Build()
     shadow:SetFrameLevel(F:GetFrameLevel() - 1)
     ns.EscClose(F)
     if Pad then Pad.Window(F) end
+    windows[#windows + 1] = F
+    return F
+end
+
+local function Build()
+    F = Window("GonkastUIBagFrame", W, LIST_TOP + LIST_H + FOOT)
     BuildHeader()
     BuildTabs()
     BuildList()
@@ -1678,7 +1729,7 @@ local function Warm()
                     left = left - 1
                 end
                 if IsGrid() and #F.cells < at then
-                    local cell = MakeCell(F.content, #F.cells + 1)
+                    local cell = MakeCell(F.content)
                     cell:Hide()
                     F.cells[#F.cells + 1] = cell
                     left = left - 1
@@ -1697,12 +1748,104 @@ end
 M.ResetPosition = function(self)
     self.db.profile.point = false
     if F then Place() end
+    for _, win in ipairs(windows) do if win.Reset then win.Reset() end end
 end
 
 M.SetScale = function(self, v)
     self.db.profile.scale = v
     if F then ApplyScale() end
 end
+
+local function Beside(win, pt)
+    win:ClearAllPoints()
+    if type(pt) == "table" and pt[1] then
+        win:SetPoint(pt[1], UIParent, pt[2] or pt[1], pt[3] or 0, pt[4] or 0)
+    elseif (F:GetLeft() or 0) >= win:GetWidth() + 24 then
+        win:SetPoint("BOTTOMRIGHT", F, "BOTTOMLEFT", -16, 0)
+    else
+        win:SetPoint("BOTTOMLEFT", F, "BOTTOMRIGHT", 16, 0)
+    end
+end
+
+local attic
+local function Banish(frame)
+    if not attic then
+        attic = CreateFrame("Frame", nil, UIParent)
+        attic:SetSize(1, 1)
+        attic:SetPoint("TOPLEFT", UIParent, "TOPLEFT")
+        attic:SetAlpha(0)
+        attic:SetScale(0.01)
+    end
+    frame:SetParent(attic)
+end
+
+local function Scroller(win, panel, step)
+    local scroll = CreateFrame("ScrollFrame", nil, panel)
+    scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6)
+    scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -15, 6)
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(GRID_W + 11, 10)
+    scroll:SetScrollChild(child)
+    local track = CreateFrame("Frame", nil, panel)
+    track:SetWidth(6)
+    track:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -8)
+    track:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 8)
+    local back = track:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints(track)
+    back:SetColorTexture(0, 0, 0, 0.4)
+    local thumb = CreateFrame("Button", nil, track)
+    thumb:SetSize(6, 40)
+    thumb:SetHitRectInsets(-5, -5, 0, 0)
+    local tex = thumb:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints(thumb)
+    C.PaintLine(tex)
+    if Pad then Pad.Ignore(thumb) end
+    local at, travel, max = 0, 1, 0
+    local function To(v)
+        at = math.max(0, math.min(max, v))
+        thumb:SetPoint("TOP", track, "TOP", 0, max > 0 and -travel * at / max or 0)
+        scroll:SetVerticalScroll(at)
+    end
+    local function Cursor()
+        local _, y = GetCursorPosition()
+        return y / thumb:GetEffectiveScale()
+    end
+    local y0, at0
+    local function Stop() thumb:SetScript("OnUpdate", nil) end
+    thumb:SetScript("OnMouseDown", function()
+        y0, at0 = Cursor(), at
+        thumb:SetScript("OnUpdate", function() To(at0 + (y0 - Cursor()) / math.max(1, travel) * max) end)
+    end)
+    thumb:SetScript("OnMouseUp", Stop)
+    thumb:SetScript("OnHide", Stop)
+    scroll:SetScript("OnVerticalScroll", function(_, v) if math.abs(v - at) >= 0.5 then To(v) end end)
+    win.Wheel = function(delta) To(at - delta * step) end
+    panel:EnableMouseWheel(true)
+    panel:SetScript("OnMouseWheel", function(_, delta) win.Wheel(delta) end)
+    win.scroll, win.child, win.track, win.thumb = scroll, child, track, thumb
+    win.Fit = function(shown, total, seek)
+        child:SetHeight(math.max(shown, total))
+        max = math.max(0, total - shown)
+        local h = shown - 4
+        local t = math.max(30, h * shown / math.max(shown, total))
+        travel = h - t
+        thumb:SetHeight(t)
+        track:SetShown(max > 0)
+        if seek and (seek < at or seek + TITLE + CELL > at + shown) then at = seek - 4 end
+        To(at)
+    end
+    win.Top = function() at = 0 end
+end
+
+M.kit = {
+    W = W, PAD = PAD, FOOT = FOOT, BAG = BAG, GRID_W = GRID_W, GOLD = GOLD, RED = RED, QUALITY = QUALITY,
+    Call = Call, ItemInfo = ItemInfo, ItemInstant = ItemInstant, Text = Text, Width = Width, Money = Money,
+    EdgeColor = EdgeColor, IsFavorite = IsFavorite, TipBeside = TipBeside, ArtButton = ArtButton, Inset = Inset,
+    Window = Window, Header = Header, Beside = Beside, Banish = Banish, Scroller = Scroller, ApplyScale = ApplyScale,
+    Collect = Collect, Blocks = Blocks, Flow = Flow, FillCell = FillCell, Lock = Lock, Cooldown = Cooldown,
+    BagList = BagList, KEYS = KEYS,
+    Refresh = function() if F and F:IsShown() then Refresh(true) end end,
+}
 
 M.OnEnable = function()
     if F or not (C_Container and C_Container.GetContainerItemInfo) then return end

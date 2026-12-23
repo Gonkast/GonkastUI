@@ -1360,6 +1360,8 @@ local THEMES = {
             { "Tracker", "Quest tracker", "Your quests on the left" },
             "Windows",
             { "Bags", "Bags", "One window for everything you carry" },
+            { "Bank", "Bank", "Same look, next to your bags. Needs Bags" },
+            { "Merchant", "Merchants", "Everything for sale at a glance. Needs Bags" },
             { "GameMenu", "Game menu", "The window that opens with Escape" } }) } } },
     { key = "loot", label = "Loot & dialogue", sub = "What you pick up and who talks to you", icon = "09_horseshoe", tabs = {
         { "loot", "Loot", BuildLoot, "Loot" }, { "dialogue", "Dialogue", BuildDialogue, "Dialogue" } } },

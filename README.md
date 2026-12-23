@@ -1,6 +1,6 @@
 # GonkastUI
 
-Gonkast's complete interface for World of Warcraft Retail (12.1) and WoW Forever (1.60.1): unit frames, nameplates, action bars, cast bars, minimap, quest tracker, buffs and debuffs, chat, bags, loot, tooltips and micro menu.
+Gonkast's complete interface for World of Warcraft Retail (12.1) and WoW Forever (1.60.1): unit frames, nameplates, action bars, cast bars, minimap, quest tracker, buffs and debuffs, chat, bags, bank, merchants, loot, tooltips and micro menu.
 
 Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster) and `hunter` (Hunter Survival), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
 
@@ -67,6 +67,13 @@ In the `plates` layout, the Paged, Dynamic and Controller bars are a honeycomb o
 If your mouse has no side buttons, use Alt for bar 4 instead (Options, Action Bars). A slot with no usable key gets its own number when that number is free. ConsolePort is optional for this bar. With a controller, the D-pad, X, Y, B and the right stick click cast the 8 buttons and A jumps; without ConsolePort, a button you have bound to something else in the game keeps its binding.
 
 You can keep every ConsolePort module enabled. The GonkastUI bar stays and ConsolePort's own bar is hidden; to use ConsolePort's bar instead, turn off the Action bars module in Options.
+
+## Bank and merchants
+
+- **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it.
+- **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. What you sell shows below and one click gets it back.
+
+Each one can be turned off in `/gui`, Map, quests & bags. Both need the Bags module.
 
 ## Loot
 

@@ -284,7 +284,7 @@ end
 
 local function UpdateClass(f)
     local ok, cls = pcall(UnitClassification, f.unit)
-    cls = ok and API.IsSafeString(cls) and cls or nil
+    cls = API.UnitIsBoss(f.unit) and "worldboss" or ok and API.IsSafeString(cls) and cls or nil
     if f.nameOnly or f.raid:IsShown() then cls = nil end
     C.ClassEmblem(f.class, cls, f.classBox)
 end
@@ -740,6 +740,7 @@ M.OnEnable = function(self)
         ev:RegisterEvent(e)
     end
     pcall(ev.RegisterEvent, ev, "PLAYER_SOFT_INTERACT_CHANGED")
+    pcall(ev.RegisterEvent, ev, "INSTANCE_ENCOUNTER_ENGAGE_UNIT")
     ev:RegisterEvent("UNIT_SPELLCAST_START")
     ev:RegisterEvent("UNIT_SPELLCAST_CHANNEL_START")
     ev:SetScript("OnEvent", function(_, event, unit)
@@ -763,6 +764,7 @@ M.OnEnable = function(self)
             end
         elseif event == "NAME_PLATE_UNIT_REMOVED" then Removed(unit)
         elseif event == "PLAYER_TARGET_CHANGED" then UpdateTarget()
+        elseif event == "INSTANCE_ENCOUNTER_ENGAGE_UNIT" then for _, f in pairs(plates) do UpdateClass(f) end
         elseif event == "RAID_TARGET_UPDATE" then for _, f in pairs(plates) do UpdateRaid(f) UpdateClass(f) end
         elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
             C_Timer.After(0, function()

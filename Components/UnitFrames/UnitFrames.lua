@@ -833,7 +833,7 @@ local function UpdateTargetBadge(t)
     if not t.plates then return UpdateFactionBadge(t, nil, "target") end
     if API.SafeBool(UnitIsPlayer, "target") then return UpdateFactionBadge(t, false, "target") end
     local ok, cls = pcall(UnitClassification, "target")
-    cls = TargetIsBoss() and "worldboss" or ok and API.IsSafeString(cls) and cls or nil
+    cls = API.UnitIsBoss("target") and "worldboss" or ok and API.IsSafeString(cls) and cls or nil
     local e, names = C.Get("player-faction"), ns:GetModule("NamePlates", true)
     if t.faction.round then t.faction.round:Hide() end
     if e and names and names.TargetQuest and names:TargetQuest() then

@@ -116,3 +116,11 @@ API.SafeBool = function(func, ...)
     local ok, v = pcall(func, ...)
     if ok and API.IsSafeBool(v) then return v end
 end
+
+API.UnitIsBoss = function(unit)
+    if UnitIsBossMob and API.SafeBool(UnitIsBossMob, unit) then return true end
+    for i = 1, 5 do
+        if API.SafeBool(UnitIsUnit, unit, "boss" .. i) then return true end
+    end
+    return false
+end

@@ -314,6 +314,15 @@ local function Available()
         and AuraContainerSortMethod and AnchorUtil and AnchorUtil.FlowDirection and true or false
 end
 
+local BAR_GAP = 10
+local function PerLine(row, least)
+    local bar = C.Get("target-boss-health-frame")
+    local x = bar and bar.x + bar.w or 1240
+    local room = C.Root():GetWidth() / 2 - (1920 - row.right) - (x - 960) - BAR_GAP
+    return math.max(least, math.floor((room + row.spacing) / (row.w + row.spacing)))
+end
+M.PerLine = PerLine
+
 local function Build(self)
     if self.built then return true end
     if not Available() then return false end
@@ -328,15 +337,16 @@ local function Build(self)
         local holder = Holder(g, hideOnTarget)
         if hideOnTarget then RegisterStateDriver(holder, "visibility", "[@target,exists] hide; show") end
         local opts = { tooltip = "ANCHOR_BOTTOMLEFT", cancel = true }
+        local perLine = PerLine(buffs, p.wrapAfter)
         local bc = CreateContainer(holder, "player", buffs,
-            { { key = "GonkastBuffs", filter = "HELPFUL", max = BUFF_MAX_DISPLAY or 32 } }, "Left", p.wrapAfter, opts)
+            { { key = "GonkastBuffs", filter = "HELPFUL", max = BUFF_MAX_DISPLAY or 32 } }, "Left", perLine, opts)
         PlaceAt(bc, g, buffs)
         AddItemEnchants(bc, buffs, opts)
         self.containers[#self.containers + 1] = bc
         if debuffs then
             local dc = CreateContainer(holder, "player", debuffs,
                 { { key = "GonkastDebuffs", filter = "HARMFUL", harmful = true, max = DEBUFF_MAX_DISPLAY or 16 } },
-                "Left", p.wrapAfter, opts)
+                "Left", perLine, opts)
             local gap = debuffs.top - (buffs.top + buffs.h)
             dc:ClearAllPoints()
             dc:SetPoint("TOPRIGHT", bc, "BOTTOMRIGHT", debuffs.right - buffs.right, -gap)

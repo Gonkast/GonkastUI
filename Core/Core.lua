@@ -52,7 +52,7 @@ local defaults = {
     },
     profile = {
         font = { style = "outline", face = "friz", size = 0, palette = "parchment", alpha = 1 },
-        hudScale = 0.8,
+        hudScale = 0.9,
         shadowAlpha = 1,
         shadowSize = 4,
         innerShadow = true,

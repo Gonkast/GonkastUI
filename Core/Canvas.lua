@@ -253,7 +253,7 @@ local pending = false
 
 C.HudScale = function()
     local p = ns.db and ns.db.profile
-    return math.min(1.2, math.max(0.6, p and tonumber(p.hudScale) or 0.8))
+    return math.min(1.2, math.max(0.6, p and tonumber(p.hudScale) or 0.9))
 end
 local rescaleHooks = {}
 C.OnRescale = function(fn) rescaleHooks[#rescaleHooks + 1] = fn end

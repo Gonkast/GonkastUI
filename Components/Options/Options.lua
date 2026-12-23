@@ -1150,7 +1150,7 @@ local function BuildLoot(self, page, col)
     col.Add(Toggle(self, page, "Auto loot", function() return GetCVarBool("autoLootDefault") end,
         function(v) SetCVar("autoLootDefault", v and "1" or "0") end, nil, "The game's own setting. With it on, only leftovers show"))
     Needs(col.Add(Toggle(self, page, "Take everything in combat", function() return p.combat end,
-        function(v) p.combat = v end, nil, "The row shows what you got and closes itself")), row)
+        function(v) p.combat = v end, nil, "The row shows only what could not be taken")), row)
     col.Add(Toggle(self, page, "Loot notices", function() return p.notices end,
         function(v) p.notices = v end, nil,
         plumber and "What you pick up, on the right. Plumber shows its own" or "What you pick up or win shows on the right and fades away"))

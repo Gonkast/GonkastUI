@@ -274,6 +274,26 @@ M.ApplyBirdy = function(self)
     if on then BirdySays(self) else Leave(self.birdy) end
 end
 
+local NEST_X, NEST_Y = -249, 146
+local function Nest()
+    local perch = _G.BirdyPerch
+    if not (perch and _G.BirdyDB) or _G.BirdyDB.pos then return end
+    local s = C.Root():GetScale()
+    M.nesting = true
+    perch:ClearAllPoints()
+    perch:SetPoint("TOPRIGHT", UIParent, "BOTTOMRIGHT", NEST_X * s, NEST_Y * s)
+    M.nesting = nil
+end
+
+local function KeepNest()
+    if not _G.BirdyPerch then return end
+    Nest()
+    hooksecurefunc(_G.BirdyPerch, "SetPoint", function()
+        if not M.nesting then Nest() end
+    end)
+    C.OnRescale(Nest)
+end
+
 local function BuildBirdy(self)
     local bub = Bubble()
     self.birdy = Build("GonkastUIBirdy", "BirdyDialogueGroup", "TOP", "birdy")
@@ -347,6 +367,7 @@ M.OnEnable = function(self)
     if M.HasBirdy() then
         C.Rebase("birdy", 0, C.TopDrop())
         BuildBirdy(self)
+        KeepNest()
         self.spots[self.birdy] = BIRDY_Y + C.TopDrop()
     end
     self:Fit()

@@ -16,13 +16,13 @@ local OWNER_DEFAULTS = {
 }
 local CORNER = {
     positionAnchor = { point = "BOTTOMLEFT", xOfs = 48, yOfs = 30 },
-    frameWidth = 520,
-    frameHeight = 300,
+    frameWidth = 530,
+    frameHeight = 189,
 }
 local PLATES = {
     positionAnchor = { point = "BOTTOMLEFT", xOfs = 48, yOfs = 300 },
-    frameWidth = 520,
-    frameHeight = 220,
+    frameWidth = 530,
+    frameHeight = 189,
 }
 local CORNERS = {
     positionAnchor = { point = "BOTTOMLEFT", xOfs = 212, yOfs = 190 },
@@ -32,6 +32,8 @@ local CORNERS = {
 local PLATES_GAP, CORNERS_X, TABS_H = 22, 264, 35
 local OWNER_GLOBAL = { whispersInTabs = true }
 local MINIMAL = {
+    messageFontSize = 13,
+    editBoxFontSize = 12,
     chatBackgroundOpacity = 0,
     tabBarOpacity = 0,
     editBoxBackgroundOpacity = 0.35,

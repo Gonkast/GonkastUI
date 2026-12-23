@@ -284,7 +284,16 @@ local function StripFrame()
     local size = b.MaximizeMinimizeFrame
     if size and size.MaximizeButton then Glyph(size.MaximizeButton, "big") end
     if size and size.MinimizeButton then Glyph(size.MinimizeButton, "small") end
-    if map.WorldMapTrackingOptionsButton then Glyph(map.WorldMapTrackingOptionsButton, "filter") end
+    local filter = map.WorldMapTrackingOptionsButton
+    if filter then
+        Glyph(filter, "filter")
+        local n = filter.FilterCounter
+        if n then
+            n:SetScale(0.8)
+            n:ClearAllPoints()
+            n:SetPoint("CENTER", filter, "CENTER", 15, 9)
+        end
+    end
 end
 
 local function NavButton(b)

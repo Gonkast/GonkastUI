@@ -17,7 +17,7 @@ local GROW, GROW_SPEED = 0.14, 14
 local ENTER, LEAVE = 0.2, 0.3
 local CLEAR, BREATH = 0.5, 0.05
 local GLIDE_SPEED, GOING = 16, 0.2
-local AUTO_WAIT, PARADE = 0.6, 1.1
+local AUTO_WAIT, FULL_WAIT, PARADE = 1.2, 0.3, 1.1
 local COMBAT_LIFT, SETTLE = 240, 0.5
 local LISTEN = 2
 
@@ -686,13 +686,16 @@ EVENTS.LOOT_OPENED = function(self, auto, fromItem)
         local turn = self.turn
         self.moved = GetTime()
         local function Look()
-            if turn ~= self.turn then return end
+            if turn ~= self.turn or self.look ~= Look then return end
             local left = AUTO_WAIT - (GetTime() - self.moved)
-            if left > 0.01 and not self.full then C_Timer.After(left, Look) else self:ShowRow() end
+            if left > 0.01 and not self.full then C_Timer.After(left, Look) return end
+            self.look = nil
+            self:ShowRow()
         end
+        self.look = Look
         C_Timer.After(AUTO_WAIT, Look)
         if sweep then
-            self:Parade()
+            if not self.db.profile.notices then self:Parade() end
             TakeAll()
         end
     else
@@ -701,7 +704,7 @@ EVENTS.LOOT_OPENED = function(self, auto, fromItem)
 end
 
 EVENTS.LOOT_CLOSED = function(self)
-    self.open, self.session, self.seen = false, false, nil
+    self.open, self.session, self.seen, self.look = false, false, nil, nil
     self.turn = (self.turn or 0) + 1
     self.listenUntil = GetTime() + LISTEN
     self.keep:Hide()
@@ -709,7 +712,10 @@ EVENTS.LOOT_CLOSED = function(self)
 end
 
 EVENTS.UI_ERROR_MESSAGE = function(self, _, text)
-    if self.session and API.IsSafeString(text) and text == _G.ERR_INV_FULL then self:SetFull(true) end
+    if self.session and API.IsSafeString(text) and text == _G.ERR_INV_FULL then
+        self:SetFull(true)
+        if self.look then C_Timer.After(FULL_WAIT, self.look) end
+    end
 end
 
 EVENTS.PLAYER_REGEN_DISABLED = function(self) self:Test(false) end

@@ -18,7 +18,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | `/gui on <module>` / `/gui off <module>` | Turns a module on or off (then `/reload`) |
 | `/gui force <module>` | Starts it even if MyCustomFrames/Bartender4 are active (run it again to respect them) |
 | `/gui reset` | Clears the settings of the current profile (then `/reload`) |
-| `/gui scale 60-120` | Size of the whole HUD in % (80 by default), applied at once. Also in Options > Look > Size & shadows |
+| `/gui scale 60-120` | Size of the whole HUD in % (90 by default), applied at once. Also in Options > Look > Size & shadows |
 | `/gui font` | Live text style: `outline` or `soft`; font `friz`, `morpheus`, `arial`, `skurri`; color `parchment`, `gold`, `bone`, `white`; `bigger` / `smaller` / `default` (or `+` / `-`); opacity with a number from 30 to 100 (`/gui font 90`); `s` cycles the styles and `p` the colors. `/gui color` does the same |
 | `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster) or `hunter` (Hunter Survival). Also in Options > Look > Skin. Needs `/reload` |
 | `/gui layout` | HUD layout: `classic` (target at the top, default), `split` (the right side of your frame is the target), `plates` (your frame follows your character and the target's sits on its nameplate; right-click the frame for the menu, Alt + right-click in combat; shoulder camera that follows the enemy) or `corners` (you at the bottom left, the target mirrored at the top right with its portrait; shoulder camera). Needs `/reload` |

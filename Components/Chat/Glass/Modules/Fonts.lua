@@ -5,17 +5,11 @@ local LSM = Core.Libs.LSM
 
 local UPDATE_CONFIG = Constants.EVENTS.UPDATE_CONFIG
 
--- luacheck: push ignore 113
 local CreateFont = CreateFont
 local CreateFontFamily = CreateFontFamily
--- luacheck: pop
 
--- The chosen font has the Latin letters; the others come from the game's own
--- chat font. Most fonts have no Chinese or Korean letters (they showed as
--- squares), and some no Cyrillic ones.
 local ALPHABETS = { "roman", "korean", "simplifiedchinese", "traditionalchinese", "russian" }
 
--- The game's chat font file for an alphabet, if it has one
 local function GameFile(alphabet)
   local chatFont = _G.ChatFontNormal
   local member = chatFont and chatFont.GetFontObjectForAlphabet and chatFont:GetFontObjectForAlphabet(alphabet)
@@ -27,8 +21,6 @@ local function FileFor(alphabet, file)
   return GameFile(alphabet) or file
 end
 
--- Each font object of a font: the font itself and, for a family, the one of
--- each alphabet
 local function EachPart(font, callback)
   callback(font)
   if font.GetFontObjectForAlphabet then
@@ -39,10 +31,6 @@ local function EachPart(font, callback)
   end
 end
 
----
--- Creates the named font the first time, as a family with the game's fonts
--- for other alphabets when the game allows it, and sets its file, size and
--- outline. Returns the font.
 function Fonts:Set(name, file, size, flags)
   local font = _G[name]
   if not font then
@@ -63,7 +51,6 @@ function Fonts:Set(name, file, size, flags)
   return font
 end
 
--- The same look for every part of a font
 local function Style(font, shadowAlpha, spacing)
   EachPart(font, function (part)
     part:SetShadowColor(0, 0, 0, shadowAlpha)
@@ -74,8 +61,6 @@ local function Style(font, shadowAlpha, spacing)
   end)
 end
 
--- A separate window's font with the look of the chat messages: shadow,
--- line spacing, written from the left (a new font is centered)
 function Fonts:StyleLikeMessages(font)
   Style(font, 1, Core.db.profile.messageLeading)
 end
@@ -120,8 +105,6 @@ function Fonts:OnEnable()
   end)
 end
 
----
--- Font of the tabs: the Tabs font, or the messages font if none is chosen
 function Fonts:UpdateTabFont()
   local profile = Core.db.profile
   local font = (profile.tabFont ~= nil and profile.tabFont ~= "") and profile.tabFont or profile.font

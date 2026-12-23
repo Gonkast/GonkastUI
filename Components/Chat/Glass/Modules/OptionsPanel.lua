@@ -9,20 +9,10 @@ local OpenSpamWords = Constants.ACTIONS.OpenSpamWords
 local UnlockMover = Constants.ACTIONS.UnlockMover
 local UpdateConfig = Constants.ACTIONS.UpdateConfig
 
--- luacheck: push ignore 113
 local CreateFrame = CreateFrame
 local CreateFromMixins = CreateFromMixins
--- luacheck: pop
 
 local TITLE = "GonkastUI Chat"
-
-----
--- OptionsPanel Module
---
--- Builds the Glass pages in the game's Options window (Options > AddOns) with
--- the game's own controls, so they look like the rest of the game's options.
--- If the game doesn't support this, the Config module falls back to the
--- AceConfig pages.
 
 local profile = function () return Core.db.profile end
 local defaults = Core.defaults.profile
@@ -30,8 +20,6 @@ local defaults = Core.defaults.profile
 local function RoundTo2(value)
   return math.floor(value * 100 + 0.5) / 100
 end
-
--- Small helpers around the game's Settings API
 
 local function Header(layout, text)
   if _G.CreateSettingsListSectionHeaderInitializer then
@@ -41,8 +29,6 @@ local function Header(layout, text)
   end
 end
 
--- A row with a label and a button in the current game style (red button with
--- a gold border), instead of the old Classic button the game uses by default
 local function Button(layout, name, buttonText, onClick, tooltip)
   local Initializer = CreateFromMixins(
     _G.ScrollBoxFactoryInitializerMixin,
@@ -90,8 +76,6 @@ local function Button(layout, name, buttonText, onClick, tooltip)
   layout:AddInitializer(initializer)
 end
 
--- A setting stored in the Glass profile. configKey is the UpdateConfig event
--- to send after a change (nil if the setting is read when needed).
 local function ProfileSetting(category, key, varType, name, configKey, round)
   return _G.Settings.RegisterProxySetting(
     category,
@@ -110,7 +94,6 @@ local function ProfileSetting(category, key, varType, name, configKey, round)
   )
 end
 
--- zeroLabel: shown instead of 0 (e.g. "Chat" for "same as the chat")
 local function Slider(category, key, name, minValue, maxValue, step, tooltip, configKey, zeroLabel)
   local Settings = _G.Settings
   local decimals = step < 1
@@ -140,9 +123,6 @@ local function Dropdown(category, setting, values, tooltip)
   end, tooltip)
 end
 
--- Font list with scrolling: there can be many fonts, more than fit on screen.
--- key is the profile setting. With sameLabel, the list starts with an entry
--- that stores "" (e.g. "Same as messages").
 local function FontDropdown(layout, key, label, tooltip, sameLabel)
   key = key or "font"
   label = label or "Font"
@@ -188,7 +168,6 @@ local function FontDropdown(layout, key, label, tooltip, sameLabel)
     dropdown:Show()
     dropdown:SetupMenu(function (_, rootDescription)
       rootDescription:SetScrollMode(300)
-      -- A copy: LSM's list is shared with other addons
       local fonts = {}
       if sameLabel then
         table.insert(fonts, "")
@@ -223,9 +202,6 @@ local function FontDropdown(layout, key, label, tooltip, sameLabel)
   layout:AddInitializer(initializer)
 end
 
-----
--- Pages
-
 local function BuildGeneral(category, layout)
   local Settings = _G.Settings
 
@@ -255,7 +231,6 @@ local function BuildGeneral(category, layout)
 
   Header(layout, "Alerts")
   Checkbox(category, "alertStyle", "Glass look for game alerts", "Gives achievement, loot, money, recipe and other game alerts the Glass background, gold accent line and font instead of their default art. The Battle.net alert always uses this style.")
-
 
   Header(layout, "Chat bubbles")
   Checkbox(category, "bubbleStyle", "Glass look", "Replaces the white speech bubbles above characters with the Glass style. The game does not allow addons to change bubbles in dungeons and raids.", "bubbleStyle")
@@ -423,9 +398,6 @@ local function BuildMessages(category, layout)
   Slider(category, "iconTextureYOffset", "Icon vertical offset", 0, 12, 1, "Adjust this if icons in the text are not vertically centered.")
 end
 
--- A list that scrolls when it's long (like the font list), instead of the
--- game's list that spreads over the whole screen. values() gives
--- { value, shown name } pairs; configKey is sent after a change.
 local function ScrollDropdown(layout, key, label, tooltip, values, configKey)
   local function Shown(value)
     for _, entry in ipairs(values()) do
@@ -505,7 +477,6 @@ local function BuildWhispers(category, layout)
   Checkbox(category, "whisperTabs", "Also show in chat tabs", "Whispers are also shown in chat tabs set to display whispers (right-click a tab > Settings), never in General. Applies to new messages.", "whisperTabs")
   Checkbox(category, "whisperAutoOpen", "Open automatically", "Opens the whisper window as soon as a new whisper arrives, instead of waiting for you to click the whisper icon.")
   local lock = Checkbox(category, "whisperLocked", "Lock the window", "Locks the whisper window in place: it cannot be moved by dragging and the resize handle is hidden.", "whisperLocked")
-  -- (only with One window)
   if lock and lock.AddShownPredicate then
     lock:AddShownPredicate(function () return Core.db.profile.whisperOneWindow and true or false end)
   end
@@ -597,7 +568,6 @@ local function BuildWhispers(category, layout)
   end, "The color of the whisper window background.")
   Slider(category, "whisperWindowOpacity", "Background opacity", 0, 1, 0.05, "The opacity of the whisper window background.", "whisperWindowOpacity")
 
-  -- Only shown with the Phone chat look (they do nothing with the Glass look)
   local function PhoneOnly(initializer)
     if initializer and initializer.AddShownPredicate then
       initializer:AddShownPredicate(function () return Core.db.profile.whisperLook ~= "chat" end)
@@ -628,7 +598,6 @@ local function BuildWhispers(category, layout)
       { "square", "Square" },
     }
   end, "The corner style of the message boxes."))
-  -- A new look: the list shown again, with or without these
   if Settings.SetOnValueChangedCallback and lookSetting.GetVariable then
     Settings.SetOnValueChangedCallback(lookSetting:GetVariable(), function ()
       C_Timer.After(0, function ()
@@ -749,11 +718,6 @@ local function BuildTabs(category, layout)
   Checkbox(category, "tabUnreadCount", "Unread count", "Shows the number of messages received since a tab was last viewed, next to its name.", "tabUnreadCount")
 end
 
-----
--- Profile as text (Profiles page): Export shows the active profile as one
--- line of text to copy and share; Import reads such a line back into the
--- active profile. Only letters and digits, so it survives being pasted
--- anywhere; reading it never runs any code.
 local EXPORT_PREFIX = "GonkastUIChat1:"
 local MAX_DEPTH = 10
 
@@ -789,7 +753,6 @@ local function ExportProfile()
   return EXPORT_PREFIX..table.concat(out)
 end
 
--- Reads one value from position i; returns it and the next position, or nil
 local function Parse(text, i, depth)
   local c = text:sub(i, i)
   if c == "s" or c == "n" then
@@ -831,7 +794,7 @@ local function ImportProfile(text)
   local data, nextI = Parse(text, #EXPORT_PREFIX + 1, 0)
   if type(data) ~= "table" or nextI ~= #text + 1 then return false end
   local profile = Core.db.profile
-  for key in pairs(profile) do profile[key] = nil end -- back to the defaults
+  for key in pairs(profile) do profile[key] = nil end
   for key, value in pairs(data) do profile[key] = value end
   return true
 end
@@ -907,8 +870,6 @@ _G.StaticPopupDialogs["GLASS_PROFILE_IMPORTED"] = {
   hideOnEscape = true,
 }
 
--- "Create profile": asks for the new profile's name (this character's name
--- is written in to start with)
 local function PopupEditBox(dialog)
   return dialog.editBox or dialog.EditBox or (dialog.GetEditBox and dialog:GetEditBox())
 end
@@ -983,9 +944,6 @@ local function BuildProfiles(category, layout)
     "Imports a profile created with Export profile. It replaces the settings of the active profile.")
 end
 
-----
--- Returns the category ID to open the Glass pages, or raises an error if the
--- game's Settings API is missing something (the caller falls back then)
 function OptionsPanel:Build()
   local Settings = _G.Settings
   assert(Settings and Settings.RegisterVerticalLayoutCategory and Settings.RegisterProxySetting,

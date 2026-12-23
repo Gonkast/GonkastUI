@@ -19,7 +19,6 @@ local ANCHORS = {
   ["TOPRIGHT"] = "Top right",
   ["BOTTOMLEFT"] = "Bottom left",
   ["BOTTOMRIGHT"] = "Bottom right",
-  -- Edit Mode can also save these
   ["TOP"] = "Top",
   ["BOTTOM"] = "Bottom",
   ["LEFT"] = "Left",
@@ -557,7 +556,6 @@ function C:OnEnable()
                     return Core.db.profile.iconTextureYOffset
                   end,
                   set = function (info, input)
-                    -- TODO: Update messages dynamically
                     Core.db.profile.iconTextureYOffset = input
                   end,
                 },
@@ -572,9 +570,6 @@ function C:OnEnable()
   AceConfig:RegisterOptionsTable("GonkastUI Chat", options)
   AceConfigDialog:SetDefaultSize("GonkastUI Chat", 780, 500)
 
-  -- Show the options in the game's Options window (Options > AddOns), with
-  -- a page for each section, like other addons. Built with the game's own
-  -- controls (OptionsPanel.lua); if that fails, use the AceConfig pages.
   local built, categoryID = pcall(OptionsPanel.Build, OptionsPanel)
   if built then
     self.categoryID = categoryID
@@ -598,17 +593,10 @@ function C:OnEnable()
     Core.db.profile.positionAnchor = position
   end)
 
-  -- (the chat's frames exist once the UI is built: watched a moment later)
   C_Timer.After(2, function () C:WatchChat() end)
 end
 
-----
--- /glass report: for a bug report. A window with the text to copy: the
--- game, Glass, the chat's frames as they are now, and the last times one of
--- them was hidden or made invisible (by what code), so a player only has to
--- type it when the chat goes wrong and paste what it shows.
-
-local REPORT_KEEP = 12 -- the last hides and fades kept (in memory only)
+local REPORT_KEEP = 12
 local reportLog = {}
 
 local function Log(what)
@@ -627,7 +615,6 @@ function C:WatchChat()
     local name, frame = one[1], one[2]
     if frame then
       frame:HookScript("OnHide", function () Log(name.." hidden") end)
-      -- (only when it goes almost invisible: not every step of a fade)
       hooksecurefunc(frame, "SetAlpha", function (_, alpha)
         if type(alpha) == "number" and alpha < 0.05 then Log(name.." alpha "..alpha) end
       end)
@@ -692,8 +679,6 @@ function C:OnSlashCommand(input)
     return
   end
 
-  -- Open the Glass page in the game's Options window. The game doesn't allow
-  -- that in combat, so use Glass' own window there (or if anything fails).
   local Settings = _G.Settings
   if self.categoryID and Settings and Settings.OpenToCategory and not _G.InCombatLockdown() then
     if pcall(Settings.OpenToCategory, self.categoryID) then
@@ -704,24 +689,20 @@ function C:OnSlashCommand(input)
 end
 
 function C:RefreshConfig()
-  -- General
   Core:Dispatch(UpdateConfig("font"))
   Core:Dispatch(UpdateConfig("frameHeight"))
   Core:Dispatch(UpdateConfig("frameWidth"))
   Core:Dispatch(UpdateConfig("framePosition"))
   Core:Dispatch(UpdateConfig("bubbleStyle"))
 
-  -- Edit box
   Core:Dispatch(UpdateConfig("editBoxFontSize"))
   Core:Dispatch(UpdateConfig("editBoxBackgroundOpacity"))
   Core:Dispatch(UpdateConfig("editBoxAnchor"))
 
-  -- Messages
   Core:Dispatch(UpdateConfig("messageFontSize"))
   Core:Dispatch(UpdateConfig("chatBackgroundOpacity"))
   Core:Dispatch(UpdateConfig("chatFadeInDuration"))
   Core:Dispatch(UpdateConfig("chatFadeOutDuration"))
 
-  -- For things that don't update using the config frame e.g. frame position
   Core:Dispatch(RefreshConfig())
 end

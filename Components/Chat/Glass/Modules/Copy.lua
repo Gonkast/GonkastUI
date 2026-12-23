@@ -2,26 +2,15 @@ local Core, Constants, Utils = unpack(select(2, ...).Chat)
 local EscClose = select(2, ...).EscClose
 local Copy = Core:GetModule("Copy")
 
--- luacheck: push ignore 113
 local CreateFrame = CreateFrame
 local UIParent = UIParent
--- luacheck: pop
 
 local OpenCopy = Constants.ACTIONS.OpenCopy
 
 local OPEN_COPY = Constants.EVENTS.OPEN_COPY
 
-----
--- Copy Module
---
--- Lets players copy text out of the chat: a "Copy chat text" option in the
--- tab right-click menu, and clickable web links (see TextProcessing and
--- Hyperlinks). Both open a window with the text selected, ready for Ctrl+C.
-
 local PlainText = Utils.PlainText
 
--- Window built with the game's own panel template, so it matches the
--- current UI (bronze border) instead of the old Classic dialog look.
 local window
 
 local function CreateWindow()
@@ -63,7 +52,6 @@ local function CreateWindow()
   editBox:SetFontObject("ChatFontNormal")
   editBox:SetWidth(scroll:GetWidth())
   editBox:SetScript("OnEscapePressed", function () frame:Hide() end)
-  -- Keep the cursor in view while selecting long text
   if _G.ScrollingEdit_OnCursorChanged and _G.ScrollingEdit_OnUpdate then
     editBox:SetScript("OnCursorChanged", _G.ScrollingEdit_OnCursorChanged)
     editBox:SetScript("OnUpdate", function (self, elapsed)
@@ -87,11 +75,6 @@ local function ShowWindow(title, text, height)
   window.editBox:HighlightText()
 end
 
----
--- Search (a tab's right-click menu, "Search messages"): a window with a box
--- to type in; the tab's messages that contain it show below, newest first,
--- in their colors. It looks through the messages the tab still holds (its
--- last 128).
 local SEARCH_MAX = 100
 local searchWindow
 
@@ -212,14 +195,10 @@ function Copy:OnEnable()
     ShowWindow(payload.title, payload.text, payload.height or 400)
   end)
 
-  -- "Copy chat text" in the tab right-click menu
   _G.Menu.ModifyMenu("MENU_FCF_TAB", function (owner, rootDescription)
     local smf = owner and owner.slidingMessageFrame
     if not smf or not smf.state or smf.state.isCombatLog then return end
 
-    -- A separate window: "Lock Window" when the game's menu leaves it out (a
-    -- player's menu had none, with a controller); locked, the window can't
-    -- be moved or resized, and its size handle goes
     local chatFrame = smf.chatFrame
     local MenuUtil = _G.MenuUtil
     if smf.state.detached and chatFrame and not chatFrame.isDocked and _G.FCF_SetLocked

@@ -1,7 +1,6 @@
 local Core, _, Utils = unpack(select(2, ...).Chat)
 local VersionCheck = Core:GetModule("VersionCheck")
 
--- luacheck: push ignore 113
 local C_ChatInfo = C_ChatInfo
 local C_Timer = C_Timer
 local CreateFrame = CreateFrame
@@ -11,21 +10,11 @@ local IsInGroup = IsInGroup
 local IsInGuild = IsInGuild
 local IsInRaid = IsInRaid
 local LE_PARTY_CATEGORY_INSTANCE = LE_PARTY_CATEGORY_INSTANCE
--- luacheck: pop
 
 local PREFIX = "GonkastUIChat"
-local SEND_EVERY = 60  -- at most one announcement a minute
-local REPLY_EVERY = 300 -- at most one reply to the same player in 5 minutes
+local SEND_EVERY = 60
+local REPLY_EVERY = 300
 
-----
--- VersionCheck Module
---
--- Addons can't look up new versions online, so players tell each other:
--- messages, not shown in chat). If someone has a newer one, a message in chat
--- says so, once per session. Someone with an older one gets told our version
--- back, so the news spreads.
-
--- "0.13.0-forever" -> 0, 13, 0. Only versions named the current way count.
 local function Parse(version)
   if type(version) ~= "string" then return nil end
   local major, minor, patch = version:match("^(%d+)%.(%d+)%.(%d+)%-forever$")
@@ -76,7 +65,6 @@ local function OnMessage(prefix, message, _, sender)
       Utils.notify("there's a new version (" .. version .. "). Update it on CurseForge.")
     end
   elseif Newer(Core.Version, version) and sender then
-    -- Theirs is older: tell them ours (not too often)
     local now = GetTime()
     if not replied[sender] or now - replied[sender] > REPLY_EVERY then
       replied[sender] = now
@@ -98,7 +86,6 @@ function VersionCheck:OnEnable()
     if event == "CHAT_MSG_ADDON" then
       OnMessage(...)
     else
-      -- Give the game a moment (guild and group info arrive after login)
       C_Timer.After(10, Announce)
     end
   end)

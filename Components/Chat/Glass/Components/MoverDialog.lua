@@ -7,12 +7,10 @@ local UNLOCK_MOVER = Constants.EVENTS.UNLOCK_MOVER
 
 local MoverDialogMixin = {}
 
--- luacheck: push ignore 113
 local CreateFrame = CreateFrame
 local Mixin = Mixin
 local PlaySound = PlaySound
 local SOUNDKIT = SOUNDKIT
--- luacheck: pop
 
 function MoverDialogMixin:Init()
   self:SetFrameStrata("DIALOG")
@@ -28,7 +26,6 @@ function MoverDialogMixin:Init()
   self:SetScript("OnShow", function() PlaySound(SOUNDKIT.IG_MAINMENU_OPTION) end)
   self:SetScript("OnHide", function() PlaySound(SOUNDKIT.GS_TITLE_OPTION_EXIT) end)
 
-  -- Game panel look (bronze border), same as the Copy window
   if self.SetTitle then
     self:SetTitle("GonkastUI Chat")
   end

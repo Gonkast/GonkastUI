@@ -2,21 +2,16 @@ local Core, Constants = unpack(select(2, ...).Chat)
 
 local Colors = Constants.COLORS
 
--- luacheck: push ignore 113
 local CreateFrame = CreateFrame
 local Mixin = Mixin
--- luacheck: pop
 
 local NewMessageAlertFrameMixin = {}
 
 function NewMessageAlertFrameMixin:Init()
-    -- Placed under the chat by the overlay (ScrollOverlayFrame:PlaceBelow),
-    -- outside the messages, so it can be read
     self:SetHeight(20)
     self:SetFadeInDuration(0.15)
     self:SetFadeOutDuration(0.15)
 
-    -- New messages text
     if self.text == nil then
       self.text = self:CreateFontString(nil, "ARTWORK", "GonkGlassMessageFont")
     end
@@ -24,7 +19,6 @@ function NewMessageAlertFrameMixin:Init()
     self.text:SetPoint("LEFT", 36, 0)
     self.text:SetText("Unread messages")
 
-    -- Alert line
     if self.bottomLine == nil then
       local GradientBackgroundMixin = Core.Components.GradientBackgroundMixin
 

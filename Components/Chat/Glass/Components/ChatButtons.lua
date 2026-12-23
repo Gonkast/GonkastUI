@@ -6,40 +6,28 @@ local MOUSE_ENTER = Constants.EVENTS.MOUSE_ENTER
 local MOUSE_LEAVE = Constants.EVENTS.MOUSE_LEAVE
 local UPDATE_CONFIG = Constants.EVENTS.UPDATE_CONFIG
 
--- luacheck: push ignore 113
 local C_Timer = C_Timer
 local CreateFrame = CreateFrame
 local hooksecurefunc = hooksecurefunc
 local tContains = tContains
 local Mixin = Mixin
--- luacheck: pop
 
--- The game's chat buttons, top to bottom, as in the default chat, with the
--- Glass icon each one gets. Some exist only in some clients, and the voice
--- ones only show while in a voice chat.
 local BUTTONS = {
-  { "QuickJoinToastButton", "buttonSocial" },             -- friends and social
-  { "ChatFrameChannelButton", "buttonChannels" },         -- channels and voice chat
+  { "QuickJoinToastButton", "buttonSocial" },
+  { "ChatFrameChannelButton", "buttonChannels" },
   { "ChatFrameToggleVoiceDeafenButton", "buttonDeafen" },
   { "ChatFrameToggleVoiceMuteButton", "buttonMute" },
-  { "ChatFrameMenuButton", "buttonMenu" },                -- emotes, languages...
+  { "ChatFrameMenuButton", "buttonMenu" },
 }
 
 local ASSETS = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Buttons\\"
 local BUTTON_SIZE = 22
 local ICON_SIZE = 16
-local OUTLINE_ALPHA = 0.85 -- the dark outline around the icons
-local GAP = 2 -- space between the buttons
-local MARGIN = 2 -- space between the buttons and the chat
-local OFF_COLOR = { r = 1, g = 0.35, b = 0.3 } -- muted or deafened
+local OUTLINE_ALPHA = 0.85
+local GAP = 2
+local MARGIN = 2
+local OFF_COLOR = { r = 1, g = 0.35, b = 0.3 }
 
-----
--- ChatButtons
---
--- A column with the game's chat buttons beside Glass (Options > General >
--- Chat buttons). Off by default: Glass hides them. The buttons are the game's
--- own, moved here, so they work exactly as in the default chat. The column
--- appears and fades with the tab bar.
 local ChatButtonsMixin = {}
 
 function ChatButtonsMixin:Init(container)
@@ -57,11 +45,8 @@ function ChatButtonsMixin:Init(container)
     if button then
       table.insert(self.buttons, button)
       self:Restyle(button, entry[2])
-      -- The voice buttons come and go: close the gap they leave
       self:SecureHook(button, "Show", function () self:Layout() end)
       self:SecureHook(button, "Hide", function () self:Layout() end)
-      -- The game puts the buttons back in its own place now and then (beside
-      -- the old chat frame): bring them back
       self:SecureHook(button, "SetPoint", function () self:Layout() end)
       self:SecureHook(button, "SetParent", function (_, parent)
         if not self.parenting and parent ~= self and parent ~= self.hiddenParent then
@@ -71,7 +56,6 @@ function ChatButtonsMixin:Init(container)
     end
   end
 
-  -- Muted and deafened show in red
   self:RegisterEvent("VOICE_CHAT_MUTED_CHANGED")
   self:RegisterEvent("VOICE_CHAT_DEAFENED_CHANGED")
   self:SetScript("OnEvent", function () self:UpdateColors() end)
@@ -98,9 +82,6 @@ function ChatButtonsMixin:Init(container)
   end
 end
 
--- Keeps a piece of the game's art hidden: the game shows it again when the
--- button changes state (e.g. after a click). Does nothing once the button
--- gets its own look back (Unstyle).
 local function KeepHidden(region, owner)
   region.glassOwner = owner
   region:SetAlpha(0)
@@ -119,8 +100,6 @@ local function KeepHidden(region, owner)
   end)
 end
 
--- Hides the game's art of a button (all its textures and its text, like the
--- friends count), including pieces the game adds later
 local function Strip(button)
   if button.glassStyled == false then return end
   for _, region in ipairs({ button:GetRegions() }) do
@@ -135,10 +114,6 @@ local ART_METHODS = {
   "SetHighlightTexture", "SetHighlightAtlas", "SetDisabledTexture", "SetDisabledAtlas",
 }
 
----
--- Gives a game button the Glass look: a plain icon in the Glass color, white
--- under the mouse. Only the look changes; clicks still go to the game's code.
--- Sizes are optional (the chat buttons' by default).
 function ChatButtonsMixin:Restyle(button, icon, buttonSize, iconSize)
   if button.glassIcon == nil then
     button.glassSize = { button:GetSize() }
@@ -157,14 +132,11 @@ function ChatButtonsMixin:Restyle(button, icon, buttonSize, iconSize)
     button.glassIcon:SetPoint("CENTER")
     button.glassIcon:SetTexture(ASSETS..icon)
 
-    -- A thin dark outline behind the icon (its shape a little thicker), so
-    -- it stands out on any background
     button.glassOutline = button:CreateTexture(nil, "OVERLAY", nil, 6)
     button.glassOutline:SetAllPoints(button.glassIcon)
     button.glassOutline:SetTexture(ASSETS..icon.."Outline")
     button.glassOutline:SetVertexColor(0, 0, 0, OUTLINE_ALPHA)
 
-    -- The frame's own HookScript (secure): AceHook isn't embedded in it
     button:HookScript("OnEnter", function ()
       button.glassHover = true
       self:UpdateColors()
@@ -179,7 +151,6 @@ function ChatButtonsMixin:Restyle(button, icon, buttonSize, iconSize)
     button:HookScript("OnMouseUp", function ()
       button.glassIcon:SetPoint("CENTER")
     end)
-    -- A click can add new art: hide it once the game is done with the click
     button:HookScript("OnClick", function ()
       C_Timer.After(0, function () Strip(button) end)
     end)
@@ -197,8 +168,6 @@ function ChatButtonsMixin:Restyle(button, icon, buttonSize, iconSize)
   self:UpdateColors()
 end
 
----
--- Gives a restyled button its game look back
 function ChatButtonsMixin:Unstyle(button)
   if button.glassIcon == nil or button.glassStyled == false then return end
   button.glassStyled = false
@@ -210,7 +179,6 @@ function ChatButtonsMixin:Unstyle(button)
       region:SetAlpha(1)
     end
   end
-  -- Only the normal look: the pushed and highlight ones show on their own
   local normal = button:GetNormalTexture()
   if normal then normal:Show() end
 end
@@ -236,7 +204,6 @@ function ChatButtonsMixin:UpdateColors()
   end
 end
 
--- Hides the column like the tab bar, unless the tab bar's "Fade out" is off
 function ChatButtonsMixin:FadeOut()
   if Core.db.profile.tabBarFade == false then return end
   if Core.db.profile.chatShowOnMouseOver then
@@ -246,16 +213,6 @@ function ChatButtonsMixin:FadeOut()
   end
 end
 
--- Where the buttons go, for each "Position" option:
--- - holder: the point of the column (or row) and the point of the chat it
---   sits on, with the offset away from the chat
--- - first: the corner of the column/row where the first button goes
--- - next: how each button attaches to the one before it
--- - reverse: the row grows to the left, so it's laid out from the last button
---   to keep the same order on screen
--- Beside the chat, the column goes a little into the chat's edge, where the
--- background fades and the text doesn't reach yet (it starts TEXT_XPADDING
--- in): right outside, it left too wide a gap before the text
 local SIDE_INSET = 8
 local POSITIONS = {
   left = { holder = { "TOPRIGHT", "TOPLEFT", SIDE_INSET - MARGIN, 0 }, first = "TOPRIGHT",
@@ -276,8 +233,6 @@ local function Position()
   return POSITIONS[Core.db.profile.chatButtonsSide] or POSITIONS.left
 end
 
----
--- Moves a button into the column (option on) or out of sight (option off)
 function ChatButtonsMixin:PlaceButton(button)
   self.parenting = true
   button:SetParent(Core.db.profile.chatButtons and self or self.hiddenParent)
@@ -285,14 +240,10 @@ function ChatButtonsMixin:PlaceButton(button)
   self:Layout()
 end
 
----
--- Shows or hides the buttons and puts them in the chosen place
 function ChatButtonsMixin:Update()
   local enabled = Core.db.profile.chatButtons
   local holder = Position().holder
 
-  -- Beside the chat on the right, the column starts under the tab bar (when
-  -- it's above the messages): the first button covered the last tab
   local y = holder[4]
   if Core.db.profile.chatButtonsSide == "right" and not Utils.TabBarAtBottom() then
     y = y - Utils.TabBarHeight()
@@ -317,9 +268,6 @@ function ChatButtonsMixin:Update()
   self:Layout()
 end
 
----
--- Lines up the shown buttons in a column (left and right of the chat) or a
--- row (above and below it), with no gaps
 function ChatButtonsMixin:Layout()
   if self.layingOut then return end
   self.layingOut = true
@@ -351,9 +299,6 @@ function ChatButtonsMixin:Layout()
   self.layingOut = false
 end
 
----
--- True while the mouse is over one of the shown buttons, so moving from the
--- chat to the buttons doesn't count as leaving the chat
 function ChatButtonsMixin:IsMouseOverButtons()
   if not self:IsShown() then return false end
   for _, button in ipairs(self.buttons) do
@@ -371,7 +316,6 @@ Core.Components.CreateChatButtons = function (container)
   local object = Mixin(frame, FadingFrameMixin, ChatButtonsMixin)
   AceHook:Embed(object)
 
-  -- Where the buttons go while the option is off: a frame that's never shown
   object.hiddenParent = CreateFrame("Frame", nil, frame)
   object.hiddenParent:Hide()
 

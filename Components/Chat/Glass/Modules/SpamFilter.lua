@@ -2,22 +2,11 @@ local Core, Constants, Utils = unpack(select(2, ...).Chat)
 local EscClose = select(2, ...).EscClose
 local SpamFilter = Core:GetModule("SpamFilter")
 
--- luacheck: push ignore 113
 local CreateFrame = CreateFrame
 local UIParent = UIParent
--- luacheck: pop
 
 local OPEN_SPAM_WORDS = Constants.EVENTS.OPEN_SPAM_WORDS
 
-----
--- SpamFilter Module
---
--- Hides chat messages that contain blocked words or phrases (Options >
--- Messages > Spam filter), e.g. gold sellers. Only Glass stops showing them:
--- the game still receives them, so nothing else is affected. Messages the
--- game marks as secret can't be read, so they're always shown.
-
--- Lowercase copies of the blocked words, rebuilt when the list changes
 local blocked = {}
 
 local function Rebuild()
@@ -29,8 +18,6 @@ local function Rebuild()
   end
 end
 
----
--- True if Glass should hide this message
 function SpamFilter:IsSpam(text)
   if not Core.db.profile.spamFilter or #blocked == 0 then return false end
   local plain = Utils.PlainText(text)
@@ -44,7 +31,6 @@ function SpamFilter:IsSpam(text)
   return false
 end
 
--- Window to edit the list, one word or phrase per line
 local window
 
 local function CreateWindow()
@@ -81,7 +67,6 @@ local function CreateWindow()
   hint:SetJustifyH("LEFT")
   hint:SetText("One word or phrase per line. Messages that contain any of them are hidden. Upper and lower case don't matter.")
 
-  -- Dark box around the text, so it's clear where to type
   local box = CreateFrame("Frame", nil, frame)
   box:SetPoint("TOPLEFT", 14, -64)
   box:SetPoint("BOTTOMRIGHT", -14, 48)
@@ -107,7 +92,6 @@ local function CreateWindow()
   end
   scroll:SetScrollChild(editBox)
   scroll:SetScript("OnSizeChanged", function (_, width) editBox:SetWidth(width) end)
-  -- Clicking anywhere in the box starts typing
   box:EnableMouse(true)
   box:SetScript("OnMouseDown", function () editBox:SetFocus() end)
 
@@ -148,7 +132,6 @@ function SpamFilter:OnEnable()
 
   Core:Subscribe(OPEN_SPAM_WORDS, ShowWindow)
 
-  -- A different profile has its own list
   Core.db.RegisterCallback(self, "OnProfileChanged", Rebuild)
   Core.db.RegisterCallback(self, "OnProfileCopied", Rebuild)
   Core.db.RegisterCallback(self, "OnProfileReset", Rebuild)

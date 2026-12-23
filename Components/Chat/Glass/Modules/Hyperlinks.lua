@@ -8,7 +8,6 @@ local HYPERLINK_CLICK = Constants.EVENTS.HYPERLINK_CLICK
 local HYPERLINK_ENTER = Constants.EVENTS.HYPERLINK_ENTER
 local HYPERLINK_LEAVE = Constants.EVENTS.HYPERLINK_LEAVE
 
--- luacheck: push ignore 113
 local BattlePetToolTip_ShowLink = BattlePetToolTip_ShowLink
 local BattlePetTooltip = BattlePetTooltip
 local GameTooltip = GameTooltip
@@ -16,7 +15,6 @@ local ShowUIPanel = ShowUIPanel
 local UIParent = UIParent
 local strmatch = strmatch
 local strsplit = strsplit
--- luacheck: pop
 
 local linkTypes = {
   item = true,
@@ -28,11 +26,6 @@ local linkTypes = {
   battlepet = true,
 }
 
----
--- Right click on a recipe someone linked from their profession window (e.g.
--- "[Alchemy: Greater Healing Potion]"): a menu to track it in the objective
--- tracker (its reagents show there), or stop tracking it. Returns false when
--- the game has no recipe tracking, so the click goes on as usual.
 local function RecipeMenu(recipeID, text)
   local TradeSkill, MenuUtil = _G.C_TradeSkillUI, _G.MenuUtil
   if not (TradeSkill and TradeSkill.SetRecipeTracked and TradeSkill.IsRecipeTracked
@@ -50,11 +43,6 @@ local function RecipeMenu(recipeID, text)
   return true
 end
 
----
--- A community invite: the Communities window opens (to accept it there).
--- The game's own handling of the link, run by an addon, ends in a function
--- only the game may call, was blocked, and kept failing until a /reload.
--- True if the link was one.
 function Hyperlinks.OpenClubTicket(link)
   if type(link) ~= "string" or (issecretvalue and issecretvalue(link)) then return false end
   if not strmatch(link, "^clubTicket:") then return false end
@@ -72,7 +60,6 @@ function Hyperlinks:OnInitialize()
 end
 
 function Hyperlinks:OnEnable()
-  -- Custom hyperlink for [See what's new]
   _G.hooksecurefunc("SetItemRef", function(link)
     if type(link) ~= "string" or (issecretvalue and issecretvalue(link)) then return end
     local linkType, addon, param1 = strsplit(":", link)
@@ -86,21 +73,18 @@ function Hyperlinks:OnEnable()
   Core:Subscribe(HYPERLINK_CLICK, function (payload)
     local link, text, button, chatFrame = unpack(payload)
 
-    -- Web links made by Glass: open the copy window, the game can't open them
     local url = strmatch(link, "^glassurl:(.+)$")
     if url then
       Core:Dispatch(OpenCopy({ title = "GonkastUI Chat: Copy link", text = url, height = 140 }))
       return
     end
 
-    -- A timestamp (Messages > Timestamps): Shift+click writes its message in
-    -- the chat box, a click opens it in the copy window
     local stamp = strmatch(link, "^glasstime:(%d+)$")
     if stamp then
       local text = Core:GetModule("TextProcessing"):StampText(stamp)
       if not text then return end
       if _G.IsShiftKeyDown() then
-        local escaped = text:gsub("|", "||") -- (a "|" starts the game's text codes)
+        local escaped = text:gsub("|", "||")
         local ChatUtil = _G.ChatFrameUtil
         local GetActive = (ChatUtil and ChatUtil.GetActiveWindow) or _G.ChatEdit_GetActiveWindow
         local active = GetActive and GetActive()
@@ -118,18 +102,11 @@ function Hyperlinks:OnEnable()
 
     if Hyperlinks.OpenClubTicket(link) then return end
 
-    -- A linked recipe, right clicked: track it (see RecipeMenu)
     if button == "RightButton" then
       local recipeID = tonumber(strmatch(link, "^enchant:(%d+)"))
       if recipeID and RecipeMenu(recipeID, text) then return end
     end
 
-    -- Use global reference in case some addon has hooked into it for custom
-    -- hyperlinks (e.g. Mythic Dungeon Tools, Prat)
-    -- The game's chat window the link is in goes along (e.g. a whisper opens
-    -- in its box), except for right clicks: the game would attach the menu to
-    -- that window, which is hidden under Glass, and the menu didn't show.
-    -- (marked while it runs: some menus opened from here are changed, below)
     self.fromGlass, self.clickLink, self.clickChatFrame = true, link, chatFrame
     local frameForGame = button ~= "RightButton" and chatFrame or nil
     local ok, problem = pcall(_G.SetItemRef, link, text, button, frameForGame)
@@ -137,11 +114,6 @@ function Hyperlinks:OnEnable()
     if not ok then geterrorhandler()(problem) end
   end)
 
-  -- "Copy Character Name" in a player's menu opened from the Glass chat: the
-  -- game only lets its own menus put text on the clipboard, and blocked it
-  -- with an error. Here it opens the Glass copy window instead, with the name
-  -- selected (Ctrl+C). The game's own menus (e.g. on your target) are left
-  -- as they are.
   local Menu, MenuUtil = _G.Menu, _G.MenuUtil
   local copyText = _G.COPY_CHARACTER_NAME
   if Menu and Menu.ModifyMenu and MenuUtil and MenuUtil.GetElementText and copyText then
@@ -164,9 +136,6 @@ function Hyperlinks:OnEnable()
     end
   end
 
-  -- "Open in Separate Window": moves the channel to a new window, like "Move
-  -- to New Window", and takes that window out of the dock, beside the chat
-  -- (above it if there's no room on the right). Glass gives it its look.
   local OPEN_SEPARATE = "Open in Separate Window"
   local MOVE_TO_TAB = "Move to New Tab"
   local SEPARATE_WIDTH, SEPARATE_HEIGHT, SEPARATE_GAP = 380, 170, 30
@@ -184,14 +153,10 @@ function Hyperlinks:OnEnable()
 
     _G.FCF_UnDockFrame(window)
     window:SetSize(SEPARATE_WIDTH, SEPARATE_HEIGHT)
-    -- The size of the chat messages (a new window has the game's own); saved
-    -- by the game, so it can still be changed from the tab menu
     if _G.FCF_SetChatWindowFontSize then
       _G.FCF_SetChatWindowFontSize(nil, window, Core.db.profile.messageFontSize)
     end
 
-    -- Where the options say (Options > General > Separate windows), on the
-    -- screen: a side without room falls back to above the chat
     local screenWidth, screenHeight = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
     local x, y = (screenWidth - SEPARATE_WIDTH) / 2, (screenHeight - SEPARATE_HEIGHT) / 2
     local glass = _G.GonkGlassFrame
@@ -207,8 +172,6 @@ function Hyperlinks:OnEnable()
       else
         x, y = aboveX, aboveY
       end
-      -- Kept on the screen, with room on the left for the column of buttons
-      -- beside the window (minimize...)
       local buttons = _G[window:GetName().."ButtonFrame"]
       local leftRoom = (buttons and buttons:GetWidth() or 30) + 4
       x = math.max(leftRoom, math.min(x, screenWidth - SEPARATE_WIDTH))
@@ -216,33 +179,22 @@ function Hyperlinks:OnEnable()
     end
     window:ClearAllPoints()
     window:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", x, y)
-    -- Unlocked, so it can be moved straight away
     if _G.FCF_SetLocked then _G.FCF_SetLocked(window, false) end
-    -- Its tab above it, as when a tab is dragged out of the dock
     if _G.FCF_SetTabPosition then _G.FCF_SetTabPosition(window, 0) end
     if _G.FCF_UpdateButtonSide then _G.FCF_UpdateButtonSide(window) end
     if _G.FCF_SavePositionAndDimensions then _G.FCF_SavePositionAndDimensions(window) end
   end
 
-  -- "Move to New Window" in a channel's menu opened from the Glass chat: the
-  -- game needs the chat window the channel was in (it copies its settings
-  -- and moves the channel out of it), which the menu doesn't have here (see
-  -- above). It's given that window.
   local moveText = _G.MOVE_TO_NEW_WINDOW
   local ChatFrameUtil = _G.ChatFrameUtil
   if Menu and Menu.ModifyMenu and MenuUtil and MenuUtil.GetElementText and moveText
     and ChatFrameUtil and ChatFrameUtil.PopOutChat then
-    -- In a separate window that holds only this one channel (or kind of
-    -- message), "Move to New Window" would move it back into the chat as a
-    -- new tab and leave the window empty, and it could be done again and
-    -- again: there it's greyed out, the channel already has its own window.
     local function HoldsOne(chatFrame)
       local count = 0
       for _, name in pairs(chatFrame.channelList or {}) do
         if name then count = count + 1 end
       end
       for _, kind in pairs(chatFrame.messageTypeList or {}) do
-        -- ("CHANNEL": the game's own mark on windows that show channels)
         if kind and kind ~= "CHANNEL" then count = count + 1 end
       end
       return count <= 1
@@ -278,17 +230,14 @@ function Hyperlinks:OnEnable()
         or not rootDescription.EnumerateElementDescriptions then
         return
       end
-      -- "channel:CHANNEL:2", "channel:GUILD"...
       local _, chatType, chatTarget = strsplit(":", link)
       if not chatType then return end
-      chatType = strupper(chatType) -- the link has "channel", the game wants "CHANNEL"
+      chatType = strupper(chatType)
       for _, description in rootDescription:EnumerateElementDescriptions() do
         if MenuUtil.GetElementText(description) == moveText and description.SetResponder then
           description:SetResponder(function ()
             ChatFrameUtil.PopOutChat(chatFrame, chatType, chatTarget)
           end)
-          -- It opens a new tab in the chat (the separate window is the next
-          -- option): named so
           if description.AddInitializer then
             description:AddInitializer(function (button)
               if button.fontString and button.fontString.SetTextToFit then
@@ -299,7 +248,6 @@ function Hyperlinks:OnEnable()
         end
       end
 
-      -- The same, straight into a separate window beside the chat
       if rootDescription.CreateButton then
         local button = rootDescription:CreateButton(OPEN_SEPARATE, function ()
           OpenSeparate(chatFrame, chatType, chatTarget)

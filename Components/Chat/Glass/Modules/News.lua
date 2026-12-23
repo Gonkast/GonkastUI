@@ -2,15 +2,11 @@ local Core, Constants = unpack(select(2, ...).Chat)
 local EscClose = select(2, ...).EscClose
 local News = Core:GetModule("News")
 
--- luacheck: push ignore 113
 local CreateFrame = CreateFrame
 local UIParent = UIParent
--- luacheck: pop
 
 local OPEN_NEWS = Constants.EVENTS.OPEN_NEWS
 
--- Version history shown in the "What's new" window. Newest first.
--- luacheck: push ignore 631
 local CHANGELOG = {
   {
     name = "1.3.0-forever",
@@ -475,9 +471,7 @@ What's new
     ]]}
   },
 }
--- luacheck: pop
 
--- Text of the whole version history, one release after the other
 local function HistoryText()
   local parts = {}
   for _, release in ipairs(CHANGELOG) do
@@ -490,8 +484,6 @@ local function HistoryText()
   return table.concat(parts, "\n")
 end
 
--- Window built with the game's own panel template (bronze border), like the
--- other Glass windows
 local function CreateWindow()
   local frame = CreateFrame("Frame", "GonkGlassNewsFrame", UIParent, "DefaultPanelFlatTemplate")
   frame:SetSize(600, 400)
@@ -536,7 +528,6 @@ local function CreateWindow()
   text:SetSpacing(3)
   text:SetText(HistoryText())
 
-  -- Fit the text to the window width and let the scroll frame know its height
   local function Layout(width)
     content:SetWidth(width)
     text:SetWidth(width)
@@ -548,7 +539,6 @@ local function CreateWindow()
   return frame
 end
 
--- Module
 function News:OnEnable()
   local window
 

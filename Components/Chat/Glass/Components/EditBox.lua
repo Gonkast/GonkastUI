@@ -6,16 +6,13 @@ local Colors = Constants.COLORS
 
 local UPDATE_CONFIG = Constants.EVENTS.UPDATE_CONFIG
 
--- luacheck: push ignore 113
 local CreateColor = CreateColor
 local Mixin = Mixin
 local C_Timer = C_Timer
--- luacheck: pop
 
-local ASSETS = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Tabs\\" -- the edit box styles use the tab shapes
-local SLICE_MARGIN = 8 -- size of the rounded corners in the shape files
+local ASSETS = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Tabs\\"
+local SLICE_MARGIN = 8
 
--- Sets a rounded shape that keeps its corners however wide the box is
 local function SetShape(texture, file)
   texture:SetTexture(ASSETS..file)
   if texture.SetTextureSliceMargins then
@@ -26,27 +23,17 @@ local function SetShape(texture, file)
   end
 end
 
--- A number that can be used (not a secret one)
 local function Readable(value)
   return type(value) == "number" and not (issecretvalue and issecretvalue(value))
 end
 
 local EditBoxMixin = {}
 
-local LINE_ALPHA = 0.8 -- the Minimal style's line under the box
-local LINE_HEIGHT = 2 -- its thickness (1 was easy to miss)
+local LINE_ALPHA = 0.8
+local LINE_HEIGHT = 2
 
----
--- The look of the box, from the Edit box options:
--- - minimal: like the messages, a dark background that fades out at the ends,
---   with a thin line under it in the color of the chat you're typing in
--- - solid: a plain dark box
--- - framed: rounded corners and a border in the chat's color
--- The box's margins: after the header, and room on the right for the emote button
 function EditBoxMixin:GlassApplyInsets()
   local headerWidth = self.header:GetStringWidth()
-  -- (a Battle.net friend's name in the header can make its width secret: the
-  -- game's own margins stay then)
   if issecretvalue and issecretvalue(headerWidth) then return end
   local Ypadding = self.header:GetLineHeight() * 0.66
   local emoteRoom = self.emoteButton and self.emoteButton:IsShown() and 20 or 0
@@ -64,7 +51,6 @@ function EditBoxMixin:UpdateStyle()
   self.frameBg:SetShown(style == "framed")
   self.frameBorder:SetShown(style == "framed")
 
-  -- Same fade as the message lines
   self:SetGradientBackground(50, 250, Colors.codGray, opacity)
   for _, texture in ipairs({ self.leftBg, self.centerBg, self.rightBg, self.lineLeft, self.lineRight }) do
     texture:SetShown(minimal)
@@ -81,16 +67,10 @@ function EditBoxMixin:UpdateBorderColor()
   end
   self.frameBorder:SetVertexColor(r, g, b, 0.9)
 
-  -- The line fades in from the left and out to the right
   self.lineLeft:SetGradient("HORIZONTAL", CreateColor(r, g, b, LINE_ALPHA), CreateColor(r, g, b, LINE_ALPHA / 2))
   self.lineRight:SetGradient("HORIZONTAL", CreateColor(r, g, b, LINE_ALPHA / 2), CreateColor(r, g, b, 0))
 end
 
-
----
--- The emote button (with Messages > Emotes on): a small face at the right of
--- the box. A click shows all the faces; a click on one writes its code where
--- you're typing, so you don't have to remember them.
 local PICKER_COLUMNS, PICKER_CELL, PICKER_ICON, PICKER_PAD = 6, 26, 20, 6
 
 function EditBoxMixin:CreateEmotePicker()
@@ -98,9 +78,6 @@ function EditBoxMixin:CreateEmotePicker()
   local picks = TP.EMOTE_PICKS
   if not picks then return end
 
-  -- The button lets the click through to the box: a click anywhere else takes
-  -- the focus away from the box, and the game then closes it. The box tells
-  -- when it's clicked over the face (below).
   local button = _G.CreateFrame("Frame", nil, self)
   button:SetSize(16, 16)
   button:SetPoint("RIGHT", -6, 0)
@@ -110,13 +87,6 @@ function EditBoxMixin:CreateEmotePicker()
   button.icon:SetAlpha(0.8)
   self.emoteButton = button
 
-  -- The panel lets the clicks through too: while it's open, the box's own
-  -- clickable area reaches over it, so a face is clicked in the box, which
-  -- keeps the focus, and its code is only written in. (The box closed by a
-  -- click elsewhere and opened again by Glass's code, the game's chat counted
-  -- as Glass's for the rest of the session, and in a dungeon opening the
-  -- chat then failed: "ChatFrameEditBox.lua ... secret number value, tainted
-  -- by Glass". Opening or focusing the box is left to the game.)
   local panel = _G.CreateFrame("Frame", nil, self)
   panel:SetFrameStrata("DIALOG")
   panel:EnableMouse(false)
@@ -152,8 +122,6 @@ function EditBoxMixin:CreateEmotePicker()
     cells[i] = cell
   end
 
-  -- The face under the mouse, lit, with its code in a tooltip (the cells
-  -- take no mouse: looked for while the panel is open only)
   local hovered
   local function Hover(cell)
     if cell == hovered then return end
@@ -175,8 +143,6 @@ function EditBoxMixin:CreateEmotePicker()
   end
   panel:SetScript("OnUpdate", function () Hover(CellUnderMouse()) end)
 
-  -- The box's clickable area over the panel while it's open, and where the
-  -- text cursor was (a click there moves it)
   local insets
   panel:SetScript("OnShow", function ()
     panel.cursor = self:GetCursorPosition()
@@ -194,7 +160,6 @@ function EditBoxMixin:CreateEmotePicker()
     end
   end)
 
-  -- The faces in the chosen style; no button with emotes off
   local function Refresh()
     local on = (Core.db.profile.emoteStyle == "glass" or Core.db.profile.emoteStyle == "classic")
       and Core.db.profile.emoteButton
@@ -211,15 +176,12 @@ function EditBoxMixin:CreateEmotePicker()
     self:GlassApplyInsets()
   end
 
-  -- A click on the box over the face opens or closes the panel (the frame's
-  -- own HookScript: AceHook's has the same name)
   local hookScript = getmetatable(self).__index.HookScript
   hookScript(self, "OnMouseUp", function ()
     if button:IsShown() and button:IsMouseOver() then
       panel:SetShown(not panel:IsShown())
       return
     end
-    -- (a face: its code written where the cursor was)
     local cell = panel:IsShown() and CellUnderMouse()
     if cell then
       local cursor = panel.cursor
@@ -228,7 +190,6 @@ function EditBoxMixin:CreateEmotePicker()
       self:Insert(cell.code.." ")
     end
   end)
-  -- Sending the message closes it too, and the box going away
   hookScript(self, "OnEnterPressed", function () panel:Hide() end)
   hookScript(self, "OnEscapePressed", function () panel:Hide() end)
   hookScript(self, "OnHide", function () panel:Hide() end)
@@ -240,8 +201,6 @@ function EditBoxMixin:CreateEmotePicker()
 end
 
 function EditBoxMixin:Init(parent)
-  -- Hide default styling. The game shows these again in several ways (Show,
-  -- SetShown, SetAlpha), so they're kept fully transparent as well.
   for _, part in ipairs({ "Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight" }) do
     local texture = _G[self:GetName()..part]
     if texture then
@@ -257,7 +216,6 @@ function EditBoxMixin:Init(parent)
     end
   end
 
-  -- New styling
   self:ClearAllPoints()
 
   self:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", Constants.CHAT_LABEL_X, Core.db.profile.editBoxAnchor.yOfs)
@@ -279,8 +237,6 @@ function EditBoxMixin:Init(parent)
   bg:SetAllPoints()
   self.glassBg = bg
 
-  -- "Framed" style: rounded background and a border in the color of the
-  -- chat type you're typing in (say, party, whisper...)
   self.frameBg = self:CreateTexture(nil, "BACKGROUND")
   self.frameBg:SetAllPoints()
   SetShape(self.frameBg, "tabBackground")
@@ -288,7 +244,6 @@ function EditBoxMixin:Init(parent)
   self.frameBorder:SetAllPoints()
   SetShape(self.frameBorder, "tabBorder")
 
-  -- "Minimal" style line under the box, in two halves so it fades at both ends
   self.lineLeft = self:CreateTexture(nil, "BORDER")
   self.lineLeft:SetColorTexture(1, 1, 1, 1)
   self.lineLeft:SetHeight(LINE_HEIGHT)
@@ -300,7 +255,6 @@ function EditBoxMixin:Init(parent)
   self.lineRight:SetPoint("BOTTOMLEFT", self, "BOTTOM")
   self.lineRight:SetPoint("BOTTOMRIGHT")
 
-  -- The game colors the header ("Say:", "To Name:"...) by chat type
   self:SecureHook(self.header, "SetTextColor", function ()
     self:UpdateBorderColor()
   end)
@@ -309,10 +263,6 @@ function EditBoxMixin:Init(parent)
   local Ypadding = self.header:GetLineHeight() * 0.66
   self:SetHeight(self.header:GetLineHeight() + Ypadding * 2)
 
-  -- The game sets its own margins each time the header changes: ours go on
-  -- after. A secure hook, not a replacement: the game's code calling an addon's
-  -- function directly gets tainted, and then fails on protected functions
-  -- (shift clicking a map pin, which copies it to the clipboard)
   self:SecureHook(self, "SetTextInsets", function ()
     if not self.glassSettingInsets then self:GlassApplyInsets() end
   end)
@@ -320,29 +270,18 @@ function EditBoxMixin:Init(parent)
   self:CreateEmotePicker()
   self:GlassApplyInsets()
 
-  -- Animations
-  -- Intro animations
   local introAg = self:CreateAnimationGroup()
   local fadeIn = introAg:CreateAnimation("Alpha")
   fadeIn:SetFromAlpha(0)
   fadeIn:SetToAlpha(1)
   fadeIn:SetDuration(0.2)
   fadeIn:SetSmoothing("OUT")
-  -- (for /glass report: a fade stuck halfway would leave the box unseen)
   self.glassIntro = introAg
 
-  -- Workaround for editbox being open on login
   self.glassInitialized = false
 
-  -- Added to the box's OnShow, not in place of it: the game's own and other
-  -- addons' (hooked earlier) stopped running when it was replaced
   getmetatable(self).__index.HookScript(self, "OnShow", function ()
     if self.glassInitialized then
-      -- (not started over while it plays, and never left halfway: with the
-      -- game's controller mode the box could stay invisible, its fade-in
-      -- stuck at the start. Stopped, the box shows as it is)
-      -- (made invisible by another addon while it was closed: seen again
-      -- first, or the fade-in ends back on that)
       if self:GetAlpha() < 1 then self:SetAlpha(1) end
       if not introAg:IsPlaying() then introAg:Play() end
       C_Timer.After(0.5, function ()
@@ -354,9 +293,6 @@ function EditBoxMixin:Init(parent)
     end
   end)
 
-  -- Typing in it: never invisible. Addons that fade the interface away (as
-  -- ForeverImmersion does while mounted) took the box along, and you typed
-  -- without seeing it: while it has the focus, it's seen again
   if not self:IsHooked(self, "SetAlpha") then
     local restoring = false
     self:SecureHook(self, "SetAlpha", function (_, alpha)
@@ -404,9 +340,8 @@ function EditBoxMixin:Init(parent)
   end)
 end
 
-local TYPED_LINES = 32 -- lines you typed kept for the next session
+local TYPED_LINES = 32
 
--- What you typed, oldest first, kept per character between sessions
 local function TypedLines()
   Core.db.char.typedHistory = Core.db.char.typedHistory or {}
   return Core.db.char.typedHistory
@@ -415,11 +350,9 @@ end
 local restoring = false
 
 local function RememberLine(text)
-  -- Secret first: comparing a secret line (typed in a dungeon) is an error
   if restoring or type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return end
   if text == "" then return end
   local lines = TypedLines()
-  -- The same line again moves to the end instead of repeating
   for i = #lines, 1, -1 do
     if lines[i] == text then table.remove(lines, i) end
   end
@@ -429,18 +362,6 @@ local function RememberLine(text)
   end
 end
 
--- Up: the line typed before; Down: the one after, and past the newest, what
--- you were writing before going up
--- Lines with a protected command (/target, /cast, /focus...) are skipped: a
--- line put in the box by an addon can't do what the game protects
--- (ADDON_ACTION_FORBIDDEN on Enter). Every other line comes back (/reload,
--- /dance...). The game's own Alt + arrows still bring them all back.
--- Commands with something after them ("/w Name hi", "/p ...", "/run ...")
--- are skipped too: the game reads them as soon as they're in the box (a
--- whisper turns the box to "Tell Name"), and put there by Glass, that change
--- counted as Glass's for the rest of the session; in a dungeon, where the
--- name is secret, opening the chat then failed ("ChatFrameEditBox.lua ...
--- secret number value, tainted by Glass"). Alt + arrows bring them back.
 local PROTECTED = {
   target = true, tar = true, focus = true, cast = true, use = true, castsequence = true,
   castrandom = true, userandom = true, assist = true, startattack = true, stopattack = true,
@@ -455,7 +376,6 @@ local function Recallable(text)
   local command = text:match("^/(%S+)")
   if not command then return true end
   command = command:lower()
-  -- (the game knows its protected commands; the list above if it can't say)
   local IsSecure = _G.IsSecureCmd
   if IsSecure then
     local ok, secure = pcall(IsSecure, "/"..command)
@@ -484,20 +404,12 @@ local function Browse(box, step)
   box:SetCursorPosition(#box:GetText())
 end
 
--- The chat box keeps the arrows (otherwise they reach the game and move your
--- character). The game can switch it back when a box opens, so it's set again.
 local function KeepArrows(box)
   if box.SetAltArrowKeyMode then
     box:SetAltArrowKeyMode(Core.db.profile.arrowKeyHistory == false)
   end
 end
 
--- Up and Down arrows go through what you typed, without holding Alt. The
--- game only does it with Alt held, and even keeping the arrows in the chat
--- box it doesn't go through the list, so Glass does it itself. The list
--- survives logging out and /reload; the game's own Alt + arrows get last
--- session's lines too. Every chat window has its own box, so all of them
--- get it.
 local function ArrowKeyHistory()
   for i = 1, (_G.NUM_CHAT_WINDOWS or 10) do
     local editBox = _G["ChatFrame"..i.."EditBox"]
@@ -505,7 +417,6 @@ local function ArrowKeyHistory()
     if editBox and editBox.AddHistoryLine and not editBox.glassArrowHooked then
       editBox.glassArrowHooked = true
 
-      -- Last session's lines first, then remember the new ones
       restoring = true
       for _, text in ipairs(TypedLines()) do
         editBox:AddHistoryLine(text)
@@ -523,7 +434,6 @@ local function ArrowKeyHistory()
           Browse(box, 1)
         end
       end)
-      -- Typing, opening the box again or sending starts from the newest again
       editBox:HookScript("OnTextChanged", function (box, userInput)
         if userInput and not box.glassBrowsing then
           box.glassHistoryIndex = nil
@@ -547,8 +457,6 @@ Core.Components.CreateEditBox = function (parent)
   local GradientBackgroundMixin = Core.Components.GradientBackgroundMixin
   local object = Mixin(_G.ChatFrame1EditBox, GradientBackgroundMixin, EditBoxMixin)
   AceHook:Embed(object)
-  -- The game's own HookScript stays: AceHook's has the same name and other
-  -- arguments, and other addons hooking the edit box got errors
   object.HookScript = nil
   GradientBackgroundMixin.Init(object)
   object:Init(parent)

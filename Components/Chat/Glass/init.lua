@@ -13,7 +13,6 @@ AddonVars[2] = Constants
 AddonVars[3] = Utils
 _G[AddonName] = Core
 
--- Core
 Core.Libs = {
   AceConfig = _G.LibStub("AceConfig-3.0"),
   AceConfigDialog = _G.LibStub("AceConfigDialog-3.0"),
@@ -27,11 +26,7 @@ Core.Libs = {
 }
 Core.Components = {}
 Core.Version = "1.3.0-forever"
---[==[@debug@--
-Core.Version = "DEBUG"
---@end-debug@]==]--
 
--- Modules
 Core:NewModule("Config", "AceConsole-3.0")
 Core:NewModule("Copy")
 Core:NewModule("ChatBubbles")
@@ -43,83 +38,77 @@ Core:NewModule("News")
 Core:NewModule("OptionsPanel")
 Core:NewModule("TextProcessing")
 Core:NewModule("UIManager", "AceHook-3.0")
-Core:NewModule("EditMode") -- after UIManager, it uses UIManager's mover frame
-Core:NewModule("History") -- after UIManager, it uses UIManager's frames
-Core:NewModule("Whispers") -- after UIManager, its bubbles sit above the chat
-Core:NewModule("DefaultTabs") -- after UIManager, it opens chat windows Glass takes over
+Core:NewModule("EditMode")
+Core:NewModule("History")
+Core:NewModule("Whispers")
+Core:NewModule("DefaultTabs")
 
--- Default settings
 Core.defaults = {
   profile = {
-    -- General
     font = "Friz Quadrata TT",
     fontFlags = "",
     frameWidth = 450,
     frameHeight = 230,
-    windowStyle = true, -- separate (undocked) windows get the Glass look
-    windowMessageBackground = false, -- separate windows: a background on each message instead of the whole window
-    alertStyle = true, -- the game's alerts (achievements, loot...) get the Glass look
-    bubbleStyle = true, -- the chat bubbles over characters' heads get the Glass look
-    bubbleLook = "glass", -- "glass", "solid", "rounded" or "underline"
-    bubbleLineColor = "channel", -- "channel" (the message's), "gold", "white" or "none"
-    bubbleLinePosition = "top", -- "top", "bottom" or "left"
-    bubbleTail = false, -- a small point under the bubble, toward who's talking
-    bubbleOpacity = 0, -- 0: Default (from the chat's)
-    bubbleFontSize = 0, -- 0: Default (the game's)
-    bubbleLift = 20, -- how much higher over the character than the game puts it
-    bubbleTextColor = "default", -- "default" (the game's: the channel's color) or "white"
-    bubbleShowName = false, -- who's talking, over the text
-    bubblePadding = 0, -- room added around the text in the bubble (0: as made)
-    windowOpenPosition = "above", -- where "Open in Separate Window" puts the window
+    windowStyle = true,
+    windowMessageBackground = false,
+    alertStyle = true,
+    bubbleStyle = true,
+    bubbleLook = "glass",
+    bubbleLineColor = "channel",
+    bubbleLinePosition = "top",
+    bubbleTail = false,
+    bubbleOpacity = 0,
+    bubbleFontSize = 0,
+    bubbleLift = 20,
+    bubbleTextColor = "default",
+    bubbleShowName = false,
+    bubblePadding = 0,
+    windowOpenPosition = "above",
     positionAnchor = {
       point = "BOTTOMLEFT",
       xOfs = 20,
       yOfs = 230
     },
 
-    -- The game's chat buttons beside the chat
     chatButtons = false,
-    chatButtonsSide = "left", -- "left", "right", "topleft", "topright", "bottomleft" or "bottomright"
-    chatButtonsOffsetX = 0, -- small adjustment of the buttons, in pixels
+    chatButtonsSide = "left",
+    chatButtonsOffsetX = 0,
     chatButtonsOffsetY = 0,
 
-    -- Tabs
-    tabFont = "", -- empty: same font as the messages
+    tabFont = "",
     tabFontSize = 12,
     tabBarHeight = 20,
     tabPadding = 15,
     tabBarOpacity = 0.4,
-    tabBarBackgroundFull = false, -- the tab bar background on the whole bar, not fading out on the right
-    tabAlerts = true, -- colored glow and tab bar reveal on new messages
-    tabUnreadCount = false, -- how many new messages, by the name of a tab you're not looking at
-    tabStyle = "minimal", -- minimal, framed, solid, underline, pill, glossy or classic
-    tabAccent = "default", -- accent color of the selected tab; "default" = the style's own
-    tabLineAnimation = "slide", -- selected line (Minimal): "slide", "grow" or "off"
-    tabTextColor = "auto", -- tab name color: auto, gold, white, silver or dark
-    tabBarPosition = "top", -- "top" or "bottom" of the messages
-    tabAlign = "left", -- "left", "center" or "right" along the tab bar
-    tabBarFade = true, -- the tab bar fades out with the chat; false keeps it visible
-    tabBarOffsetX = 0, -- fine adjustment of the tab bar, in pixels
+    tabBarBackgroundFull = false,
+    tabAlerts = true,
+    tabUnreadCount = false,
+    tabStyle = "minimal",
+    tabAccent = "default",
+    tabLineAnimation = "slide",
+    tabTextColor = "auto",
+    tabBarPosition = "top",
+    tabAlign = "left",
+    tabBarFade = true,
+    tabBarOffsetX = 0,
     tabBarOffsetY = 0,
 
-    -- Edit box
     editBoxFontSize = 12,
     editBoxBackgroundOpacity = 0.6,
-    editBoxStyle = "minimal", -- "minimal", "solid" or "framed"
+    editBoxStyle = "minimal",
     editBoxAnchor = {
       position = "BELOW",
       yOfs = -5
     },
 
-    -- Messages
     messageFontSize = 12,
     chatBackgroundOpacity = 0.4,
-    messageBackgroundFull = false, -- the background on the whole line, not fading out on the right
+    messageBackgroundFull = false,
     messageLeading = 3,
     messageLinePadding = 0.25,
 
-    messageFade = true, -- messages fade out after chatHoldTime; false keeps them visible
-    topFade = false, -- the messages at the top of the chat fade out as they reach its edge
+    messageFade = true,
+    topFade = false,
     chatHoldTime = 10,
     chatShowOnMouseOver = true,
     chatFadeInDuration = 0.6,
@@ -128,47 +117,47 @@ Core.defaults = {
 
     indentWordWrap = true,
     shortChannelNames = true,
-    emoteStyle = "glass", -- ":)" and friends as faces: "glass", "classic" or "off"
-    emoteButton = false, -- the face at the right of the chat box that opens the emote list
-    timestamps = "off", -- the time in front of messages: "off", "hm" (17:49) or "hms" (17:49:05)
-    chatClassIcons = false, -- class icon in front of players' names
-    chatRaceIcons = false, -- race icon in front of players' names
-    chatLevels = false, -- players' level in front of their name: "[60] [Aehya]"
-    firstNamesOnly = false, -- "Aehya" for "Aehya Bfc"
+    emoteStyle = "glass",
+    emoteButton = false,
+    timestamps = "off",
+    chatClassIcons = false,
+    chatRaceIcons = false,
+    chatLevels = false,
+    firstNamesOnly = false,
     keepHistory = true,
-    whisperWindows = true, -- whispers in their own windows (an envelope by the tab bar), not in the chat
-    whisperOneWindow = false, -- one whisper window with a tab for each person
-    whisperTabs = false, -- whispers also in the tabs set to show them (never General), besides their windows
+    whisperWindows = true,
+    whisperOneWindow = false,
+    whisperTabs = false,
     whisperIconSize = 20,
-    whisperListOpacity = 0.7, -- the background of the icon's list
-    whisperSound = "none", -- a sound when a whisper arrives: "none", "kit:<SOUNDKIT name>" or "lsm:<SharedMedia name>"
-    whisperIconStyle = "envelope", -- "envelope", "bubble" or "bubbles"
-    whisperIconAnimation = "shake", -- when a whisper arrives: "shake", "pulse", "bounce", "spin" or "none"
-    whisperIconColor = "gold", -- "gold", "whisper", "white" or "silver"
-    whisperIconPosition = "barRight", -- "barRight", "barInside", "barLeft", "aboveRight" or "aboveLeft"
-    whisperIconKeep = true, -- stays shown while a whisper is unread, the tab bar faded or not
-    whisperIconOffsetX = 0, -- fine adjustment of the envelope, in pixels
+    whisperListOpacity = 0.7,
+    whisperSound = "none",
+    whisperIconStyle = "envelope",
+    whisperIconAnimation = "shake",
+    whisperIconColor = "gold",
+    whisperIconPosition = "barRight",
+    whisperIconKeep = true,
+    whisperIconOffsetX = 0,
     whisperIconOffsetY = 0,
-    whisperNameColor = "class", -- names in the list and the windows: "auto" (gold, class in the chat's look), "gold", "class" or "whisper"
+    whisperNameColor = "class",
     whisperWindowOpacity = 0.75,
-    whisperLook = "boxes", -- "boxes" (like a phone chat) or "chat" (like the Glass chat)
-    whisperWindowStyle = "auto", -- "auto" (rounded, none in the chat's look), "rounded", "solid", "fade" or "none"
-    whisperWindowColor = "dark", -- "dark", "black", "brown", "blue" or "purple"
-    whisperBubbleTheirs = "dark", -- their boxes (Phone chat): "whisper", "dark", "black", "gold", "blue", "green", "purple" or "red"
-    whisperBubbleYours = "whisper", -- your boxes (Phone chat)
+    whisperLook = "boxes",
+    whisperWindowStyle = "auto",
+    whisperWindowColor = "dark",
+    whisperBubbleTheirs = "dark",
+    whisperBubbleYours = "whisper",
     whisperBubbleOpacity = 0.9,
-    whisperBubbleShape = "round", -- "round" or "square"
-    whisperFontSize = 0, -- 0: same as the chat messages
-    whisperFont = "", -- empty: same font as the messages
-    whisperFontFlags = "same", -- "same" (as the messages), "", "OUTLINE" or "THICKOUTLINE"
-    whisperTextColor = "auto", -- "auto" (white, whisper color in the chat's look), "whisper", "white", "silver" or "gold"
-    whisperShowNames = true, -- "Name:" in front of each line
-    whisperTimestamps = "auto", -- "auto" (17:49, as the chat in the chat's look), "chat", "off", "hm" or "hms"
-    whisperAutoOpen = false, -- a new whisper opens its window by itself
-    whisperLocked = false, -- the whisper windows can't be moved or resized
-    arrowKeyHistory = true, -- Up/Down arrows go through what you typed, no Alt
-    spamFilter = true, -- hide messages with any of spamWords
-    spamWords = { -- gold sellers; players can change the list
+    whisperBubbleShape = "round",
+    whisperFontSize = 0,
+    whisperFont = "",
+    whisperFontFlags = "same",
+    whisperTextColor = "auto",
+    whisperShowNames = true,
+    whisperTimestamps = "auto",
+    whisperAutoOpen = false,
+    whisperLocked = false,
+    arrowKeyHistory = true,
+    spamFilter = true,
+    spamWords = {
       "safe gold", "cheap gold", "buy gold", "gold for sale", "wts gold",
       "refund if not delivered",
     },
@@ -189,7 +178,6 @@ function Core:OnInitialize()
 end
 
 function Core:OnEnable()
-  -- Buffer print messages until ViragDevTool loads
   for _, item in ipairs(self.printBuffer) do
     Utils.print(unpack(item))
   end
@@ -211,9 +199,6 @@ function Core:Subscribe(messageType, listener)
 end
 
 function Core:Dispatch(messageType, payload)
-  --[==[@debug@--
-  Utils.print('E: '..messageType, payload)
-  --@end-debug@]==]--
 
   local listeners = self.listeners[messageType] or {}
   for _, listener in ipairs(listeners) do

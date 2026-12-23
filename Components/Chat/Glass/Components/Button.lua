@@ -1,13 +1,8 @@
 local Core = unpack(select(2, ...).Chat)
 
--- luacheck: push ignore 113
 local C_XMLUtil = C_XMLUtil
 local CreateFrame = CreateFrame
--- luacheck: pop
 
--- Button templates from the current game UI (red with a gold border), from
--- the best fit to the least. The last one is the old Classic button, used only
--- if the game has none of the others.
 local TEMPLATES = {
   { name = "SharedButtonSmallTemplate", scale = 1 },
   { name = "SharedButtonTemplate", scale = 1 },
@@ -29,9 +24,6 @@ local function ChooseTemplate()
   return chosen
 end
 
----
--- Creates a button in the current game style. Its width follows the text.
--- extraTemplate adds another template, e.g. SecureActionButtonTemplate.
 Core.Components.CreateButton = function (parent, extraTemplate)
   local template = ChooseTemplate()
   local templates = extraTemplate and (template.name..", "..extraTemplate) or template.name
@@ -46,7 +38,6 @@ Core.Components.CreateButton = function (parent, extraTemplate)
     end
   end
 
-  -- Resize to the text every time it changes
   hooksecurefunc(button, "SetText", Resize)
 
   if template.name == "UIPanelButtonTemplate" then

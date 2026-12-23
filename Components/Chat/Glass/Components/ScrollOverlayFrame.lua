@@ -6,20 +6,13 @@ local CreateNewMessageAlertFrame = Core.Components.CreateNewMessageAlertFrame
 
 local super = Utils.super
 
--- luacheck: push ignore 113
 local CreateFrame = CreateFrame
 local Mixin = Mixin
--- luacheck: pop
 
 local ScrollOverlayFrame = {}
 
--- Every chat window's overlay; all of them follow the edit box
 local overlays = {}
 
--- The edit box tells the overlays when it opens or closes. Hooked once, with
--- the frame's own HookScript: the Glass edit box has AceHook in it, whose
--- HookScript takes other arguments (calling that one failed when a second
--- chat window opened, e.g. a new whisper, and left its tab unstyled)
 local editBoxHooked = false
 local function HookEditBox()
   local editBox = _G.ChatFrame1EditBox
@@ -39,7 +32,6 @@ function ScrollOverlayFrame:Init()
     self:SetHeight(64)
     self:UpdatePosition()
 
-    -- Follow changes to the chat height and the tab bar height
     if self.subscriptions == nil then
       self.subscriptions = {
         Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG, function (key)
@@ -65,14 +57,12 @@ function ScrollOverlayFrame:Init()
     self.centerBg:AddMaskTexture(self.mask)
     self.rightBg:AddMaskTexture(self.mask)
 
-    -- Down arrow icon
     if self.icon == nil then
       self.icon = self:CreateTexture(nil, "ARTWORK")
     end
     self.icon:SetTexture("Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\snapToBottomIcon")
     self.icon:SetSize(16, 16)
 
-    -- See new messages click area
     if self.snapToBottomFrame == nil then
       self.snapToBottomFrame = CreateFrame("Frame", nil, self)
     end
@@ -84,20 +74,14 @@ function ScrollOverlayFrame:Init()
 
     self.newMessageAlertFrame:QuickHide()
 
-    -- The edit box opening or closing moves them (every overlay, hooked once)
     overlays[self] = true
     HookEditBox()
     self:PlaceBelow()
 end
 
----
--- The arrow, its click area and "Unread messages" go under the chat, outside
--- the messages (on top of them they were hard to read). Under the edit box
--- while it's open below the chat, so they don't cover it.
 function ScrollOverlayFrame:PlaceBelow()
   local anchor = self
   local editBox = _G.ChatFrame1EditBox
-  -- Separate windows have edit boxes of their own
   local parent = self:GetParent()
   local detached = parent and parent.state and parent.state.detached
   if editBox and not detached and editBox:IsShown()
@@ -135,8 +119,6 @@ function ScrollOverlayFrame:HideNewMessageAlert()
   self.newMessageAlertFrame:Hide()
 end
 
----
--- Places the overlay at the bottom of the messages area
 function ScrollOverlayFrame:UpdatePosition()
   local topOffset = Core.db.profile.frameHeight - (Utils.TabBarHeight() + 5 + 62)
   self:ClearAllPoints()

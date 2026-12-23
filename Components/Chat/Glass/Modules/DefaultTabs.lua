@@ -1,7 +1,6 @@
 local Core = unpack(select(2, ...).Chat)
 local DefaultTabs = Core:GetModule("DefaultTabs")
 
--- luacheck: push ignore 113
 local C_Timer = C_Timer
 local CreateFrame = CreateFrame
 local FCF_OpenNewWindow = FCF_OpenNewWindow
@@ -10,9 +9,7 @@ local NUM_CHAT_WINDOWS = NUM_CHAT_WINDOWS
 local PlaySound = PlaySound
 local SOUNDKIT = SOUNDKIT
 local UIParent = UIParent
--- luacheck: pop
 
--- The tabs offered, with the chat types each one shows
 local TABS = {
   { name = "Guild", groups = { "GUILD", "OFFICER", "GUILD_ACHIEVEMENT" } },
   { name = "Party", groups = {
@@ -21,16 +18,6 @@ local TABS = {
   } },
 }
 
-----
--- DefaultTabs Module
---
--- The first time you log in with a character, offers to create a Guild and a
--- Party tab, so the chat is organized out of the box. Asked once per
--- character (chat tabs are saved per character), and not at all if the
--- character already has both.
-
--- True if a chat window other than General and Combat Log already shows this
--- tab's chat (or has its name)
 local function HasTab(tab)
   for i = 3, NUM_CHAT_WINDOWS do
     local chatFrame = _G["ChatFrame"..i]
@@ -60,7 +47,6 @@ end
 
 local function CreateTabs(tabs)
   for _, tab in ipairs(tabs) do
-    -- No default chat types: only the ones listed for this tab
     local chatFrame = FCF_OpenNewWindow(tab.name, true)
     if chatFrame then
       local general = _G.DEFAULT_CHAT_FRAME
@@ -70,7 +56,6 @@ local function CreateTabs(tabs)
         elseif _G.ChatFrame_AddMessageGroup then
           _G.ChatFrame_AddMessageGroup(chatFrame, group)
         end
-        -- Moved out of General, so the messages don't show twice
         if general.RemoveMessageGroup then
           general:RemoveMessageGroup(group)
         elseif _G.ChatFrame_RemoveMessageGroup then
@@ -113,11 +98,6 @@ local function CreateDialog(tabs)
     (#tabs > 1 and "tabs" or "tab")..".\n\nThe interface reloads to finish."
   )
 
-  -- Windows made by an addon only become regular game windows after a
-  -- reload; until then the game's chat code could run into errors. Addons
-  -- can't reload the interface, so this is a secure button that runs /reload
-  -- for the player, like a macro. The tabs are created just before, in the
-  -- same click.
   local yes = Core.Components.CreateButton(dialog, "SecureActionButtonTemplate")
   yes:SetText("Create tabs")
   yes:SetPoint("BOTTOMRIGHT", -14, 14)
@@ -127,7 +107,6 @@ local function CreateDialog(tabs)
 
   local created = false
   yes:SetScript("PreClick", function ()
-    -- A click comes as a press and a release: create the tabs only once
     if created or InCombatLockdown() then return end
     created = true
     CreateTabs(tabs)
@@ -145,15 +124,9 @@ local function CreateDialog(tabs)
   return dialog
 end
 
-----
--- Whispers in their own tabs: a new account shows them in General. The first
--- time Glass runs on an account, that game option (Options > Social > New
--- Whispers) is set to "New Tab", and a line in the chat says so. Only once:
--- whoever sets it back keeps it.
 local function WhispersInTabs()
   if Core.db.global.whispersInTabs then return end
   Core.db.global.whispersInTabs = true
-  -- Whisper windows on (Whispers.lua): they set that option themselves
   if Core.db.profile.whisperWindows ~= false then return end
   local GetCVar = C_CVar and C_CVar.GetCVar or _G.GetCVar
   local SetCVar = C_CVar and C_CVar.SetCVar or _G.SetCVar
@@ -174,11 +147,9 @@ function DefaultTabs:OnEnable()
 
   if Core.db.char.defaultTabsOffered then return end
 
-  -- Wait for the game to finish setting up the chat windows
   C_Timer.After(3, function ()
     if InCombatLockdown() or not FCF_OpenNewWindow then return end
 
-    -- Asked once per character, whatever the answer
     Core.db.char.defaultTabsOffered = true
 
     local tabs = MissingTabs()

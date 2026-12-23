@@ -5,7 +5,6 @@ local Whispers = Core:GetModule("Whispers")
 local LSM = Core.Libs.LSM
 local UPDATE_CONFIG = Constants.EVENTS.UPDATE_CONFIG
 
--- luacheck: push ignore 113
 local Ambiguate = Ambiguate
 local C_BattleNet = C_BattleNet
 local C_ChatInfo = C_ChatInfo
@@ -19,7 +18,6 @@ local UIParent = UIParent
 local UnitName = UnitName
 local date = date
 local time = time
--- luacheck: pop
 
 local GetCVar = C_CVar and C_CVar.GetCVar or _G.GetCVar
 local SetCVar = C_CVar and C_CVar.SetCVar or _G.SetCVar
@@ -27,13 +25,13 @@ local SetCVar = C_CVar and C_CVar.SetCVar or _G.SetCVar
 local ASSETS = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Buttons\\"
 local TAB_ASSETS = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Tabs\\"
 
-local MAX_LINES = 50        -- messages kept per conversation
-local MAX_CONVERSATIONS = 20 -- in the list at once; the oldest read one goes
+local MAX_LINES = 50
+local MAX_CONVERSATIONS = 20
 local TITLE_HEIGHT = 22
 local INPUT_HEIGHT = 22
-local FADE_CHECK = 0.1      -- seconds between checks of a window's fade
-local FADED_ALPHA = 0.35    -- an idle window
-local APPEAR_TIME = 0.3     -- seconds a new message takes to slide and fade in
+local FADE_CHECK = 0.1
+local FADED_ALPHA = 0.35
+local APPEAR_TIME = 0.3
 
 local CVARS = { "whisperMode", "bnWhisperMode" }
 
@@ -44,38 +42,18 @@ local EVENTS = {
   CHAT_MSG_BN_WHISPER_INFORM = { bn = true, out = true },
 }
 
-----
--- Whispers Module
---
--- Whispers in their own small windows instead of chat tabs (Options >
--- Messages > Whisper windows, on by default). An envelope at the right end
--- of the tab bar counts the people with something new; a click lists the
--- conversations, and a click on one opens it, with a box to answer in. The
--- windows are Glass' own frames, not the game's chat windows: whisper tabs
--- opened by an addon were "tainted" and made the game's chat code fail.
---
--- The game is set to show whispers inline (Options > Social > New Whispers),
--- so it opens no tabs, and Glass leaves them out of the chat. Turned off, the
--- game option goes back to what it was and whispers stay in the chat.
---
--- In dungeons the game hides the text of messages from addons ("secret"): it
--- still shows in the window, but also stays in the chat, and isn't saved.
-
-local conversations = {} -- key -> conversation
-local order = {}         -- keys, oldest first
-local whisperIDs         -- ChatTypeInfo ids of the whisper lines
+local conversations = {}
+local order = {}
+local whisperIDs
 local windowCount = 0
 local enabled = false
 
 local function Profile() return Core.db.profile end
 
--- The windows in the chat's look (Options > Whispers > Look)
 local function ChatLook()
   return Profile().whisperLook == "chat"
 end
 
--- An option that can be "auto": then what suits the look, the phone chat's
--- or the chat's
 local function Choice(key, boxes, chat)
   local value = Profile()[key]
   if value == nil or value == "auto" then
@@ -92,10 +70,6 @@ function Whispers:Active()
   return enabled
 end
 
-----
--- Lines the chat leaves out: the whisper ones (their chat type id), when the
--- text can be read (secret text stays in the chat too, as it can't be saved).
--- Whispers also in tabs (Options): only General leaves them out.
 function Whispers:ShowsInTab(chatFrame)
   return Profile().whisperTabs and chatFrame and chatFrame ~= _G.DEFAULT_CHAT_FRAME or false
 end
@@ -115,11 +89,6 @@ function Whispers:HidesLine(chatFrame, text, id)
   return whisperIDs[id] == true
 end
 
-----
--- Looks
-
--- The windows' text (Options > Whispers): font, size and outline, each
--- "same as the messages" when not chosen
 local function Font()
   local profile = Profile()
   local name = profile.whisperFont
@@ -148,9 +117,6 @@ local function WhisperColor(bn, out)
   return 1, 0.5, 1
 end
 
--- The names' color, in the envelope's list and the windows (Options): gold,
--- their class, or the whisper color. For your own name (outgoing lines),
--- class is your class and gold a quiet gray.
 local function PersonColor(conversation, outgoing)
   local choice = Choice("whisperNameColor", "gold", "class")
   if choice == "class" then
@@ -174,7 +140,6 @@ local function Hex(r, g, b)
   return string.format("ff%02x%02x%02x", r * 255, g * 255, b * 255)
 end
 
--- A small icon button in the Glass style (icon in gold, dark outline)
 local function IconButton(parent, icon, size)
   local button = CreateFrame("Button", nil, parent)
   button:SetSize(size + 4, size + 4)
@@ -198,19 +163,11 @@ local function IconButton(parent, icon, size)
   return button
 end
 
-----
--- Saved conversations (per character): name, target, Battle.net tag and the
--- last lines, { time, outgoing, text }
-
 local function Saved()
   Core.db.char.whisperConversations = Core.db.char.whisperConversations or {}
   return Core.db.char.whisperConversations
 end
 
--- A Battle.net friend's current account id from their BattleTag (the id and
--- the shown name change every session)
--- The conversation whose title menu is opening (TitleMenu, below), and
--- whether it was opened from the whisper list (it then ends with "Close")
 local titleMenuFor, titleMenuReady, titleMenuClose
 
 local function FindBNetFriend(tag)
@@ -228,8 +185,6 @@ local function BNetTag(bnID)
   return info and Readable(info.battleTag) and info.battleTag or nil
 end
 
--- The name to whisper: as the game gave it, without your own realm (this
--- server doesn't take "Name-YourRealm": "No player named ...")
 local function WhisperTarget(name)
   local realm = _G.GetNormalizedRealmName and _G.GetNormalizedRealmName()
   if realm and realm ~= "" then
@@ -239,24 +194,17 @@ local function WhisperTarget(name)
   return name
 end
 
-----
--- The messages of a window, like a phone chat: what they said on the left in
--- a dark box, what you said on the right in a box tinted with the whisper
--- color. The name on top of the first box of a run, the time small in the
--- box's corner. Newest at the bottom; the mouse wheel goes back.
-
-local VIEW_MAX_LINES = 120   -- messages kept in a window
-local BUBBLE_PART = 0.78     -- widest a box gets, as a part of the window
-local PAD_X, PAD_Y = 7, 4    -- room inside a box
-local GAP = 2                -- between boxes of the same person
-local GROUP_GAP = 7          -- between one person's boxes and the other's
-local TIME_GAP = 8           -- between the text and the time
+local VIEW_MAX_LINES = 120
+local BUBBLE_PART = 0.78
+local PAD_X, PAD_Y = 7, 4
+local GAP = 2
+local GROUP_GAP = 7
+local TIME_GAP = 8
 local SCROLL_STEP = 30
 local BUBBLE_TEXTURE = ASSETS.."whisperBubble"
 
 local ViewMixin = {}
 
--- A number the game may hide in dungeons (from secret text): nil then
 local function Number(value)
   if value == nil or not Readable(value) then return nil end
   return value
@@ -282,8 +230,6 @@ function ViewMixin:SetFont(file, size, flags)
   self:Layout()
 end
 
--- The boxes' colors (Options > Whispers > Phone chat): the whisper color, or
--- one of these, darkened so the text reads on it
 local BUBBLE_COLORS = {
   dark = { r = 0.16, g = 0.16, b = 0.16 },
   black = { r = 0, g = 0, b = 0 },
@@ -295,7 +241,6 @@ local BUBBLE_COLORS = {
 }
 local BUBBLE_DIM = 0.3
 
--- side: "left" (theirs) or "right" (yours)
 local function BubbleColor(side)
   local profile = Profile()
   local choice
@@ -313,7 +258,6 @@ local function BubbleColor(side)
   return color.r * k, color.g * k, color.b * k
 end
 
--- Rounded corners that keep their size whatever the box's size, or square
 local function BubbleShape(line)
   local square = Profile().whisperBubbleShape == "square"
   if line.square == square then return end
@@ -332,13 +276,12 @@ local function BubbleShape(line)
   end
 end
 
--- Links whose tooltip Glass opens itself (OnHyperlinkClick below)
 local TOOLTIP_LINKS = {
   item = true, spell = true, enchant = true, achievement = true, quest = true,
   currency = true, talent = true,
 }
 
-local ShowHidden -- (below)
+local ShowHidden
 
 local function NewLine(view)
   local line = CreateFrame("Frame", nil, view.content)
@@ -357,18 +300,13 @@ local function NewLine(view)
   line.time:SetPoint("BOTTOMRIGHT", -PAD_X, PAD_Y - 1)
   line.time:SetTextColor(0.6, 0.6, 0.6)
   SetFonts(view, line)
-  -- Item and player links in the messages
   line:SetHyperlinksEnabled(true)
   line:SetScript("OnHyperlinkClick", function (_, link, text, button)
-    -- A web link: the copy window (the game can't open it)
     local url = Readable(link) and type(link) == "string" and link:match("^glassurl:(.+)$")
     if url then
       Core:Dispatch(Constants.ACTIONS.OpenCopy({ title = "GonkastUI Chat: Copy link", text = url, height = 140 }))
       return
     end
-    -- Items, spells, recipes, etc: their tooltip opened here (shift-click:
-    -- into the chat's edit box). The game's own handling (SetItemRef), called
-    -- by an addon, runs into functions only the game may call and was blocked.
     local kind = Readable(link) and type(link) == "string" and link:match("^(%a+):")
     if kind and TOOLTIP_LINKS[kind] then
       if _G.IsModifiedClick() and _G.HandleModifiedItemClick then
@@ -377,7 +315,7 @@ local function NewLine(view)
       end
       local tooltip = _G.ItemRefTooltip
       if tooltip:IsShown() and tooltip.glassLink == link then
-        tooltip:Hide() -- (a second click closes it, like in the chat)
+        tooltip:Hide()
         return
       end
       tooltip.glassLink = link
@@ -385,12 +323,8 @@ local function NewLine(view)
       if pcall(tooltip.SetHyperlink, tooltip, link) then tooltip:Show() else tooltip:Hide() end
       return
     end
-    -- "[Show Message]" of one the game hid as inappropriate
     if ShowHidden and ShowHidden(link) then return end
-    -- A community invite: the Communities window (see Hyperlinks.lua)
     if Core:GetModule("Hyperlinks").OpenClubTicket(link) then return end
-    -- (with the chat window, as the chat passes it: some links, like a
-    -- profession's, need it to open)
     local ok, problem = pcall(_G.SetItemRef, link, text, button, _G.DEFAULT_CHAT_FRAME)
     if not ok and Readable(problem) then
       print("|cffdfba69GonkastUI Chat|r: this link couldn't open here:", tostring(problem))
@@ -398,15 +332,12 @@ local function NewLine(view)
   end)
   line:SetScript("OnHyperlinkEnter", function (self, link)
     if not Readable(link) or type(link) ~= "string" then return end
-    -- (only links with a tooltip: asked for a profession's, the game opens
-    -- the profession window)
     local kind = link:match("^(%a+):")
     if not (kind and TOOLTIP_LINKS[kind]) then return end
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
     if not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then GameTooltip:Hide() end
   end)
   line:SetScript("OnHyperlinkLeave", function () GameTooltip:Hide() end)
-  -- Right click on a message: "Copy", the copy window with its words (as
   line:EnableMouse(true)
   line:SetScript("OnMouseUp", function (self, button)
     if button ~= "RightButton" or not _G.MenuUtil then return end
@@ -420,8 +351,6 @@ local function NewLine(view)
       end)
     end)
   end)
-  -- A new message sent or received fades in while the messages glide up to
-  -- make room (the view's slide). Played backwards, so it ends at full.
   line.appear = line:CreateAnimationGroup()
   local fade = line.appear:CreateAnimation("Alpha")
   fade:SetFromAlpha(1)
@@ -431,8 +360,6 @@ local function NewLine(view)
   return line
 end
 
--- message: { text, r, g, b, side = "left" (theirs), "right" (yours) or
--- "center" (a note), name, nameR, nameG, nameB, time }
 function ViewMixin:AddMessage(message)
   local line
   if #self.lines >= VIEW_MAX_LINES then
@@ -440,11 +367,9 @@ function ViewMixin:AddMessage(message)
   else
     line = table.remove(self.spare) or NewLine(self)
   end
-  line.appear:Stop() -- (a reused line could still be playing it)
+  line.appear:Stop()
   local side = message.side or "left"
   line.side = side
-  -- The first box of a run of the same person's: their name on top, and a
-  -- little more room above it
   local previous = self.lines[#self.lines]
   line.first = not previous or previous.side ~= side
   line.text:SetText(message.text)
@@ -456,8 +381,6 @@ function ViewMixin:AddMessage(message)
   line.time:SetText(message.time or "")
   line.time:SetShown(message.time ~= nil and side ~= "center")
 
-  -- "Same as the chat" look: the chat's fading background instead of a box
-  -- (drawn in Layout, it depends on the width)
   local chatLook = side == "chat"
   line.bg:SetShown(not chatLook)
   if line.leftBg and not chatLook then
@@ -480,12 +403,9 @@ function ViewMixin:AddMessage(message)
   end
   line:Show()
   table.insert(self.lines, line)
-  self.scroll = 0 -- back to the newest
+  self.scroll = 0
   self:Layout()
-  -- (the phone chat look only: the chat's look stays like the chat)
   if message.animate and not chatLook and line:IsVisible() then
-    -- All the messages start one box lower and glide up to their place:
-    -- played backwards, the slide eases out and ends where Layout put them
     self.slide:Stop()
     self.slideMove:SetOffset(0, -(line.room or 0))
     self.slide:Play(true)
@@ -505,7 +425,6 @@ function ViewMixin:Clear()
   self:Layout()
 end
 
--- Sizes each box to its text and stacks them up from the bottom
 function ViewMixin:Layout()
   local viewWidth = Number(self:GetWidth()) or 300
   local viewHeight = Number(self:GetHeight()) or 150
@@ -524,9 +443,6 @@ function ViewMixin:Layout()
   end
   self.total = y
   self.scroll = math.max(0, math.min(self.scroll or 0, y - viewHeight))
-  -- A message cut by the top of the window down to a sliver (its box's lower
-  -- edge only) looked like a stray line under the title: hidden until more
-  -- of it shows
   for _, line in ipairs(self.lines) do
     local bottom = line.bottom - self.scroll
     local top = bottom + (Number(line:GetHeight()) or 0)
@@ -539,15 +455,12 @@ function ViewMixin:Layout()
   self.content:SetHeight(math.max(1, y))
 end
 
--- A line in the chat's look: across the whole window, its background fading
--- out at the ends like the chat's messages. Returns the room it takes.
 function ViewMixin:LayoutChatLine(line, viewWidth, size, y)
   local profile = Profile()
   local padX = Constants.TEXT_XPADDING
   local padY = math.floor(size * (profile.messageLinePadding or 0.25) + 0.5)
   local text = line.text
   text:SetJustifyH("LEFT")
-  -- The chat's shadow and line spacing
   text:SetShadowColor(0, 0, 0, 1)
   text:SetShadowOffset(1, -1)
   text:SetSpacing(profile.messageLeading or 3)
@@ -568,7 +481,6 @@ function ViewMixin:LayoutChatLine(line, viewWidth, size, y)
   return height
 end
 
--- A box (the phone chat look). Returns the room it takes.
 function ViewMixin:LayoutBox(line, maxBox, size, y)
   do
     local text, name, time = line.text, line.name, line.time
@@ -578,8 +490,6 @@ function ViewMixin:LayoutBox(line, maxBox, size, y)
     local nameWidth = name:IsShown() and (Width(name) or 0) or 0
     local nameHeight = name:IsShown() and size + 2 or 0
 
-    -- The text on one line with the time after it, if it fits; otherwise
-    -- wrapped to the widest box, the time under its last line
     local maxText = maxBox - PAD_X * 2
     local textWidth = Width(text)
     local timeRoom = timeWidth > 0 and (timeWidth + TIME_GAP) or 0
@@ -593,7 +503,6 @@ function ViewMixin:LayoutBox(line, maxBox, size, y)
       inner = maxText
     end
     inner = math.min(maxText, math.ceil(inner) + 1)
-    -- (secret text: about two lines)
     local textHeight = Number(text:GetStringHeight()) or size * 2.4
     local height = PAD_Y * 2 + nameHeight + textHeight
     if not oneLine and timeWidth > 0 then height = height + size - 2 end
@@ -619,27 +528,21 @@ local function CreateView(parent)
   view.lines, view.spare, view.scroll = {}, {}, 0
   view:SetClipsChildren(true)
   view.content = CreateFrame("Frame", nil, view)
-  -- New messages: the slide up (AddMessage)
   view.slide = view.content:CreateAnimationGroup()
   view.slideMove = view.slide:CreateAnimation("Translation")
   view.slideMove:SetDuration(APPEAR_TIME)
   view.slideMove:SetSmoothing("IN")
   view:EnableMouseWheel(true)
   view:SetScript("OnMouseWheel", function (self, delta)
-    -- Up: older messages
     self.scroll = (self.scroll or 0) + delta * SCROLL_STEP
     self:Layout()
   end)
-  -- (a new size: the boxes wrap again; only while it changes)
   view:SetScript("OnSizeChanged", function (self) self:Layout() end)
   return view
 end
 
-----
--- Window
-
 local Show, Hide, Layout, Remove, ApplyBackground
-local One = {} -- one window with tabs (below)
+local One = {}
 
 local function UpdateFade(conversation, elapsed)
   local window = conversation.window
@@ -675,7 +578,6 @@ local function SendWhisper(conversation, message)
     end
   else
     local target = WhisperTarget(conversation.target)
-    -- In combat in instances the game stops addons from sending chat (it
     local Locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
     if Locked and Locked() then
       local ChatUtil = _G.ChatFrameUtil
@@ -706,8 +608,6 @@ local function ApplyFonts(window)
   window.placeholder:SetFont(file, size, flags)
 end
 
--- The windows' background (Options > Whispers > Windows): its look, color
--- and how dark it is
 local BACKGROUND_COLORS = {
   dark = Constants.COLORS.codGray,
   black = { r = 0, g = 0, b = 0 },
@@ -715,14 +615,13 @@ local BACKGROUND_COLORS = {
   blue = { r = 0.05, g = 0.07, b = 0.12 },
   purple = { r = 0.1, g = 0.06, b = 0.11 },
 }
-local FADE_EDGE = 24 -- the soft edges of the "Fading edges" look
+local FADE_EDGE = 24
 
-local BAND_ALPHA = 0.35 -- the tabs' band: black over the background
-local BAND_FOOT = 8     -- how far below the title it fades out
+local BAND_ALPHA = 0.35
+local BAND_FOOT = 8
 
 function ApplyBackground(window)
   local profile = Profile()
-  -- (the chat's look: no box around it, like the chat)
   local style = Choice("whisperWindowStyle", "rounded", "none")
   local color = BACKGROUND_COLORS[profile.whisperWindowColor or "dark"] or BACKGROUND_COLORS.dark
   local alpha = WindowOpacity()
@@ -749,8 +648,6 @@ function ApplyBackground(window)
       end
     end
   elseif style == "fade" then
-    -- Soft all around: solid in the middle, fading out a little past the
-    -- window's edges, so no hard line shows anywhere
     bg:ClearAllPoints()
     bg:SetPoint("TOPLEFT", -FADE_EDGE / 2, FADE_EDGE / 2)
     bg:SetPoint("BOTTOMRIGHT", FADE_EDGE / 2, -FADE_EDGE / 2)
@@ -766,7 +663,6 @@ function ApplyBackground(window)
     bg:SetColorTexture(color.r, color.g, color.b, alpha)
   end
 
-  -- The tabs' band: the same shape, black
   for _, band in ipairs(window.bandParts or {}) do
     band:ClearAllPoints()
     if style == "fade" then
@@ -795,8 +691,6 @@ function ApplyBackground(window)
   end
 end
 
--- The messages' room in the window: up to its edges in the chat's look,
--- like the chat's lines
 local function PlaceMessages(window, messages)
   messages = messages or window.messages
   local inset = Profile().whisperLook == "chat" and 0 or 8
@@ -805,8 +699,6 @@ local function PlaceMessages(window, messages)
   messages:SetPoint("BOTTOMRIGHT", -inset, INPUT_HEIGHT + 12)
 end
 
--- The box to answer in, with the main chat's edit box look (Options > Edit
--- box: Minimal, Solid or Framed, and its opacity), in the whisper color
 local INPUT_SHAPES = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Tabs\\"
 local INPUT_LINE_ALPHA = 0.8
 
@@ -868,8 +760,6 @@ local function StyleInput(window)
   input.frameBorder:SetVertexColor(r, g, b, 0.9)
 end
 
--- The character to look up with "Who": the person's name without the realm,
--- or for a Battle.net friend, the character they play in WoW (nil if none)
 local function WhoName(conversation)
   local name = conversation.target
   if conversation.bn then
@@ -885,10 +775,6 @@ local function WhoName(conversation)
   return (name:match("^([^%-]+)")) or name
 end
 
--- The menu opened from a whisper window's title (the game's menu for that
--- person): "Who" added at the bottom, and "Copy Character Name" opens the
--- Glass copy window (the game blocks the clipboard from an addon's menu).
--- Menus opened anywhere else are left as they are.
 local function TitleMenu(_, rootDescription, contextData)
   local conversation = titleMenuFor
   if not conversation or not rootDescription.CreateButton then return end
@@ -912,16 +798,12 @@ local function TitleMenu(_, rootDescription, contextData)
       friendList.SendWho('n-"'..who..'"')
     end)
   end
-  -- From the whisper list: closing the conversation, last
   if titleMenuClose then
     if rootDescription.CreateDivider then rootDescription:CreateDivider() end
     rootDescription:CreateButton("Close conversation", function () Remove(conversation) end)
   end
 end
 
--- The game's menu for the person of a conversation (invite, add friend...),
--- as when right clicking their name in the chat; from the whisper list it
--- ends with "Close conversation"
 local function PersonMenu(conversation, fromList)
   local link
   if conversation.bn then
@@ -932,12 +814,10 @@ local function PersonMenu(conversation, fromList)
   elseif conversation.target then
     link = "player:"..conversation.target
   end
-  -- With their last message, the game adds "Report Player" (as in the chat)
   if link and conversation.lineID then
     link = link..":"..conversation.lineID..(conversation.bn and ":BN_WHISPER:" or ":WHISPER:")..(conversation.target or conversation.name or "")
   end
   if not link then
-    -- (no one to make the game's menu for: only closing, from the list)
     local MenuUtil = _G.MenuUtil
     if fromList and MenuUtil and MenuUtil.CreateContextMenu then
       MenuUtil.CreateContextMenu(UIParent, function (_, rootDescription)
@@ -946,7 +826,6 @@ local function PersonMenu(conversation, fromList)
     end
     return
   end
-  -- (marked while it opens: Glass adds "Who" to it, see TitleMenu)
   titleMenuFor, titleMenuClose = conversation, fromList
   pcall(_G.SetItemRef, link, conversation.name or "", "RightButton")
   titleMenuFor, titleMenuClose = nil, nil
@@ -961,14 +840,9 @@ local function SetupTitleMenu()
   end
 end
 
--- Shift-click links (items, quests, professions...) go into the whisper
--- window being typed in, as they go into the chat's box: the game only
--- knows its own boxes, so its link insertion is followed and, while a reply
--- box has the keys, the link is written there too
 local typingIn, lastLink, lastLinkAt
 local function InsertIntoReply(link)
   if not (typingIn and typingIn:HasFocus() and type(link) == "string") then return end
-  -- (the game's two ways in can both run for one click: once)
   local now = GetTime()
   if link == lastLink and lastLinkAt == now then return end
   lastLink, lastLinkAt = link, now
@@ -997,7 +871,6 @@ local function CreateWindow(conversation)
 
   local saved = Profile().whisperWindow
   window:SetSize(saved and saved.width or 360, saved and saved.height or 200)
-  -- The others open a little lower and to the right, not on top of each other
   local shift = 20 * ((windowCount - 1) % 5)
   if saved and saved.point then
     window:SetPoint(saved.point, UIParent, saved.relativePoint or saved.point, (saved.x or 0) + shift, (saved.y or 0) - shift)
@@ -1005,17 +878,13 @@ local function CreateWindow(conversation)
     window:SetPoint("BOTTOMLEFT", _G.GonkGlassFrame or UIParent, "TOPLEFT", 20 + shift, 40 - shift)
   end
 
-  -- Background (Options), and a thin gold line under the title
   window.bg = window:CreateTexture(nil, "BACKGROUND")
   window.bg:SetAllPoints()
-  -- (with the tabs: the background again, darker, cut at the title's foot:
-  -- the tabs apart from the messages, with the window's own edges. Below
-  -- the title it fades out in thin steps, each the same shape too)
   window.bandFrame = CreateFrame("Frame", nil, window)
   window.bandFrame:SetAllPoints()
   window.bandFrame:Hide()
   window.bandParts = {}
-  local steps = BAND_FOOT / 2 -- (2 high each: at small UI scales 1 is under a pixel)
+  local steps = BAND_FOOT / 2
   for step = 0, steps do
     local clip = CreateFrame("Frame", nil, window.bandFrame)
     clip:SetClipsChildren(true)
@@ -1039,11 +908,9 @@ local function CreateWindow(conversation)
   window.line:SetHeight(1)
   window.line:SetPoint("TOPLEFT", 0, -TITLE_HEIGHT)
   window.line:SetPoint("TOPRIGHT", 0, -TITLE_HEIGHT)
-  -- (in the whisper color: pink, or blue for a Battle.net friend)
   local lr, lg, lb = WhisperColor(conversation.bn, false)
   window.line:SetGradient("HORIZONTAL", _G.CreateColor(lr, lg, lb, 0.6), _G.CreateColor(lr, lg, lb, 0))
 
-  -- Title: the name; dragging it moves the window
   local titleBar = CreateFrame("Frame", nil, window)
   window.titleBar = titleBar
   titleBar:SetPoint("TOPLEFT")
@@ -1058,8 +925,6 @@ local function CreateWindow(conversation)
     window:StopMovingOrSizing()
     SavePosition(window)
   end)
-  -- Right click: the game's menu for that person (invite, add friend...),
-  -- as when right clicking their name in the chat
   titleBar:SetScript("OnMouseUp", function (_, button)
     if button ~= "RightButton" then return end
     PersonMenu(conversation)
@@ -1082,12 +947,10 @@ local function CreateWindow(conversation)
   minimize:SetScript("OnClick", function () Hide(conversation) end)
   window.minimize = minimize
 
-  -- Messages
   local messages = CreateView(window)
   PlaceMessages(window, messages)
   window.messages = messages
 
-  -- The box to answer in: Enter sends and keeps it open for the next line
   local input = CreateFrame("EditBox", nil, window)
   input:SetPoint("BOTTOMLEFT", 6, 6)
   input:SetPoint("BOTTOMRIGHT", -20, 6)
@@ -1126,20 +989,15 @@ local function CreateWindow(conversation)
     end
     SendWhisper(conversation, text)
     self:SetText("")
-    -- (sent: the keys move you again; click the box to write more)
     self:ClearFocus()
   end)
   window.input = input
 
-  -- (typing starts only with a click on the reply box itself)
-
-  -- Resize corner
   local resize = IconButton(window, "buttonResize", 12)
   resize:SetPoint("BOTTOMRIGHT", -2, 2)
   resize:SetScript("OnMouseDown", function ()
     if not One.Locked() then window:StartSizing("BOTTOMRIGHT") end
   end)
-  -- (Options > Lock the window: no resize corner)
   resize:SetShown(not One.Locked())
   window.resize = resize
   resize:SetScript("OnMouseUp", function ()
@@ -1149,9 +1007,6 @@ local function CreateWindow(conversation)
 
   window:SetScript("OnUpdate", function (_, elapsed) UpdateFade(conversation, elapsed) end)
 
-  -- Stays open until you minimize or close it: not in the game's list of
-  -- windows Escape closes, which the game also closes by itself (a map,
-  -- a loading screen...)
   window:SetScript("OnHide", function ()
     input:ClearFocus()
     if conversation.window == window and conversation.bubble then Layout() end
@@ -1167,8 +1022,6 @@ local function Title(conversation)
   return conversation.name or "?"
 end
 
--- One line in the window
--- The text's color (Options): the whisper color, or one for every line
 local TEXT_COLORS = {
   white = { r = 1, g = 1, b = 1 },
   silver = { r = 0.78, g = 0.78, b = 0.8 },
@@ -1185,10 +1038,6 @@ local function TextColor(conversation, entry)
   return WhisperColor(conversation.bn, entry.out)
 end
 
--- Links in their colors, as the chat shows them: an item in its quality's,
--- a quest in its difficulty's (whispers bring them without a color, and the
--- message's own color covered them). An item the game doesn't know yet is
--- asked for: colored the next time the window fills.
 local function LinkColor(kind, data)
   if kind == "item" then
     local itemID = tonumber(data:match("^(%d+)"))
@@ -1221,7 +1070,6 @@ local function ColorLinks(text)
   return ok and colored or text
 end
 
--- animate: a new message (not the lines filled in again)
 local function AddToWindow(conversation, entry, animate)
   local window = conversation.window
   if not window then return end
@@ -1236,9 +1084,6 @@ local function AddToWindow(conversation, entry, animate)
   if style == "hm" or style == "hms" then
     message.time = date(style == "hms" and "%H:%M:%S" or "%H:%M", entry.time or time())
   end
-  -- The chat's look (Options): the line as the chat writes it, "[Name]
-  -- whispers: text" or "To [Name]: text", in the whisper color, the name in
-  -- their class color, with the chat's timestamps
   if Profile().whisperLook == "chat" then
     message.side = "chat"
     local text = ColorLinks(entry.text)
@@ -1255,22 +1100,18 @@ local function AddToWindow(conversation, entry, animate)
       end
       pattern = pattern or (entry.out and "To %s: " or "%s whispers: ")
       local stamp = message.time and ("|cff808080"..message.time.."|r ") or ""
-      -- (Show names off: the text alone)
       local who = Profile().whisperShowNames == false and "" or pattern:format(name)
       message.text = stamp..who..text
     end
     message.name, message.time = nil, nil
   end
-  -- Web links clickable, like in the chat
   message.text = Core:GetModule("TextProcessing"):Linkify(message.text)
   window.messages:AddMessage(message)
 end
 
--- All the lines again, in the current look (after a change in Options)
 local function FillWindow(conversation)
   conversation.window.title:SetTextColor(PersonColor(conversation, false))
   conversation.window.messages:Clear()
-  -- What was said before
   local lines = conversation.earlier or {}
   if #lines > 0 then
     local gray = 0.5
@@ -1280,10 +1121,6 @@ local function FillWindow(conversation)
   for _, entry in ipairs(conversation.session) do AddToWindow(conversation, entry) end
 end
 
--- "[Show Message]" clicked: the game gives the message's real text, and only
--- changes its own chat with it. The lines from before a /reload too, while the
--- game still has them: their number must be of a message of that person's
--- (after a restart it can be another message).
 local function StillTheirs(conversation, id)
   if conversation.bn or not (C_ChatInfo.IsValidChatLine and C_ChatInfo.GetChatLineSenderName) then return false end
   local ok, valid = pcall(C_ChatInfo.IsValidChatLine, id)
@@ -1316,7 +1153,6 @@ function ShowHidden(link)
       if not ok or type(text) ~= "string" then return false end
       if Readable(text) and (text == "" or text:find(mark)) then return false end
       Replace(conversation.session, text)
-      -- (the earlier ones are the saved ones: not secret text)
       if Readable(text) then
         Replace(conversation.earlier, text)
         if conversation.saved then Replace(conversation.saved.lines, text) end
@@ -1336,17 +1172,11 @@ local function EnsureWindow(conversation)
   return conversation.window
 end
 
-----
--- One window (Options): the whisper windows share one place, one shown at a
--- time, with a row of tabs in place of its title: one for each conversation
--- listed. Each keeps its own messages and what was being typed in it. A new
--- whisper lights its tab, and never changes the one being read.
-
 local TAB_PADDING = 8
-local TAB_CLOSE = 14      -- room for the x of a tab
+local TAB_CLOSE = 14
 local TAB_MAX_NAME = 130
-local TAB_GLOW_ROOM = 8   -- room under the title for the tabs' glow
-local TAB_SLIDE = 0.18    -- seconds the line under the name takes to move
+local TAB_GLOW_ROOM = 8
+local TAB_SLIDE = 0.18
 local strip
 local tabs = {}
 
@@ -1354,7 +1184,6 @@ function One.On()
   return Profile().whisperOneWindow and true or false
 end
 
--- Options > Lock the window: only with the one window
 function One.Locked()
   return Profile().whisperLocked and One.On() or false
 end
@@ -1366,19 +1195,15 @@ function One.ApplyLock()
   end
 end
 
--- The window is open (on whichever tab)
 function One.Open()
   local active = One.active
   return One.On() and active and active.window and active.window:IsShown() and active or nil
 end
 
--- A window's title, or the tabs
 function One.ApplyMode(window)
   local on = One.On()
   window.title:SetShown(not on)
   window.close:SetShown(not on)
-  -- (with the tabs, no line under the title: the tabs' own line and glow
-  -- are enough)
   window.line:SetShown(not on)
   window.bandOn = on
   window.bandFrame:SetShown(on and window.bg:IsShown())
@@ -1390,8 +1215,6 @@ function One.ApplyMode(window)
   end
 end
 
--- Tabs with something new out of sight: how many, by the minimize button (a
--- click goes to the first)
 local function UpdateMore()
   local from, room = strip:GetHorizontalScroll(), strip:GetWidth() or 0
   local count, first = 0, nil
@@ -1410,8 +1233,6 @@ local function UpdateMore()
     strip.more.text:SetText("+"..count)
     strip.more.text:SetTextColor(WhisperColor(first.conversation.bn, false))
   end
-  -- (more tabs than room: the arrow with the list of all of them. Measured
-  -- against the whole room, so showing it doesn't change the answer)
   local window = strip:GetParent()
   local whole = (window and window.GetWidth and window:GetWidth() or 0) - 28
   local overflow = (strip.content:GetWidth() or 0) > whole + 1
@@ -1422,8 +1243,6 @@ local function UpdateMore()
   if strip.right ~= right then
     strip.right = right
     strip:SetPoint("TOPRIGHT", right, 0)
-    -- (the selected tab, at that end, isn't left cut: the room it will
-    -- have, as the strip's own width is only updated a moment later)
     local selected = strip.selected
     local after = whole + 26 + right
     if selected and selected:IsShown() then
@@ -1435,7 +1254,6 @@ local function UpdateMore()
   end
 end
 
--- The wheel over the tabs, and the selected one brought into sight
 local function ScrollTabs(value)
   local window = strip:GetParent()
   local room = window and window.GetWidth and (window:GetWidth() - 2 + (strip.right or -26)) or strip:GetWidth() or 0
@@ -1467,7 +1285,6 @@ local function NewTab(i)
   tab.name:SetPoint("LEFT", TAB_PADDING, 0)
   tab.name:SetJustifyH("LEFT")
   tab.name:SetWordWrap(false)
-  -- (something new: the tabs' alert under the name, breathing slowly)
   tab.alert = CreateFrame("Frame", nil, tab)
   tab.alert:SetHeight(2)
   tab.alert:SetPoint("BOTTOM", tab.name, "BOTTOM", 0, -4)
@@ -1509,7 +1326,6 @@ local function NewTab(i)
       Show(tab.conversation)
     end
   end)
-  -- (dragged: the window moves)
   tab:SetScript("OnDragStart", function ()
     local active = One.Open()
     if active and not One.Locked() then active.window:StartMoving() end
@@ -1539,7 +1355,6 @@ local function CreateStrip()
     if self.tab then Show(self.tab.conversation) end
   end)
   strip.more:Hide()
-  -- The arrow: a list of every conversation, to pick one out of sight
   strip.list = IconButton(strip, "buttonScrollDown", 12)
   strip.list:SetSize(18, TITLE_HEIGHT)
   strip.list:SetPoint("TOPLEFT", strip, "TOPRIGHT", 0, 0)
@@ -1568,8 +1383,6 @@ local function CreateStrip()
   strip:SetScript("OnMouseWheel", function (self, delta) ScrollTabs(self:GetHorizontalScroll() - delta * 80) end)
   strip:SetScript("OnSizeChanged", function (self)
     ScrollTabs(self:GetHorizontalScroll())
-    -- (the window resized: the open tab stays in sight. Not when only the
-    -- arrow or the count came or went, which would undo the wheel)
     local window = self:GetParent()
     local width = window and window:GetWidth()
     if width == self.windowWidth then return end
@@ -1590,7 +1403,6 @@ local function CreateStrip()
   strip.mover = CreateFrame("Frame", nil, strip)
 end
 
--- The tabs, as they are now
 function One.Refresh()
   local active = One.Open()
   if not active then
@@ -1605,9 +1417,6 @@ function One.Refresh()
     strip:SetPoint("TOPLEFT", 2, 0)
     strip.right = -26
     strip:SetPoint("TOPRIGHT", strip.right, 0)
-    -- (taller than the title, down over the gold line: the tabs' glow under
-    -- the names is cut at the strip's edge. The wheel and clicks only on
-    -- the title)
     strip:SetHeight(TITLE_HEIGHT + TAB_GLOW_ROOM)
     strip:SetHitRectInsets(0, 0, 0, TAB_GLOW_ROOM)
     strip:SetFrameLevel(window.titleBar:GetFrameLevel() + 2)
@@ -1665,7 +1474,6 @@ function One.Refresh()
   strip.content:SetWidth(math.max(1, x))
   ScrollTabs(strip:GetHorizontalScroll())
 
-  -- The line under the selected name slides to it, as in the chat's tabs
   strip.line:SetShown(selected ~= nil)
   if selected then
     strip.line:SetVertexColor(WhisperColor(active.bn, false))
@@ -1682,7 +1490,6 @@ function One.Refresh()
     if last ~= active then
       strip.shownFor = active
       local left, right = selected.x, selected.x + selected:GetWidth()
-      -- (the room the strip will have: its width is updated a moment later)
       local from, room = strip:GetHorizontalScroll(), window:GetWidth() - 2 + (strip.right or -26)
       if left < from then
         ScrollTabs(left)
@@ -1694,8 +1501,6 @@ function One.Refresh()
   UpdateMore()
 end
 
--- The window goes to this conversation: in the place, and as big as, the
--- one it takes over from
 function One.Switch(conversation)
   local previous = One.active
   if previous == conversation then return end
@@ -1720,7 +1525,6 @@ function One.Switch(conversation)
   end
 end
 
--- The tab to go to when this one closes: the next one, else the one before
 function One.Neighbour(conversation)
   for i, key in ipairs(order) do
     if key == conversation.key then
@@ -1729,7 +1533,6 @@ function One.Neighbour(conversation)
   end
 end
 
--- The option turned on or off
 function One.Toggle()
   One.active = nil
   if strip then strip:Hide() end
@@ -1754,19 +1557,13 @@ function One.Toggle()
   end
 end
 
-----
--- The envelope: one small icon at the right end of the tab bar, fading with
--- it, with how many people wrote something new. A click lists the
--- conversations (name and their last line); a click on one opens it.
-
 local ROW_HEIGHT = 18
-local LIST_MAX_NAME = 160 -- longest a name gets in the list before "..."
-local LIST_HIDE_AFTER = 1.5 -- seconds with the mouse away before the list closes
+local LIST_MAX_NAME = 160
+local LIST_HIDE_AFTER = 1.5
 
 local envelope, list
 local rows = {}
 
--- The person's color: their class, or the Battle.net blue
 local function NameColor(conversation)
   if conversation.bn then
     local info = _G.ChatTypeInfo and _G.ChatTypeInfo.BN_WHISPER
@@ -1786,7 +1583,6 @@ local function UnreadCount()
   return count
 end
 
--- The tab bar shows for a few seconds, like for a guild or party message
 local function RevealTabBar()
   local tabBar = Core:GetModule("UIManager").dock
   if not tabBar or (tabBar.state and tabBar.state.mouseOver) then return end
@@ -1817,8 +1613,6 @@ local function Row(i)
   row.name:SetJustifyH("LEFT")
   row.name:SetWordWrap(false)
   TextFont(row.name)
-  -- Someone with something new: the tabs' alert under the name (a line
-  -- fading out at its ends, a soft glow around it), quieter, breathing slowly
   row.alert = CreateFrame("Frame", nil, row)
   row.alert:SetHeight(2)
   row.alert:SetPoint("TOP", row.name, "BOTTOM", 0, 1)
@@ -1848,7 +1642,6 @@ local function Row(i)
       PersonMenu(conversation, true)
     else
       list:Hide()
-      -- (open, not typing yet: click the reply box to write)
       Show(conversation)
     end
   end)
@@ -1860,15 +1653,12 @@ local function FillList()
   if not list then return end
   local shown = 0
   local widest = 0
-  -- Newest first
   for i = #order, 1, -1 do
     local conversation = conversations[order[i]]
     if conversation then
       shown = shown + 1
       local row = Row(shown)
       row.conversation = conversation
-      -- Names only, in the color chosen in Options (a little brighter for someone
-      -- with something new, the alert in the whisper color under the name)
       local wr, wg, wb = WhisperColor(conversation.bn, false)
       local r, g, b = PersonColor(conversation, false)
       row.name:SetTextColor(r, g, b, conversation.unread and 1 or 0.75)
@@ -1891,7 +1681,6 @@ local function FillList()
   end
   for i = shown + 1, #rows do rows[i]:Hide() end
   list:SetHeight(12 + shown * ROW_HEIGHT)
-  -- As wide as the longest name, with room for the dot
   list:SetWidth(widest + 32)
   if shown == 0 then list:Hide() end
 end
@@ -1911,13 +1700,10 @@ local function CreateList()
   list.line:SetHeight(1)
   list.line:SetPoint("TOPLEFT")
   list.line:SetPoint("TOPRIGHT")
-  -- (in the whisper color, like the windows' line)
   local lr, lg, lb = WhisperColor(false, false)
   list.line:SetGradient("HORIZONTAL", _G.CreateColor(lr, lg, lb, 0), _G.CreateColor(lr, lg, lb, 0.6))
-  -- Closes by itself once the mouse is away for a moment
   list:SetScript("OnShow", function (self) self.away = 0 end)
   list:SetScript("OnUpdate", function (self, elapsed)
-    -- (kept while a person's menu from it is open)
     local manager = _G.Menu and _G.Menu.GetManager and _G.Menu.GetManager()
     if self:IsMouseOver() or envelope:IsMouseOver() or (manager and manager.GetOpenMenu and manager:GetOpenMenu()) then
       self.away = 0
@@ -1930,8 +1716,6 @@ local function CreateList()
   list:Hide()
 end
 
--- The envelope's color when there's nothing new (Options); with news it
--- takes the whisper color and pulses
 local ICON_COLORS = {
   white = { r = 1, g = 1, b = 1 },
   silver = { r = 0.75, g = 0.75, b = 0.78 },
@@ -1950,12 +1734,9 @@ local ICONS = {
   bubbles = "buttonWhisperBubbles",
 }
 
--- Where the envelope sits (Options), plus a fine adjustment in pixels. It
--- stays in the tab bar's frame wherever it is, so it fades with it.
 local function PlaceEnvelope()
   if not envelope then return end
   local size = Profile().whisperIconSize or 20
-  -- Which icon (Options): the envelope, a speech bubble, or two
   local art = ICONS[Profile().whisperIconStyle or "envelope"] or ICONS.envelope
   envelope.icon:SetTexture(ASSETS..art)
   envelope.outline:SetTexture(ASSETS..art.."Outline")
@@ -1974,7 +1755,6 @@ local function PlaceEnvelope()
   envelope.count:ClearAllPoints()
   local leftSide = where == "barLeft" or where == "aboveLeft"
   if leftSide then
-    -- (the number on the icon's left, toward the outside)
     envelope.outline:SetPoint("RIGHT", -2, 0)
     envelope.count:SetPoint("RIGHT", envelope.icon, "LEFT", -3, 0)
   else
@@ -1990,8 +1770,6 @@ local function PlaceEnvelope()
   elseif where == "barLeft" then
     envelope:SetPoint("RIGHT", tabBar, "LEFT", -4 + x, y)
   elseif where == "aboveRight" or where == "aboveLeft" then
-    -- Above the tab bar when it's on top (above the chat's top it sat over
-    -- the tabs), otherwise above the chat
     local over = Utils.TabBarAtBottom() and chat or tabBar
     if where == "aboveRight" then
       envelope:SetPoint("BOTTOMRIGHT", over, "TOPRIGHT", x, 4 + y)
@@ -2023,8 +1801,6 @@ local function UpdateEnvelope()
     envelope.glow:Hide()
     envelope.icon:SetAlpha(1)
   end
-  -- (Options: kept on screen while unread, out of the tab bar that fades
-  -- and hides; put back in it once read)
   local tabBar = envelope.tabBar
   local keep = count > 0 and Profile().whisperIconKeep ~= false
   local parent = keep and UIParent or tabBar
@@ -2051,8 +1827,6 @@ local function CreateEnvelope()
   envelope.icon = envelope:CreateTexture(nil, "OVERLAY")
   envelope.icon:SetTexture(ASSETS.."buttonWhisper")
   envelope.icon:SetPoint("CENTER", envelope.outline)
-  -- With something new: a soft light behind it, breathing, so it shows even
-  -- when small
   envelope.glow = envelope:CreateTexture(nil, "BACKGROUND")
   envelope.glow:SetTexture(ASSETS.."whisperGlow")
   envelope.glow:SetBlendMode("ADD")
@@ -2076,12 +1850,6 @@ local function CreateEnvelope()
   pulse:SetDuration(0.8)
   pulse:SetSmoothing("IN_OUT")
 
-  -- A little animation when a new whisper arrives (Options), on the icon
-  -- and its outline together:
-  -- shake: tips one way and the other, smaller each time, ends straight
-  -- pulse: grows and shrinks back, twice
-  -- bounce: jumps up and lands, twice, the second jump lower
-  -- spin: one full turn
   envelope.animations = { shake = {}, pulse = {}, bounce = {}, spin = {} }
   for _, texture in ipairs({ envelope.icon, envelope.outline }) do
     local shake = texture:CreateAnimationGroup()
@@ -2142,7 +1910,6 @@ local function CreateEnvelope()
     FillList()
     if #order > 0 then list:Show() end
   end)
-  -- Shift + drag: moves it (the same as Move left / right and down / up)
   envelope:RegisterForDrag("LeftButton")
   envelope:SetScript("OnDragStart", function (self)
     if not IsShiftKeyDown() then return end
@@ -2169,13 +1936,6 @@ local function CreateEnvelope()
   end)
 end
 
-----
--- A sound of your choice when a whisper arrives (Options > Whispers > Sound),
--- on top of the game's own: one of the game's sounds, or one another addon
--- shares (SharedMedia)
-
--- The game's sounds offered, by their SOUNDKIT name (only the ones this
--- client has are listed)
 local GAME_SOUNDS = {
   { "TELL_MESSAGE", "Whisper" },
   { "UI_BNET_TOAST", "Battle.net toast" },
@@ -2187,10 +1947,9 @@ local GAME_SOUNDS = {
   { "ALARM_CLOCK_WARNING_3", "Alarm clock" },
   { "UI_EPICLOOT_TOAST", "Epic loot" },
 }
-local SOUND_EVERY = 1 -- seconds at least between two sounds
+local SOUND_EVERY = 1
 local lastSound = 0
 
--- The choices for Options: { value, shown name }
 function Whispers:SoundChoices()
   local list = { { "none", "Default" } }
   local kits = _G.SOUNDKIT or {}
@@ -2203,10 +1962,6 @@ function Whispers:SoundChoices()
   return list
 end
 
--- "Default": the game's whisper sound. The game plays it from the chat
--- window that shows the whisper, and only after 5 minutes without one in
--- it; with the whisper windows, often it didn't play at all. Played here
--- when the game didn't, in the same moment (its sounds are watched)
 local gameSoundAt = -1
 local function WatchGameSound()
   if Whispers.soundWatched or not _G.hooksecurefunc then return end
@@ -2216,14 +1971,12 @@ local function WatchGameSound()
     if kits and kit == kits.TELL_MESSAGE then gameSoundAt = GetTime() end
   end)
 end
--- (from the start: the game's chat may get a whisper before Glass does)
 WatchGameSound()
 
 local function GameSound(force)
   local kit = _G.SOUNDKIT and _G.SOUNDKIT.TELL_MESSAGE
   if not kit then return end
   local now = GetTime()
-  -- (after the game's own chat had the whisper: the next frame)
   C_Timer.After(0, function ()
     if gameSoundAt >= now then return end
     if not force and GetTime() - lastSound < SOUND_EVERY then return end
@@ -2251,15 +2004,13 @@ end
 local function ShakeEnvelope()
   if not envelope then return end
   local groups = envelope.animations[Profile().whisperIconAnimation or "shake"]
-  if not groups then return end -- "none"
+  if not groups then return end
   for _, list in pairs(envelope.animations) do
     for _, group in ipairs(list) do group:Stop() end
   end
   for _, group in ipairs(groups) do group:Play() end
 end
 
--- Kept as before for the rest of the module: a listed conversation has
--- conversation.bubble = true
 local function UpdateBubble()
   UpdateEnvelope()
   One.Refresh()
@@ -2275,9 +2026,6 @@ function Layout()
   UpdateEnvelope()
   One.Refresh()
 end
-
-----
--- Conversations
 
 local function RemoveFromOrder(key)
   for i, other in ipairs(order) do
@@ -2307,10 +2055,7 @@ function Hide(conversation)
   UpdateBubble(conversation)
 end
 
--- Closed: no bubble or window; what was said stays saved and comes back with
--- the next whisper
 function Remove(conversation)
-  -- (the tab being read: the next one takes its place)
   local next = One.Open() == conversation and One.Neighbour(conversation)
   if conversation.window then conversation.window:Hide() end
   conversation.bubble = nil
@@ -2324,15 +2069,12 @@ end
 
 local function Open(conversation)
   if conversation.bubble then
-    -- (moves to the newest place)
     RemoveFromOrder(conversation.key)
   else
     conversation.bubble = CreateBubble(conversation)
   end
   table.insert(order, conversation.key)
   if conversation.saved then conversation.saved.open = true end
-  -- Too many: the oldest closed one without news goes
-  -- (one with messages not read yet stays, even over the limit)
   while #order > MAX_CONVERSATIONS do
     local gone = false
     for i = 1, #order do
@@ -2356,7 +2098,6 @@ local function GetConversation(key, fields)
   local conversation = conversations[key]
   if not conversation then
     local saved = Saved()[key]
-    -- Saved by the first test version with the realm added ("w:name-realm")
     local realm = _G.GetNormalizedRealmName and _G.GetNormalizedRealmName()
     local oldKey = realm and key:sub(1, 2) == "w:" and (key.."-"..realm:lower())
     if not saved and oldKey and Saved()[oldKey] then
@@ -2368,8 +2109,6 @@ local function GetConversation(key, fields)
       saved = { lines = {} }
       Saved()[key] = saved
     end
-    -- What was said in earlier sessions (this session's lines are added to
-    -- the saved ones too)
     local earlier = {}
     for i, entry in ipairs(saved.lines or {}) do earlier[i] = entry end
     saved.lines = saved.lines or {}
@@ -2379,9 +2118,7 @@ local function GetConversation(key, fields)
   for field, value in pairs(fields) do
     if value ~= nil then conversation[field] = value end
   end
-  -- Kept for next time (only what can be read)
   local saved = conversation.saved
-  -- (a Battle.net name is only good for this session)
   if conversation.bn then saved.name = nil else saved.name = conversation.name end
   saved.short = conversation.short
   saved.target = conversation.target
@@ -2396,7 +2133,6 @@ local function AddLine(conversation, text, outgoing)
   table.insert(conversation.session, entry)
   while #conversation.session > 200 do table.remove(conversation.session, 1) end
   AddToWindow(conversation, entry, true)
-  -- Saved: not secret text, and not when history is off
   if Readable(text) and type(text) == "string" and Profile().keepHistory ~= false then
     local lines = conversation.saved.lines
     table.insert(lines, { time = entry.time, out = outgoing, text = text })
@@ -2430,9 +2166,6 @@ local function OnWhisper(event, text, sender, guid, bnID, lineID)
   end
 
   Whispers.lastAt = GetTime()
-  -- The sound of your choice, also with the window open
-  -- Their last message this session: the game's "Report Player" in the
-  -- title menu needs it (as in the chat). Not saved: it's only valid now.
   if not kind.out and Readable(lineID) and type(lineID) == "number" then
     conversation.lineID = lineID
   end
@@ -2449,10 +2182,8 @@ local function OnWhisper(event, text, sender, guid, bnID, lineID)
     conversation.news = (conversation.news or 0) + 1
     RevealTabBar()
     ShakeEnvelope()
-    -- (Options: open by itself, without taking the keyboard)
     local reading = One.Open()
     if reading then
-      -- (one window, on another tab: it stays there, seen for a while)
       reading.window.visibleUntil = GetTime() + (Profile().chatHoldTime or 10)
     elseif Profile().whisperAutoOpen then
       Show(conversation, false)
@@ -2461,8 +2192,6 @@ local function OnWhisper(event, text, sender, guid, bnID, lineID)
   UpdateBubble(conversation)
 end
 
--- Conversations saved by the first test version, with your realm added to
--- the name ("w:name-realm"): back to the name alone
 local function FixOldKeys()
   local realm = _G.GetNormalizedRealmName and _G.GetNormalizedRealmName()
   if not realm or realm == "" then return end
@@ -2483,10 +2212,8 @@ local function FixOldKeys()
   end
 end
 
--- The conversations open last session
 local function RestoreOpen()
   FixOldKeys()
-  -- (in the order they last spoke: the newest last)
   local open = {}
   for key, saved in pairs(Saved()) do
     if type(saved) == "table" and saved.open and type(saved.lines) == "table" then
@@ -2506,7 +2233,6 @@ local function RestoreOpen()
         bn = saved.bn, tag = saved.tag, target = saved.target, short = saved.short,
         class = saved.class, name = saved.name or saved.short,
       }
-      -- A Battle.net friend's name for this session
       if saved.bn then
         local info = FindBNetFriend(saved.tag)
         if info then
@@ -2519,11 +2245,6 @@ local function RestoreOpen()
   end
 end
 
-----
--- Turning it on and off
-
--- The game option (Options > Social > New Whispers): inline while the windows
--- are on, so the game opens no tabs; back to what it was when they're off
 local function SetGameOption(on)
   if not (GetCVar and SetCVar) then return end
   local global = Core.db.global
@@ -2552,11 +2273,6 @@ events:SetScript("OnEvent", function (_, event, text, sender, ...)
   OnWhisper(event, text, sender, guid, bnID, lineID)
 end)
 
--- Separate windows (tabs dragged out of the chat) are drawn by the game, not
--- by Glass, so the whispers they show don't go through Glass' chat: they're
--- left out there by the game's own message filter, while the whisper windows
--- are on. Only on separate windows (the chat's are left out by Glass), and
--- only whispers the window got (readable: secret ones stay, like in the chat).
 local function SeparateWindowFilter(chatFrame, event, text, sender, ...)
   if not enabled or not EVENTS[event] or not chatFrame or chatFrame.isDocked then return false end
   if Profile().whisperTabs then return false end
@@ -2565,10 +2281,6 @@ local function SeparateWindowFilter(chatFrame, event, text, sender, ...)
   return true
 end
 
--- Only outside dungeons and raids, like the emote filter (TextProcessing): a
--- filter running inside the game's chat code there, on secret messages, made
--- the game's code fail with an error blamed on Glass. Whispers there are
--- secret anyway, so the filter left them all in place.
 local filterAdded = false
 local filterWatch
 local function UpdateSeparateWindowFilter()
@@ -2576,8 +2288,6 @@ local function UpdateSeparateWindowFilter()
   local add = (util and util.AddMessageEventFilter) or _G.ChatFrame_AddMessageEventFilter
   local remove = (util and util.RemoveMessageEventFilter) or _G.ChatFrame_RemoveMessageEventFilter
   if not add or not remove then return end
-  -- (and only while a separate window is open, like the emote filter: the
-  -- game's code after a filter could fail later in a dungeon)
   local ui = Core:GetModule("UIManager", true)
   local want = enabled and not Profile().whisperTabs and not (_G.IsInInstance and _G.IsInInstance())
     and ui and ui.HasSeparateWindow and ui:HasSeparateWindow()
@@ -2597,7 +2307,7 @@ local function AddSeparateWindowFilter()
     filterWatch:RegisterEvent("ZONE_CHANGED_NEW_AREA")
     filterWatch:SetScript("OnEvent", UpdateSeparateWindowFilter)
     local function Later() C_Timer.After(0.1, UpdateSeparateWindowFilter) end
-    Core:Subscribe(Constants.EVENTS.SEPARATE_WINDOWS, UpdateSeparateWindowFilter) -- (put back out at login)
+    Core:Subscribe(Constants.EVENTS.SEPARATE_WINDOWS, UpdateSeparateWindowFilter)
     for _, name in ipairs({ "FCF_UnDockFrame", "FCF_DockFrame", "FCF_Close" }) do
       if _G[name] then hooksecurefunc(name, Later) end
     end
@@ -2605,11 +2315,6 @@ local function AddSeparateWindowFilter()
   UpdateSeparateWindowFilter()
 end
 
--- Whispering someone from the game (a name clicked in the chat, "Whisper"
--- in a player's menu): their whisper window opens, ready to type, instead
--- of the chat's box. The game opens its box first: it's closed again.
--- Their class (for the name's color): from someone near you (your group,
--- your target...) with that name, else from the last time you talked
 local CLASS_UNITS = { "target", "focus", "mouseover", "party1", "party2", "party3", "party4" }
 local function ClassOf(target, key)
   local units = CLASS_UNITS
@@ -2623,7 +2328,6 @@ local function ClassOf(target, key)
       local unitName, realm = UnitName(unit)
       if Readable(unitName) and unitName then
         local full = (realm and realm ~= "" and Readable(realm)) and (unitName.."-"..realm) or unitName
-        -- (WoW: Forever gives the surname there: "Name Surname" in the chat)
         if full:lower() == wanted or full:gsub("%-", " ", 1):lower() == wanted or unitName:lower() == wanted then
           local _, class = UnitClass(unit)
           if Readable(class) then return class end
@@ -2660,10 +2364,6 @@ local function StartWhisper(name)
   Show(conversation, true)
 end
 
--- A name clicked in the chat: their class from the message it was in (the
--- chat colors names that way), for someone not near you and never talked
--- to. The game opens the whisper (above) inside this click: the window is
--- there already, only its color is set here
 local function ClassFromLink(link)
   if not enabled or type(link) ~= "string" or not Readable(link) then return end
   local name, lineID = link:match("^player:([^:]+):(%d+)")
@@ -2686,7 +2386,6 @@ local function HookTells()
   if tellHooked then return end
   tellHooked = true
   local Util = _G.ChatFrameUtil
-  -- (both ways in: some menus call one, some the other; twice is harmless)
   if Util and Util.SendTell then hooksecurefunc(Util, "SendTell", StartWhisper) end
   if _G.ChatFrame_SendTell then hooksecurefunc("ChatFrame_SendTell", StartWhisper) end
   hooksecurefunc("SetItemRef", ClassFromLink)
@@ -2710,10 +2409,8 @@ local function SetEnabled(on)
 end
 
 function Whispers:OnEnable()
-  -- "Shake on new whisper" of a test version became "Animation"
   if Profile().whisperIconShake == false then Profile().whisperIconAnimation = "none" end
   Profile().whisperIconShake = nil
-  -- "Names in the list" of a test version became "Name color"
   local profile = Profile()
   if profile.whisperListColor then
     profile.whisperNameColor = profile.whisperListColor
@@ -2722,7 +2419,6 @@ function Whispers:OnEnable()
   SetEnabled(Profile().whisperWindows ~= false)
   SetupTitleMenu()
   HookTells()
-  -- (a moment later: the Battle.net friends list and the chat are ready)
   C_Timer.After(3, function ()
     if enabled then RestoreOpen() end
   end)
@@ -2768,13 +2464,11 @@ function Whispers:OnEnable()
         if conversation.window then StyleInput(conversation.window) end
       end
     elseif key == "whisperSound" then
-      -- (a new choice: heard right away)
       Whispers:PlaySound(true)
     elseif key == "whisperIconAnimation" then
-      -- (a new choice: seen right away)
       ShakeEnvelope()
     elseif key == "tabBarPosition" then
-      PlaceEnvelope() -- (above the tab bar or the chat)
+      PlaceEnvelope()
     elseif key == "whisperIcon" then
       if list then
         local dark = Constants.COLORS.codGray

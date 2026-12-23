@@ -1,14 +1,11 @@
 local _, Constants = unpack(select(2, ...).Chat)
 
--- luacheck: push ignore 113
 local WOW_PROJECT_CLASSIC = WOW_PROJECT_CLASSIC
 local WOW_PROJECT_ID = WOW_PROJECT_ID
--- luacheck: pop
 
--- Constants
 Constants.DOCK_HEIGHT = 20
 Constants.TEXT_XPADDING = 15
-Constants.TAB_SHRUNK_PADDING = 4 -- space around the name of a tab shrunk to fit the bar
+Constants.TAB_SHRUNK_PADDING = 4
 
 Constants.ENV = "retail"
 
@@ -16,7 +13,6 @@ if WOW_PROJECT_ID == WOW_PROJECT_CLASSIC then
   Constants.ENV = "classic"
 end
 
--- Colors
 local function createColor(r, g, b)
   return {r = r / 255, g = g / 255, b = b / 255}
 end
@@ -44,7 +40,6 @@ end
 Constants.RestingTab = function () end
 Constants.Tidy = function (text) return text end
 
--- Events
 Constants.EVENTS = {
   HYPERLINK_CLICK = "Glass/HYPERLINK_CLICK",
   HYPERLINK_ENTER = "Glass/HYPERLINK_ENTER",
@@ -57,7 +52,7 @@ Constants.EVENTS = {
   OPEN_SPAM_WORDS = "Glass/OPEN_SPAM_WORDS",
   REFRESH_CONFIG = "Glass/REFRESH_CONFIG",
   SAVE_FRAME_POSITION = "Glass/SAVE_FRAME_POSITION",
-  SEPARATE_WINDOWS = "Glass/SEPARATE_WINDOWS", -- windows put back out of the chat at login
+  SEPARATE_WINDOWS = "Glass/SEPARATE_WINDOWS",
   UNLOCK_MOVER = "Glass/UNLOCK_MOVER",
   UPDATE_CONFIG = "Glass/UPDATE_CONFIG",
 }

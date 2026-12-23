@@ -2,11 +2,9 @@ local Core, _, Utils = unpack(select(2, ...).Chat)
 
 local super = Utils.super
 
--- luacheck: push ignore 113
 local C_Timer = C_Timer
 local CreateFrame = CreateFrame
 local Mixin = Mixin
--- luacheck: pop
 
 local FadingFrameMixin = {}
 
@@ -82,8 +80,6 @@ function FadingFrameMixin:HideDelay(delay)
       self.hideTimer:Cancel()
     end
 
-    -- One function per frame, kept: a new one for every message was garbage
-    -- the game had to clean up
     if not self.hideCallback then
       self.hideCallback = function () self:Hide() end
     end

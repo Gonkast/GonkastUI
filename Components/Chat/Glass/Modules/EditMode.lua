@@ -6,22 +6,12 @@ local LSM = Core.Libs.LSM
 local SaveFramePosition = Constants.ACTIONS.SaveFramePosition
 local UpdateConfig = Constants.ACTIONS.UpdateConfig
 
--- luacheck: push ignore 113
 local EditModeManagerFrame = EditModeManagerFrame
 local LibStub = LibStub
--- luacheck: pop
 
-----
--- EditMode Module
---
--- Registers the Glass frame with Blizzard's Edit Mode (through LibEditMode),
--- so it can be moved and its basic options changed like any other UI frame.
--- The settings are the same values used by the /glass options panel, so a
--- change in one place shows up in the other.
 function EditMode:OnEnable()
   local LEM = LibStub and LibStub("LibEditMode", true)
   if not LEM or not EditModeManagerFrame then
-    -- Client without Edit Mode: keep using /glass lock to move the frame
     return
   end
 
@@ -30,7 +20,6 @@ function EditMode:OnEnable()
   local profile = function () return Core.db.profile end
   local defaults = Core.defaults.profile
 
-  -- Applies a setting and keeps the /glass panel in sync
   local function Set(key, value, configKey)
     profile()[key] = value
     if configKey then
@@ -45,7 +34,6 @@ function EditMode:OnEnable()
     return math.floor(value * 100 + 0.5) / 100
   end
 
-  -- Position
   local defaultAnchor = defaults.positionAnchor
   LEM:AddFrame(moverFrame, function (_, _, point, x, y)
     Core:Dispatch(SaveFramePosition({ point = point, xOfs = x, yOfs = y }))
@@ -55,8 +43,6 @@ function EditMode:OnEnable()
     end
   end, { point = defaultAnchor.point, x = defaultAnchor.xOfs, y = defaultAnchor.yOfs }, "GonkastUI Chat")
 
-  -- The Battle.net alerts (a friend coming online...), above the chat until
-  -- moved. "Reset position" puts them back above the chat, following it.
   local ui = Core:GetModule("UIManager")
   if ui.alertMover then
     local alertDefault = {
@@ -74,8 +60,6 @@ function EditMode:OnEnable()
     end, alertDefault, "Battle.net Alerts")
   end
 
-  -- The game's other chat alerts (WoW: Forever's "World refresh"...), above
-  -- the chat until moved. "Reset position" puts them back there.
   if ui.chatAlertMover then
     local chatAlertDefault = {
       point = "BOTTOMLEFT",
@@ -92,11 +76,8 @@ function EditMode:OnEnable()
     end, chatAlertDefault, "Chat Alerts")
   end
 
-  -- The voice chat's notes of who's talking, beside the social button until
-  -- moved. "Reset position" puts them back there.
   if ui.voiceMover then
     LEM:AddFrame(ui.voiceMover, function (_, _, point, x, y)
-      -- (Reset position gives the default: back beside the social button)
       if point == "BOTTOMLEFT" and x == 0 and y == 0 then
         Core.db.profile.voicePosition = nil
       else
@@ -106,7 +87,6 @@ function EditMode:OnEnable()
     end, { point = "BOTTOMLEFT", x = 0, y = 0 }, "Voice Chat")
   end
 
-  -- Settings shown in the Edit Mode dialog
   LEM:AddFrameSettings(moverFrame, {
     {
       name = "Width",
@@ -352,8 +332,6 @@ function EditMode:OnEnable()
     },
   })
 
-  -- The mover frame is normally hidden; show it (without its green
-  -- "unlocked" background) while Edit Mode is open, so it can be selected.
   LEM:RegisterCallback("enter", function ()
     moverFrame.bg:SetAlpha(0)
     moverFrame:Show()

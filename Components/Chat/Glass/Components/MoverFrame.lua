@@ -8,11 +8,9 @@ local UPDATE_CONFIG = Constants.EVENTS.UPDATE_CONFIG
 
 local MoverFrameMixin = {}
 
--- luacheck: push ignore 113
 local C_XMLUtil = C_XMLUtil
 local CreateFrame = CreateFrame
 local Mixin = Mixin
--- luacheck: pop
 
 function MoverFrameMixin:Init()
   local editBoxMargin = 35
@@ -25,9 +23,6 @@ function MoverFrameMixin:Init()
   self:SetWidth(Core.db.profile.frameWidth)
   self:SetHeight(Core.db.profile.frameHeight + editBoxMargin)
 
-  -- Highlight shown while the frame is unlocked. Uses the Edit Mode selection
-  -- look (blue border with the name) when the game has it, otherwise the old
-  -- green box.
   self.bg = self:CreateEditModeHighlight() or self:CreateGreenHighlight()
 
   self:Hide()
@@ -92,7 +87,6 @@ function MoverFrameMixin:CreateEditModeHighlight()
   local ok, highlight = pcall(CreateFrame, "Frame", nil, self, "EditModeSystemSelectionTemplate")
   if not ok or not highlight then return nil end
 
-  -- Only the look is wanted: the mover frame itself handles dragging
   highlight.system = { GetSystemName = function () return "GonkastUI Chat" end }
   highlight:SetScript("OnMouseDown", nil)
   highlight:SetScript("OnMouseUp", nil)

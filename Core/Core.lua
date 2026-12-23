@@ -111,6 +111,11 @@ end
 ns.OnInitialize = function(self)
     self.db = LibStub("AceDB-3.0"):New("GonkastUIDB", defaults, true)
 
+    if self.Errors then
+        local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+        self.Errors.Attach(self.db.global, type(getMeta) == "function" and getMeta(Addon, "Version") or "")
+    end
+
     self.IsFreshInstall = (self.db.global.version == -1)
     if self.IsFreshInstall then self.db.global.welcome = true end
     if self.db.global.version < ns.SETTINGS_VERSION then
@@ -187,6 +192,7 @@ local PrintHelp = function(self)
     print("  /gui  (or /gui options) - open the options panel (layout, text, modules...)")
     print("  /gui welcome - layouts, action bar, cast bar and features explained step by step")
     print("  /gui edit - Edit Mode: drag the pieces of the HUD | /gui edit reset")
+    print("  /gui report - a text to copy when something does not work")
     print("  /gui status - state of each module")
     print("  /gui on <module>  /  /gui off <module>  - turn on/off (needs /reload)")
     print("  /gui force <module>  - ignore/respect 'stands down for another addon'")
@@ -275,6 +281,9 @@ ns.SlashCommand = function(self, input)
         if not m then self:Print("Edit Mode is new. Close the game completely and start it again.")
         elseif arg and arg:lower() == "reset" then m:ResetAll()
         else m:Toggle() end
+    elseif cmd == "report" or cmd == "bug" then
+        if self.Report then self.Report.Toggle()
+        else self:Print("The report is new. Close the game completely and start it again.") end
     elseif cmd == "status" then
         PrintStatus(self)
     elseif cmd == "on" or cmd == "off" or cmd == "force" then

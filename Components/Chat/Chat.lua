@@ -29,7 +29,7 @@ local CORNERS = {
     frameWidth = 450,
     frameHeight = 180,
 }
-local PLATES_GAP, CORNERS_X = 22, 264
+local PLATES_GAP, CORNERS_X, TABS_H = 22, 264, 35
 local OWNER_GLOBAL = { whispersInTabs = true }
 local MINIMAL = {
     chatBackgroundOpacity = 0,
@@ -235,6 +235,20 @@ local function Remember(self)
         yOfs = at.yOfs or was.yOfs, aligned = p.alignedX }
 end
 
+M.Reach = function()
+    local Core = Engine()
+    local p = Core and Core.db and Core.db.profile
+    local at = p and p.positionAnchor
+    if not (at and at.xOfs and at.yOfs and (at.point or "") == "BOTTOMLEFT") then return end
+    local s = C.Root():GetScale()
+    return (at.xOfs + p.frameWidth) / s, (at.yOfs + p.frameHeight + TABS_H) / s, at.yOfs / s
+end
+
+local function MakeWay()
+    local uf = ns:GetModule("UnitFrames", true)
+    if uf and uf.PlaceFocus then uf:PlaceFocus() end
+end
+
 local function Realign(self)
     Align(self)
     ClearPlate(self)
@@ -246,6 +260,7 @@ local function Realign(self)
     for _, key in ipairs({ "framePosition", "frameWidth", "editBoxAnchor", "editBoxFontSize" }) do
         Core:Dispatch(Constants.ACTIONS.UpdateConfig(key))
     end
+    MakeWay()
 end
 
 M.Settle = function(self)
@@ -359,6 +374,11 @@ M.PostInitialize = function(self)
         Align(self)
     end)
     HookFonts(Core)
+    local _, Constants = Engine()
+    hooksecurefunc(Core, "Dispatch", function(_, kind, key)
+        if kind == Constants.EVENTS.SAVE_FRAME_POSITION
+            or kind == Constants.EVENTS.UPDATE_CONFIG and (key == "frameWidth" or key == "frameHeight" or key == "framePosition") then MakeWay() end
+    end)
     local UIManager = Core:GetModule("UIManager", true)
     if UIManager then
         hooksecurefunc(UIManager, "OnEnable", function()

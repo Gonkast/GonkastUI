@@ -13,6 +13,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | `/gui` or `/gui options` | Opens the options panel: click a piece of the small screen to change it, or search an option by name. It also has a key binding in Options > Keybindings > AddOns, and an entry in the addon compartment by the minimap (click: options, right-click: Edit Mode) |
 | `/gui welcome` | The welcome window: choose the layout, the action bar and the cast bar, turn features on or off, and see the controls with your own keys. It opens on its own the first time; also in Options > Layout |
 | `/gui edit` | Edit Mode: drag the HUD pieces. `/gui edit reset` puts them back in place. Also in Options > Layout |
+| `/gui report` | Opens a text to copy when something does not work (see Report a problem) |
 | `/gui status` | Client, secure snippets and the state of each module, with the reason |
 | `/gui on <module>` / `/gui off <module>` | Turns a module on or off (then `/reload`) |
 | `/gui force <module>` | Starts it even if MyCustomFrames/Bartender4 are active (run it again to respect them) |
@@ -68,10 +69,11 @@ If your mouse has no side buttons, use Alt for bar 4 instead (Options, Action Ba
 
 You can keep every ConsolePort module enabled. The GonkastUI bar stays and ConsolePort's own bar is hidden; to use ConsolePort's bar instead, turn off the Action bars module in Options.
 
-## Bank and merchants
+## Bank, merchants and mail
 
-- **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it, with a Deposit all button. In Retail, right-click a bank tab to change its name, icon and what goes in it.
-- **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. You can also drag an item to your bags. Show filters by class or specialization, and Repair one fixes a single item. What you sell shows below and one click gets it back.
+- **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it. In Retail, right-click a bank tab to change its name, its icon and what it stores, with a Deposit all button.
+- **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. You can also drag an item to your bags. Show filters by class or specialization. The round button repairs everything; right-click it to repair a single item, or Shift-click to pay with guild funds. What you sell shows beside it and one click gets it back.
+- **Mail**: your letters on the left, the one you are reading on the right. Click a small item to take it without opening the letter, right-click a letter to take everything in it. The medallion takes all mail, except letters you have to pay for. In Send, right-click items in your bags to attach them; your characters, friends and recent names are one click away. Steps aside if Postal or TradeSkillMaster is on.
 
 Each one can be turned off in `/gui`, Map, quests & bags. Both need the Bags module.
 
@@ -80,7 +82,7 @@ Each one can be turned off in `/gui`, Map, quests & bags. Both need the Bags mod
 - **Row**: what the enemy drops, in a row above your action bar. Click an item to take it, or Take all; Escape closes it. The rest of the interface hides while you loot, except in combat: there, everything is taken at once and the row shows what you got for a moment, then closes by itself; it stays only if something is left (it can be turned off).
 - **Notices**: what you pick up shows on the right and fades away.
 
-The game's Need / Greed windows show left of the center; drag Loot rolls in `/gui edit` to move them. The Need addon follows them. The game's "You won" and achievement alerts show right of the center and move with Items won and alerts.
+The game's Need / Greed windows show left of the center; drag Loot rolls in `/gui edit` to move them. The Need addon follows them. What you win shows once, with the loot notices. Achievements and the game's other alerts show right of the center and move with Achievements and alerts.
 
 The row and the notices can be turned off, and have their own size, in `/gui`, Loot & dialogue. With the game's Auto loot on, the row only shows what did not fit in your bags. `/gui test loot` shows both with made-up items.
 
@@ -97,6 +99,21 @@ To place them, use Show & move in `/gui`, Loot & dialogue (or `/gui test dialogu
 
 While a DialogueUI window is open, the camera moves in, tilts towards the NPC and frames the scene in the free side of the screen, then returns to where it was. If the window is on the right, the minimap corner hides until you close it. It steps aside while mounted, in first person, and when DialogueUI's own Camera Movement is on. Turn it off in the options, under Camera.
 
+## Map addons (Forever)
+
+- **OpenMap Minimap**: its map sits inside the GonkastUI ring, without its own frame and buttons. Click the level badge to open the button drawer: OpenMap Minimap opens its settings there, and right-click opens its map tools. If you drag the map away, an arrow on the ring brings you back. Turn OpenMap Minimap off and the normal minimap returns.
+- **Titanview**: its button goes in the same drawer.
+
+## Questie (Forever)
+
+With Questie on, the GonkastUI tracker shows every quest Questie tracks, with its level and the distance to the nearest objective. Questie's own tracker is hidden.
+
+- Click a quest to see it on the map, with Questie's icons.
+- Right-click opens Questie's menu: focus, show on map, share, link, untrack, abandon and more.
+- With TomTom, Ctrl-click points its arrow there.
+
+In `/gui`, Map, quests & bags, Quest tracker, you can turn this off or put the nearest quests first.
+
 ## Action Combat Mode
 
 Works with Action Combat Mode (the `CombatMode` addon) with nothing to set up:
@@ -106,6 +123,16 @@ Works with Action Combat Mode (the `CombatMode` addon) with nothing to set up:
 - In the `plates` layout, Alt + right-click stays with Action Combat Mode; the menus still open by right-clicking the frames with the cursor free, out of combat.
 
 `/gui off ActionCombat` turns this off.
+
+## Report a problem
+
+1. If you can, make it happen again, then type `/gui report` (also in `/gui`, Profiles & test, Help).
+2. Write what happened on the first line, press Select all and then Ctrl+C.
+3. Paste it in a [new issue](https://github.com/Gonkast/GonkastUI/issues). A screenshot helps.
+
+The text has the GonkastUI and game versions, your layout, class and level, the addons you have on and the last GonkastUI errors. Your character and realm names are left out, and nothing is sent on its own.
+
+To go back to the game's own interface, disable GonkastUI in the AddOns list. To turn off a single part, use `/gui off <module>` and `/reload`.
 
 ## Credits
 

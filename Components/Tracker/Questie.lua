@@ -1,0 +1,138 @@
+local _, ns = ...
+
+local M = ns:GetModule("Tracker")
+local API = ns.API
+local Q = {}
+M.Questie = Q
+
+local FAR = 500000
+local EVERY = 3
+local SKIP = { "Lock Tracker", "Unlock Tracker", "Minimize Quest", "Maximize Quest" }
+
+local ready = false
+local fresh = {}
+
+local function Mod(name)
+    local loader = _G.QuestieLoader
+    local ok, m = pcall(loader.ImportModule, loader, name)
+    return ok and type(m) == "table" and m or {}
+end
+
+local function Run(f, ...)
+    if type(f) ~= "function" then return end
+    local ok, a, b, c, d = pcall(f, ...)
+    if ok then return a, b, c, d end
+end
+
+local function Profile() return _G.Questie.db.profile end
+
+Q.On = function()
+    return ready and M.db.profile.questie ~= false
+end
+
+local function Quest(id)
+    local data = Mod("TrackerData")
+    if Profile().trackerEnabled then
+        local quest = Run(data.GetQuest, id)
+        if quest then return quest end
+    end
+    if fresh[id] == nil then fresh[id] = Run(data.RefreshQuest, id) or false end
+    return fresh[id] or nil
+end
+
+local function Placed()
+    local map = Run(C_Map.GetBestMapForUnit, "player")
+    return map and Run(C_Map.GetPlayerMapPosition, map, "player") ~= nil
+end
+
+Q.Tracks = function(id)
+    return Q.On() and Profile().trackerEnabled and Run(Mod("QuestieTracker").IsTrackedByQuestie, id) and true or false
+end
+
+Q.Fill = function(e)
+    if not Q.On() then return end
+    local quest = Quest(e.id)
+    if not quest then return end
+    if Profile().trackerShowQuestLevel and API.IsSafeNumber(quest.level) and quest.level > 0 then
+        local lib = Mod("QuestieLib")
+        local text = Run(lib.GetLevelString, lib, e.id, quest.level)
+        local c = Run(GetQuestDifficultyColor, quest.level)
+        if text then
+            e.level = c and ("|cff%02x%02x%02x%s|r"):format(c.r * 255, c.g * 255, c.b * 255, text) or text
+        end
+    end
+    if not Placed() then return end
+    local caps = Run(Mod("TrackerMapEligibility").GetCapabilities, quest)
+    if not (caps and caps.canNavigateQuest) then return end
+    local spawn, zone, name, dist = Run(Mod("DistanceUtils").GetNearestSpawnForQuest, quest)
+    if not (spawn and API.IsSafeNumber(dist)) then return end
+    e.dist, e.place = dist, name
+    if dist < FAR then e.away = ("%d yd"):format(dist) end
+    e.placeZone = Run(Mod("ZoneDB").GetZoneName, zone)
+end
+
+Q.ShowOnMap = function(id)
+    if not Q.On() or InCombatLockdown() then return false end
+    return Run(Mod("TrackerUtils").ShowQuestOnMap, id) and true or false
+end
+
+Q.CanPoint = function()
+    return Q.On() and Run(Mod("TrackerUtils").IsTomTomAvailable) and true or false
+end
+
+Q.Point = function(id)
+    return Q.CanPoint() and Run(Mod("TrackerUtils").SetQuestTomTomTarget, id) and true or false
+end
+
+Q.Menu = function(id)
+    if not Q.On() then return false end
+    local quest, menus = Quest(id), Mod("TrackerMenu")
+    local list = quest and Run(menus.GetMenuForQuest, menus, quest)
+    local show = Mod("QuestieMenuBuilder").Show
+    if not (list and show) then return false end
+    local l10n, drop = Mod("l10n"), {}
+    for _, text in ipairs(SKIP) do
+        drop[text] = true
+        local ok, own = pcall(function() return l10n(text) end)
+        if ok and own then drop[own] = true end
+    end
+    local kept = {}
+    for _, entry in ipairs(list) do
+        if not drop[entry.text] then kept[#kept + 1] = entry end
+    end
+    return (pcall(show, kept))
+end
+
+Q.Conceal = function()
+    local f = _G.Questie_BaseFrame
+    if not (f and Q.On()) then return end
+    if InCombatLockdown() then Q.pending = true return end
+    Q.pending = false
+    f:SetScale(0.001)
+end
+
+local function Ready()
+    ready = true
+    if not Q.On() then return end
+    local tracker = Mod("QuestieTracker")
+    if type(tracker.QueueUpdate) == "function" then
+        hooksecurefunc(tracker, "QueueUpdate", function() M:Refresh() end)
+    end
+    if _G.Questie_BaseFrame then _G.Questie_BaseFrame:HookScript("OnShow", Q.Conceal) end
+    Q.Conceal()
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("QUEST_LOG_UPDATE")
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "QUEST_LOG_UPDATE" then wipe(fresh) elseif Q.pending then Q.Conceal() end
+    end)
+    C_Timer.NewTicker(EVERY, function()
+        if IsPlayerMoving() and not InCombatLockdown() then M:Refresh() end
+    end)
+    M:Refresh()
+end
+
+Q.Setup = function()
+    local api = _G.Questie and _G.Questie.API
+    if api and api.RegisterOnReady and _G.QuestieLoader then api.RegisterOnReady(Ready) end
+end

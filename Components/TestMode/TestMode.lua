@@ -127,7 +127,7 @@ local function BuildBosses(self, uf)
     for i, d in ipairs(BOSSES) do
         local pre = "boss-" .. i
         if i >= uf.FirstBoss() and C.Get(pre .. "-health") then
-            f.canvasY = uf.BossTight()
+            f.canvasY = uf.BossTight(i)
             local u = { index = i, button = Plain(f, uf.Box({ pre .. "-health" })), data = d }
             uf.BossPieces(u, pre)
             u.name:SetText(d.name)

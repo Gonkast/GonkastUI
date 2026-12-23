@@ -17,9 +17,9 @@ local C = ns.Canvas
 local Pad = ns.Pad
 
 local W, PAD = 560, 22
-local FOOT = 68
+local FOOT, STRIP, STRIP_Y, MEDAL = 108, 52, 44, 72
 local LIST_TOP, LIST_H = 128, 492
-local GRID_TOP, GRID_MIN, GRID_MAX = 72, 428, 700
+local GRID_TOP, GRID_MIN, GRID_MAX = 72, 388, 660
 local ROWS, ROW_H = 16, 30
 local HEADS = 26
 local LIST_W = W - 2 * PAD - 12 - 14
@@ -1080,11 +1080,6 @@ local function BagBar()
         b.icon:SetShown(icon ~= nil)
         b.icon:SetTexture(icon)
         EdgeColor(b.edge, icon and GetInventoryItemQuality("player", b.inv))
-        b.gauge:SetShown(b.size > 0)
-        local frac = b.size > 0 and math.min(1, (b.size - b.free) / b.size) or 0
-        b.fill:SetShown(frac > 0)
-        b.fill:SetWidth(math.max(1, (BAG - 6) * frac))
-        if frac >= 1 then b.fill:SetColorTexture(0.80, 0.20, 0.15) else b.fill:SetColorTexture(0.82, 0.58, 0.18) end
     end
 end
 
@@ -1204,6 +1199,43 @@ local function Inset(parent, edge)
     return f
 end
 
+local function Strip(win)
+    local s = Inset(win, 16)
+    s:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, STRIP_Y)
+    s:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, STRIP_Y)
+    s:SetHeight(STRIP)
+    return s
+end
+
+local function Medal(win, strip)
+    local b = CreateFrame("Button", nil, win)
+    b:SetSize(MEDAL, MEDAL)
+    b:SetPoint("CENTER", strip, "CENTER")
+    b:SetFrameLevel(strip:GetFrameLevel() + 10)
+    local ring = b:CreateTexture(nil, "ARTWORK", nil, 0)
+    ring:SetAllPoints(b)
+    C.ApplyTexture(ring, "skin/06_circular_medallion")
+    C.IconShadow(b, ring, "BACKGROUND")
+    local side = MEDAL * 0.7
+    local mask = b:CreateMaskTexture()
+    mask:SetTexture(PATH .. "Masks\\circle", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetSize(side, side)
+    mask:SetPoint("CENTER")
+    b.icon = b:CreateTexture(nil, "ARTWORK", nil, 2)
+    b.icon:SetSize(side, side)
+    b.icon:SetPoint("CENTER")
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.icon:AddMaskTexture(mask)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetSize(side, side)
+    hl:SetPoint("CENTER")
+    hl:SetColorTexture(0.85, 0.90, 1, 0.16)
+    hl:AddMaskTexture(mask)
+    b.label = Text(b, 13, "title", "CENTER")
+    b.label:SetPoint("TOP", b, "BOTTOM", 0, -1)
+    return b
+end
+
 local function TabTip(b)
     GameTooltip:SetOwner(b, "ANCHOR_TOP")
     GameTooltip:AddLine(b.label, 1, 1, 1)
@@ -1316,7 +1348,7 @@ local function Header(F, name, texture, moved, search)
     edit:SetScript("OnEditFocusLost", Hint)
     edit:SetScript("OnEnterPressed", function() edit:ClearFocus() end)
     edit:SetScript("OnEscapePressed", function() edit:SetText(""); edit:ClearFocus() end)
-    F.edit = edit
+    F.edit, F.box = edit, box
 end
 
 local function BuildHeader()
@@ -1523,25 +1555,15 @@ local function BuildBagBar()
     for bag = 1, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
         local inv = Call(C_Container.ContainerIDToInventoryID, bag)
         if inv then
-            local b = CreateFrame("Button", nil, F)
-            b:SetSize(BAG, BAG + 7)
-            b:SetPoint("BOTTOMLEFT", F, "BOTTOMLEFT", PAD + 2 + #F.bags * (BAG + 4), 14)
+            local b = CreateFrame("Button", nil, F.strip)
+            b:SetSize(BAG, BAG)
+            b:SetPoint("LEFT", F.strip, "LEFT", 9 + #F.bags * (BAG + 4), 0)
             b.bag, b.inv, b.size, b.free = bag, inv, 0, 0
             b.edge, b.icon = Slot(b, BAG, "ARTWORK")
-            b.edge:SetPoint("CENTER", b, "TOP", 0, -BAG / 2)
+            b.edge:SetPoint("CENTER")
             local hl = b:CreateTexture(nil, "HIGHLIGHT")
             hl:SetAllPoints(b.icon)
             hl:SetColorTexture(0.85, 0.90, 1, 0.16)
-            b.gauge = CreateFrame("Frame", nil, b)
-            b.gauge:SetSize(BAG - 6, 4)
-            b.gauge:SetPoint("BOTTOM", b, "BOTTOM", 0, 0)
-            local rim = b.gauge:CreateTexture(nil, "BACKGROUND")
-            rim:SetPoint("TOPLEFT", -1, 1)
-            rim:SetPoint("BOTTOMRIGHT", 1, -1)
-            rim:SetColorTexture(0, 0, 0, 0.9)
-            b.fill = b.gauge:CreateTexture(nil, "ARTWORK")
-            b.fill:SetPoint("TOPLEFT")
-            b.fill:SetPoint("BOTTOMLEFT")
             b:RegisterForDrag("LeftButton")
             b:SetScript("OnEnter", BagEnter)
             b:SetScript("OnLeave", function() GameTooltip:Hide(); Layout() end)
@@ -1558,13 +1580,13 @@ local VIEWS = {
     { view = "list", label = "List view", tip = "Names, levels and prices.", marks = { { 0, 1, 14, 2 }, { 0, 6, 14, 2 }, { 0, 11, 14, 2 } } },
 }
 
-local function BuildViews(x)
+local function BuildViews()
     F.views = {}
     for i, v in ipairs(VIEWS) do
-        local b = CreateFrame("Button", nil, F)
-        b:SetSize(30, 30)
-        b:SetPoint("LEFT", F, "BOTTOMLEFT", x + (i - 1) * 33, FOOT / 2)
-        local edge = Slot(b, 30, "ARTWORK")
+        local b = CreateFrame("Button", nil, F.head)
+        b:SetSize(28, 28)
+        b:SetPoint("RIGHT", F.box, "LEFT", -6 - (#VIEWS - i) * 30, 0)
+        local edge = Slot(b, 28, "ARTWORK")
         edge:SetPoint("CENTER")
         EdgeColor(edge)
         b.view, b.marks = v.view, {}
@@ -1576,7 +1598,7 @@ local function BuildViews(x)
             b.marks[k] = t
         end
         local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetSize(22, 22)
+        hl:SetSize(20, 20)
         hl:SetPoint("CENTER")
         hl:SetColorTexture(0.85, 0.90, 1, 0.16)
         b:SetScript("OnClick", function()
@@ -1599,13 +1621,11 @@ local function BuildViews(x)
 end
 
 local function BuildFooter()
+    F.strip = Strip(F)
     BuildBagBar()
-    local x = PAD + 2 + #F.bags * (BAG + 4) + 8
-    BuildViews(x)
-    local act = ArtButton(F, "action_btn_secondary", 124, 23)
-    act:SetPoint("LEFT", F, "BOTTOMLEFT", x + 74, FOOT / 2)
-    act.label = Text(act, 13, "text", "CENTER")
-    act.label:SetPoint("CENTER")
+    BuildViews()
+    local act = Medal(F, F.strip)
+    act.icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
     act:SetScript("OnClick", function(b)
         if b.sell then return SellJunk() end
         if InCombatLockdown() then
@@ -1630,8 +1650,8 @@ local function BuildFooter()
     end)
     act:SetScript("OnLeave", function() GameTooltip:Hide() end)
     F.action = act
-    F.money = Text(F, 14, "text", "RIGHT")
-    F.money:SetPoint("RIGHT", F, "BOTTOMRIGHT", -PAD - 4, FOOT / 2)
+    F.money = Text(F.strip, 14, "text", "RIGHT")
+    F.money:SetPoint("RIGHT", F.strip, "RIGHT", -12, 0)
 end
 
 local function Window(name, w, h)
@@ -1719,15 +1739,31 @@ local function TakeOver()
 end
 
 local warming
+local ready = {}
+local function Unready()
+    local todo, spot = {}, 0
+    for _, bag in ipairs(BagList()) do
+        local n = Call(C_Container.GetContainerNumSlots, bag) or 0
+        if not ready[bag] then
+            ready[bag] = true
+            for slot = 1, n do todo[#todo + 1] = { bag, slot, spot + slot } end
+        end
+        spot = spot + n
+    end
+    return todo
+end
+
 local function Warm()
     if warming or not F then return end
     warming = true
-    local todo, at = {}, 0
-    for _, bag in ipairs(BagList()) do
-        for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do todo[#todo + 1] = { bag, slot } end
-    end
+    local todo, at
     local function Go()
-        if InCombatLockdown() or F:IsShown() then warming = nil return end
+        if InCombatLockdown() or F:IsShown() then
+            for i = at and at + 1 or 1, todo and #todo or 0 do ready[todo[i][1]] = nil end
+            warming = nil
+            return
+        end
+        if not todo then todo, at = Unready(), 0 end
         local left, last = WARM_STEP, math.min(#todo, at + 30)
         while left > 0 and at < last do
             at = at + 1
@@ -1737,7 +1773,8 @@ local function Warm()
                     ReadItem(todo[at][1], todo[at][2], ci)
                     left = left - 1
                 end
-                if IsGrid() and #F.cells < at then
+                if not (ci.hyperlink and known[ci.hyperlink]) then ready[todo[at][1]] = nil end
+                if IsGrid() and #F.cells < todo[at][3] then
                     local cell = MakeCell(F.content)
                     cell:Hide()
                     F.cells[#F.cells + 1] = cell
@@ -1771,6 +1808,8 @@ local function Beside(win, pt)
         win:SetPoint(pt[1], UIParent, pt[2] or pt[1], pt[3] or 0, pt[4] or 0)
     elseif (F:GetLeft() or 0) >= win:GetWidth() + 24 then
         win:SetPoint("BOTTOMRIGHT", F, "BOTTOMLEFT", -16, 0)
+    elseif UIParent:GetWidth() * UIParent:GetEffectiveScale() / F:GetEffectiveScale() - (F:GetRight() or 0) < win:GetWidth() + 24 then
+        win:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 16, F:GetBottom() or 0)
     else
         win:SetPoint("BOTTOMLEFT", F, "BOTTOMRIGHT", 16, 0)
     end
@@ -1847,9 +1886,9 @@ local function Scroller(win, panel, step)
 end
 
 M.kit = {
-    W = W, PAD = PAD, FOOT = FOOT, BAG = BAG, GRID_W = GRID_W, GOLD = GOLD, RED = RED, QUALITY = QUALITY,
+    W = W, PAD = PAD, FOOT = FOOT, STRIP = STRIP, STRIP_Y = STRIP_Y, MEDAL = MEDAL, BAG = BAG, GRID_W = GRID_W, GOLD = GOLD, RED = RED, QUALITY = QUALITY,
     Call = Call, ItemInfo = ItemInfo, ItemInstant = ItemInstant, Text = Text, Width = Width, Money = Money,
-    EdgeColor = EdgeColor, IsFavorite = IsFavorite, TipBeside = TipBeside, ArtButton = ArtButton, Inset = Inset,
+    EdgeColor = EdgeColor, IsFavorite = IsFavorite, TipBeside = TipBeside, ArtButton = ArtButton, Inset = Inset, Strip = Strip, Medal = Medal,
     Window = Window, Header = Header, Beside = Beside, Banish = Banish, Scroller = Scroller, ApplyScale = ApplyScale,
     Collect = Collect, Blocks = Blocks, Flow = Flow, FillCell = FillCell, Lock = Lock, Cooldown = Cooldown,
     BagList = BagList, KEYS = KEYS,
@@ -1877,9 +1916,11 @@ M.OnEnable = function()
     end
     local RELEARN = { PLAYER_LEVEL_UP = true, SKILL_LINES_CHANGED = true, SPELLS_CHANGED = true, NEW_RECIPE_LEARNED = true }
     local STOCK = { PLAYER_ENTERING_WORLD = true, PLAYER_REGEN_ENABLED = true, BAG_CONTAINER_UPDATE = true, BAG_UPDATE_DELAYED = true }
-    ev:SetScript("OnEvent", function(_, event)
+    ev:SetScript("OnEvent", function(_, event, bag)
+        if event == "BAG_UPDATE" and bag then ready[bag] = nil end
         if STOCK[event] then Stock() end
         if RELEARN[event] then wipe(redCache) wipe(known) end
+        if RELEARN[event] or event == "BAG_CONTAINER_UPDATE" then wipe(ready) end
         if event == "PLAYER_LEVEL_UP" then C_Timer.After(1, function() wipe(redCache); Queue() end) end
         if not F:IsShown() then
             if STOCK[event] or RELEARN[event] then Warm() end

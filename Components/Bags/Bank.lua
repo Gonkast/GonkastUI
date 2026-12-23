@@ -8,9 +8,9 @@ M.defaults = { profile = { point = false } }
 local C = ns.Canvas
 local Pad = ns.Pad
 
-local TOP, MIN, MAX = 116, 384, 656
+local TOP, MIN, MAX = 116, 344, 616
 local TAB_W, TAB_H = 132, 32
-local SLOT, STEP = 32, 36
+local SLOT, STEP = 28, 30
 local BATCH, WAIT = 8, 0.4
 
 local B, K, Bags, Call
@@ -126,8 +126,10 @@ end
 
 local menu
 local function Settings(b)
+    if RealBags() or not b.tab then return end
+    if M.CanTune and M.CanTune() then return M.Tune(b.tab, kind.type, B) end
     menu = menu or BankFrame.BankPanel and BankFrame.BankPanel.TabSettingsMenu
-    if RealBags() or not (menu and b.tab) then return end
+    if not menu then return end
     if menu:IsShown() then
         local same = menu.selectedTabData and menu.selectedTabData.ID == b.tab.ID
         menu:Hide()
@@ -177,13 +179,11 @@ local function Foot()
     local most = Ask("FetchMaxNumBankTabs", kind.type) or #tabs
     local nextTab = Ask("FetchNextPurchasableBankTabData", kind.type)
     local first = real and #tabs > 0 and 2 or 1
-    local shown = 0
     for i, b in ipairs(B.slots) do
         local n = i + first - 1
         local tab = tabs[n]
         b:SetShown(n <= most)
         b.tab, b.n = tab, n
-        if n <= most then shown = i end
         local icon, quality
         if tab and real then
             local ci = Container("GetContainerItemInfo", kind.box, n)
@@ -207,15 +207,11 @@ local function Foot()
             B.buy.data = nextTab
         end
     end
-    local x = K.PAD + 2 + shown * STEP + 8
     local every = Ask("DoesBankTypeSupportAutoDeposit", kind.type) and #tabs > 0 or false
     B.all:SetShown(every)
-    B.clean:SetWidth(every and 92 or 124)
     local gold = Ask("DoesBankTypeSupportMoneyTransfer", kind.type) and true or false
     B.gold:SetShown(gold)
     B.cost:SetShown(not gold and canBuy)
-    B.gold:SetPoint("LEFT", B, "BOTTOMLEFT", x, K.FOOT / 2)
-    B.cost:SetPoint("LEFT", B, "BOTTOMLEFT", x, K.FOOT / 2)
     if gold then
         local v = Ask("FetchDepositedMoney", kind.type) or 0
         B.gold.text:SetText(K.Money(v, 1))
@@ -369,11 +365,12 @@ local function SlotClick(b, mouse)
 end
 
 local function BuildFoot()
-    B.slots = {}
+    local strip = K.Strip(B)
+    B.strip, B.slots = strip, {}
     for i = 1, 7 do
-        local b = CreateFrame("Button", nil, B)
+        local b = CreateFrame("Button", nil, strip)
         b:SetSize(SLOT, SLOT)
-        b:SetPoint("LEFT", B, "BOTTOMLEFT", K.PAD + 2 + (i - 1) * STEP, K.FOOT / 2)
+        b:SetPoint("LEFT", strip, "LEFT", 9 + (i - 1) * STEP, 0)
         b.edge, b.icon = C.Slot(b, SLOT, "ARTWORK")
         b.edge:SetPoint("CENTER")
         b:RegisterForDrag("LeftButton")
@@ -402,11 +399,13 @@ local function BuildFoot()
         buy:SetScript("OnLeave", NoTip)
         B.buy = buy
     end
-    B.cost = K.Text(B, 12, "sub")
-    local gold = CreateFrame("Button", nil, B)
+    B.cost = K.Text(strip, 12, "sub", "RIGHT")
+    B.cost:SetPoint("RIGHT", strip, "RIGHT", -12, 0)
+    local gold = CreateFrame("Button", nil, strip)
     gold:SetSize(80, 24)
-    gold.text = K.Text(gold, 14, "text")
-    gold.text:SetPoint("LEFT")
+    gold:SetPoint("RIGHT", strip, "RIGHT", -12, 0)
+    gold.text = K.Text(gold, 14, "text", "RIGHT")
+    gold.text:SetPoint("RIGHT")
     gold:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     gold:SetScript("OnClick", function(_, mouse)
         local out = mouse == "RightButton"
@@ -417,14 +416,17 @@ local function BuildFoot()
     gold:SetScript("OnEnter", function(b) Tip(b, "Warband gold", "Click: deposit", "Right-click: withdraw") end)
     gold:SetScript("OnLeave", NoTip)
     B.gold = gold
-    B.clean = Action(124, "Clean up", function()
+    B.clean = K.Medal(B, strip)
+    B.clean.icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
+    B.clean.label:SetText("Clean up")
+    B.clean:SetScript("OnLeave", NoTip)
+    B.clean:SetScript("OnClick", function()
         if InCombatLockdown() then return Say("Can't sort your bank in combat.") end
         PlaySound(SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 or 856)
         Container("SortBank", kind.type)
     end)
-    B.clean:SetPoint("RIGHT", B, "BOTTOMRIGHT", -K.PAD - 2, K.FOOT / 2)
     B.all = Action(108, "Deposit all", DepositAll)
-    B.all:SetPoint("RIGHT", B.clean, "LEFT", -6, 0)
+    B.all:SetPoint("TOPRIGHT", strip, "BOTTOMRIGHT", -2, -7)
     B.all:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     B.all:SetScript("OnEnter", function(b)
         Tip(b, "Deposit all", "Stores everything this bank accepts.",
@@ -479,6 +481,7 @@ local function Build()
         B.tall = nil
         B.Top()
         if menu then menu:Hide() end
+        if M.CloseTab then M.CloseTab() end
         StaticPopup_Hide("GONKASTUI_BANK_REFUND")
         StaticPopup_Hide("ACCOUNT_BANK_DEPOSIT_ALL_NO_REFUND_CONFIRM")
         for _, n in ipairs({ "CONFIRM_BUY_BANK_TAB", "BANK_MONEY_DEPOSIT", "BANK_MONEY_WITHDRAW" }) do StaticPopup_Hide(n) end

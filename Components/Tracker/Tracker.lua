@@ -6,6 +6,8 @@ M.standDowns = { "MyCustomFrames" }
 M.defaults = { profile = {
     maxQuests = 2,
     blizzardInInstances = false,
+    questie = true,
+    nearest = false,
 } }
 
 local C = ns.Canvas
@@ -64,6 +66,17 @@ local function QuestZone(id, logIndex)
     return GetZoneText and GetZoneText() or ""
 end
 
+local function Questie()
+    local q = M.Questie
+    return q and q.On() and q or nil
+end
+
+local function QuestTimer(id)
+    for _, t in ipairs(Call(C_QuestLog.GetQuestTimers) or NOOP) do
+        if t.questID == id and API.IsSafeNumber(t.questTimer) then return t.questTimer end
+    end
+end
+
 local function QuestGroup(logIndex)
     for i = (logIndex or 0) - 1, 1, -1 do
         local inf = Call(C_QuestLog.GetInfo, i)
@@ -106,6 +119,10 @@ local function Entry(id, task)
     elseif (QC.Campaign and cls == QC.Campaign) or Call((C_CampaignInfo or NOOP).IsCampaignQuest, id) then e.kind = "camp"
     elseif (info and info.frequency and info.frequency ~= 0) or (QC.Recurring and cls == QC.Recurring) then e.kind = "daily"
     else e.kind = "norm" end
+    local left = not task and QuestTimer(id)
+    if left then e.extra = { { text = "Time left", ends = GetTime() + left } } end
+    local q = not task and Questie()
+    if q then q.Fill(e) end
     return e
 end
 
@@ -288,6 +305,16 @@ local function Collect()
             if e then list[#list + 1] = e end
         end
     end
+    local q = Questie()
+    for i = 1, q and Call(CQ.GetNumQuestLogEntries) or 0 do
+        local info = Call(CQ.GetInfo, i)
+        local id = info and not info.isHeader and info.questID
+        if id and not seen[id] and q.Tracks(id) then
+            seen[id] = true
+            local e = Entry(id)
+            if e then list[#list + 1] = e end
+        end
+    end
     local function Task(id, near)
         if not id or seen[id] then return end
         seen[id] = true
@@ -318,6 +345,13 @@ local function Collect()
     local order, n = { [focusGroup or ""] = 0 }, 0
     local here = Call(GetRealZoneText)
     if type(here) == "string" and here ~= "" then order[here] = -1 end
+    if q and M.db.profile.nearest then
+        table.sort(list, function(a, b)
+            if (a.dist or math.huge) ~= (b.dist or math.huge) then return (a.dist or math.huge) < (b.dist or math.huge) end
+            return a.title < b.title
+        end)
+        wipe(order)
+    end
     for i, e in ipairs(list) do
         local g = e.group or ""
         if not order[g] then n = n + 1; order[g] = n end
@@ -457,14 +491,19 @@ end
 local function OnRowClick(btn, mouse)
     local e = btn.entry
     if not e or e.scenario then return end
+    local q = not e.task and Questie()
     if IsShiftKeyDown() then
         Call(e.task and C_QuestLog.RemoveWorldQuestWatch or C_QuestLog.RemoveQuestWatch, e.id)
+    elseif q and IsControlKeyDown() and q.CanPoint() then
+        q.Point(e.id)
     elseif mouse == "RightButton" then
-        if C_SuperTrack then Call(C_SuperTrack.SetSuperTrackedQuestID, e.id) end
+        if q and q.Menu(e.id) then
+            GameTooltip:Hide()
+        elseif C_SuperTrack then Call(C_SuperTrack.SetSuperTrackedQuestID, e.id) end
     elseif e.task then
         local map = Call((C_TaskQuest or NOOP).GetQuestZoneID, e.id)
         if map and not InCombatLockdown() then Call(OpenWorldMap, map) end
-    else
+    elseif not (q and q.ShowOnMap(e.id)) then
         OpenOnMap(e.id)
     end
 end
@@ -475,7 +514,7 @@ local function OnRowEnter(btn)
     local e = btn.entry
     if not e then return end
     GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(e.title, 1, 0.82, 0)
+    GameTooltip:AddLine((e.level or "") .. e.title, 1, 0.82, 0)
     for _, ob in ipairs(e.objectives) do
         local c = ob.done and 0.5 or 1
         local count = ob.pct and (" %d%%"):format(ob.cur) or (ob.max and ob.max > 1) and (" " .. ob.cur .. "/" .. ob.max) or ""
@@ -492,8 +531,15 @@ local function OnRowEnter(btn)
             or left >= 60 and ("%dh %dm"):format(left / 60, left % 60) or ("%dm"):format(left)
         GameTooltip:AddLine("Time left: " .. text, 0.75, 0.75, 0.75)
     end
+    if e.place then
+        GameTooltip:AddLine((e.ready and "Turn in: " or "Nearest: ") .. e.place .. (e.placeZone and ", " .. e.placeZone or "")
+            .. (e.away and "  (" .. e.away .. ")" or ""), 0.75, 0.75, 0.75, true)
+    end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Click: open quest  -  Right-click: focus  -  Shift+click: untrack  -  Wheel: next quests", 0.6, 0.6, 0.6, true)
+    local q = not e.task and Questie()
+    GameTooltip:AddLine(q and "Click: show on map  -  Right-click: Questie menu  -  " .. (q.CanPoint() and "Ctrl+click: TomTom arrow  -  " or "")
+        .. "Shift+click: untrack  -  Wheel: next quests"
+        or "Click: open quest  -  Right-click: focus  -  Shift+click: untrack  -  Wheel: next quests", 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
 end
 
@@ -594,6 +640,26 @@ local function BuildItems(self, geo)
     end)
 end
 
+local function ItemCooldown(b)
+    if type(GetQuestLogSpecialItemCooldown) ~= "function" then return end
+    local ok, start, duration, enable = pcall(GetQuestLogSpecialItemCooldown, b.logIndex)
+    if ok and start and duration and duration > 0 and enable ~= 0 then
+        b.cd:SetCooldown(start, duration)
+    else
+        b.cd:Clear()
+    end
+end
+
+local function UpdateItemCooldowns(self)
+    for _, b in pairs(self.items or NOOP) do
+        if b.logIndex and b:IsShown() then
+            local link, _, charges = ItemInfo(b)
+            if link then b.count:SetText((charges and charges > 1) and charges or "") end
+            ItemCooldown(b)
+        end
+    end
+end
+
 local function UpdateItems(self, slots, shift)
     if not self.items then return end
     local geo = self.itemGeo
@@ -627,14 +693,7 @@ local function UpdateItems(self, slots, shift)
                 b.questID, b.logIndex, b.link = nil, nil, nil
             end
         end
-        if link and b.logIndex and type(GetQuestLogSpecialItemCooldown) == "function" then
-            local ok, start, duration, enable = pcall(GetQuestLogSpecialItemCooldown, b.logIndex)
-            if ok and start and duration and duration > 0 and enable ~= 0 then
-                b.cd:SetCooldown(start, duration)
-            else
-                b.cd:Clear()
-            end
-        end
+        if link and b.logIndex then ItemCooldown(b) end
     end
     if not inCombat then self.itemsPending = false end
 end
@@ -962,12 +1021,13 @@ local function Update(self)
 
     local h = self.header
     if h.title then
-        FitTitle(h.title, focus.title, h.titleSize or 19)
+        FitTitle(h.title, (focus.level or "") .. focus.title, h.titleSize or 19)
         C.Paint(h.title, "title")
         if focus.ready then Green(h.title) end
     end
     if h.subtitle then
-        h.subtitle:SetText(focus.scenario and (focus.sub or "") or focus.task and focus.group or QuestZone(focus.id, focus.logIndex))
+        h.subtitle:SetText(focus.scenario and (focus.sub or "") or focus.task and focus.group or QuestZone(focus.id, focus.logIndex)
+            .. (focus.away and "  -  " .. focus.away or ""))
     end
     Tint(h.gem, focus.kind)
 
@@ -1099,7 +1159,7 @@ local function Update(self)
                 y = y + L.step
                 r.button.entry = e
                 SetSeal(r.icon, e.kind)
-                r.title:SetText(e.title)
+                r.title:SetText((e.level or "") .. e.title)
                 C.Paint(r.title, "text")
                 if e.ready then Green(r.title) end
                 local ob = not e.ready and (e.next or e.objectives[1]) or nil
@@ -1192,7 +1252,7 @@ M.OnEnable = function(self)
     C.OnRestyle(function() Queue(self) end)
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "SUPER_TRACKING_CHANGED",
-                         "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "UNIT_QUEST_LOG_CHANGED",
+                         "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN",
                          "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
                          "BAG_UPDATE_COOLDOWN", "QUEST_ITEM_UPDATE",
                          "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "SCENARIO_COMPLETED", "CRITERIA_COMPLETE",
@@ -1201,8 +1261,13 @@ M.OnEnable = function(self)
                          "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "UPDATE_UI_WIDGET" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_QUEST_LOG_CHANGED", "player")
     ev:SetScript("OnEvent", function(_, event)
         if event == "UPDATE_UI_WIDGET" and not self.widgets then return end
+        if event == "BAG_UPDATE_COOLDOWN" then
+            if not self.paused then UpdateItemCooldowns(self) end
+            return
+        end
         if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
             ChooseTracker(self)
         elseif event == "PLAYER_REGEN_ENABLED" then
@@ -1213,6 +1278,7 @@ M.OnEnable = function(self)
         end
     end)
     ChooseTracker(self)
+    if self.Questie then self.Questie.Setup() end
     local otf = _G.ObjectiveTrackerFrame
     if otf then
         hooksecurefunc(otf, "SetAlpha", function(f, a)

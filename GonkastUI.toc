@@ -2,16 +2,17 @@
 ## Title: |cfff06018Gonkast|r|cff60c43eUI|r
 ## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, cast bars, bags, chat, radial menu, minimap, quest tracker, tooltips, game menu and 5 skins.
 ## Author: Gonkast
-## Version: 0.9.5
+## Version: 0.9.6
 ## Category: User Interface
 ## IconTexture: Interface\AddOns\GonkastUI\Media\addon_icon.tga
-## OptionalDeps: Plumber, CombatMode
+## OptionalDeps: Plumber, CombatMode, OpenMapMinimap, Questie
 ## SavedVariables: GonkastUIDB, GonkastUIChatDB
 
 Libs\Libs.xml
 
 Core\Private.lua
 Core\Client.lua
+Core\Errors.lua
 Core\API\Secrets.lua
 Core\API\Media.lua
 Core\API\Units.lua
@@ -56,6 +57,7 @@ Components\StatusBars\StatusBars.lua
 Components\CastBar\CastBar.lua
 Components\MirrorTimers\MirrorTimers.lua
 Components\Tracker\Tracker.lua
+Components\Tracker\Questie.lua
 Components\Chat\Chat.lua
 Components\Chat\Glass\Glass.xml
 Components\Auras\Auras.lua
@@ -63,10 +65,13 @@ Components\GroupAlerts\GroupAlerts.lua
 Components\PadAlert\PadAlert.lua
 Components\Bags\Bags.lua
 Components\Bags\Bank.lua
+Components\Bags\BankTab.lua
 Components\Bags\Merchant.lua
+Components\Bags\Mail.lua
 Components\MicroMenu\MicroMenu.lua
 Components\Radial\Radial.lua
 Components\Minimap\Minimap.lua
+Components\Minimap\OpenMap.lua
 Components\GameMenu\GameMenu.lua
 Components\Tooltip\Tooltip.lua
 Components\PlateHUD\PlateHUD.lua
@@ -77,6 +82,7 @@ Components\TestMode\TestMode.lua
 Components\EditMode\EditMode.lua
 Components\Options\Options.lua
 Components\Options\Welcome.lua
+Components\Report\Report.lua
 Components\Loot\Loot.lua
 Components\Dialogue\Dialogue.lua
 Components\Dialogue\StoryData.lua

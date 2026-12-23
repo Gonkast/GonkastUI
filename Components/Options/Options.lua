@@ -1099,7 +1099,7 @@ local function BuildLoot(self, page, col)
         function(v) p.combat = v end, nil, "The row shows what you got and closes itself")), row)
     col.Add(Toggle(self, page, "Loot notices", function() return p.notices end,
         function(v) p.notices = v end, nil,
-        plumber and "What you pick up, on the right. Plumber shows its own" or "What you pick up shows on the right and fades away"))
+        plumber and "What you pick up, on the right. Plumber shows its own" or "What you pick up or win shows on the right and fades away"))
     Needs(col.Add(Slider(self, page, "Notices size", 0.5, 1.5, 0.05, function() return p.feedScale end,
         function(v) m:SetSize("feedScale", v) end, Percent)), function() return p.notices end)
     col.Add(ButtonRow(self, page, "Try it", "Made-up loot, to see both. Escape closes it", "Test loot", function() m:Test() end))
@@ -1183,6 +1183,23 @@ local function Modules(list)
         end
         Note(page, col, "These need a reload to change.")
     end
+end
+
+local function BuildQuests(self, page, col)
+    local m = Group("Tracker")
+    if not m then Note(page, col, "The quest tracker is off.") return end
+    local p = m.db.profile
+    if not _G.QuestieLoader then
+        Note(page, col, "With the Questie addon, the tracker also gets quest levels, distances and its menu.")
+        return
+    end
+    Head(page, col, "Questie")
+    col.Add(Toggle(self, page, "Use Questie in the tracker", function() return p.questie end,
+        function(v) p.questie = v; MarkReload(self, "Tracker") end, nil,
+        "Levels, distances, its map and its menu. Hides Questie's own tracker"))
+    col.Add(Needs(Toggle(self, page, "Nearest quests first", function() return p.nearest end,
+        function(v) p.nearest = v; m:Refresh() end, nil, "They change place as you move"), function() return p.questie end))
+    Note(page, col, "The first one needs a reload to change.")
 end
 
 local function BuildHides(self, page, col)
@@ -1319,6 +1336,20 @@ local function BuildProfiles(self, page, col)
         function() StaticPopup_Show("GONKASTUI_RESET_ALL") end))
 end
 
+local function BuildHelp(self, page, col)
+    if ns.Report then
+        col.Add(ButtonRow(self, page, "Something not working?", "A text to copy with everything needed to fix it", "Make a report", function()
+            self.frame:Hide()
+            ns.Report.Toggle()
+        end))
+    end
+    Note(page, col, "Also: /gui report. Nothing is sent on its own.")
+    col.y = col.y + 24
+    Note(page, col, "To turn off one part: /gui off <module>. To see the names: /gui status.")
+    col.y = col.y + 24
+    Note(page, col, "For the game's own interface, disable GonkastUI in the AddOns list.")
+end
+
 local function BuildTest(self, page, col)
     local t = Group("TestMode")
     if not t then return end
@@ -1345,7 +1376,7 @@ local THEMES = {
     { key = "explorer", label = "Explorer & camera", sub = "A clean screen", icon = "08_eye", tabs = {
         { "hides", "Explorer Mode", BuildHides }, { "returns", "What brings it back", BuildReturns }, { "camera", "Camera", BuildCamera } } },
     { key = "profiles", label = "Profiles & test", sub = "Save, copy and try", icon = "10_skull_banner", tabs = {
-        { "profiles", "Profiles", BuildProfiles }, { "test", "Test", BuildTest } } },
+        { "profiles", "Profiles", BuildProfiles }, { "test", "Test", BuildTest }, { "help", "Help", BuildHelp } } },
     { key = "unitframes", label = "Unit frames", sub = "You, your target and your group", module = "UnitFrames", icon = "04_shield", tabs = { { "you", "Unit frames", BuildFrames } } },
     { key = "nameplates", label = "Nameplates", sub = "The bars over everyone's heads", module = "NamePlates", icon = "03_target_dart", tabs = { { "plates", "Nameplates", BuildPlates } } },
     { key = "actionbars", label = "Action bars", sub = "Your spells and the radial menu", icon = "02_crossed_hammers", tabs = {
@@ -1362,7 +1393,9 @@ local THEMES = {
             { "Bags", "Bags", "One window for everything you carry" },
             { "Bank", "Bank", "Same look, next to your bags. Needs Bags" },
             { "Merchant", "Merchants", "Everything for sale at a glance. Needs Bags" },
-            { "GameMenu", "Game menu", "The window that opens with Escape" } }) } } },
+            { "Mail", "Mail", "Your letters and what they bring. Needs Bags" },
+            { "GameMenu", "Game menu", "The window that opens with Escape" } }) },
+        { "quests", "Quest tracker", BuildQuests, "Tracker" } } },
     { key = "loot", label = "Loot & dialogue", sub = "What you pick up and who talks to you", icon = "09_horseshoe", tabs = {
         { "loot", "Loot", BuildLoot, "Loot" }, { "dialogue", "Dialogue", BuildDialogue, "Dialogue" } } },
     { key = "alerts", label = "Tooltips & alerts", sub = "Descriptions and warnings", icon = "12_question_mark", tabs = {
@@ -2126,5 +2159,5 @@ M.Kit = {
     MAP_W = MAP_W, MAP_H = MAP_H, SCREEN = SCREEN, ICONS = SKIN_ICONS,
     Window = Window, Text = Text, Piece = Piece, Strap = Strap, Switch = Switch, ActionButton = ActionButton, SkinButton = SkinButton,
     Inset = Inset, Carved = Carved, SoftShadow = SoftShadow, SkinPiece = SkinPiece,
-    DrawMap = DrawMap, DrawBar = DrawBar, DrawSlots = DrawSlots, Click = Click, ReloadButton = ReloadButton,
+    DrawMap = DrawMap, DrawBar = DrawBar, DrawSlots = DrawSlots, Click = Click, ReloadButton = ReloadButton, Check = Check,
 }

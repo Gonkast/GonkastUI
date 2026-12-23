@@ -6,7 +6,7 @@ local TALES = ns.BirdyTales
 
 local EVERY = { often = 180, normal = 420, rare = 900 }
 local ARRIVE, AGAIN, STORY, MENU_ROWS = 20, 5, 3, 5
-local BUSY = { "BirdyMenu", "BirdyAsk", "BirdySkyGuardEsc", "BirdyOnboarding", "GossipFrame", "QuestFrame", "MerchantFrame", "BankFrame",
+local BUSY = { "BirdyMenu", "BirdyAsk", "BirdySkyGuardEsc", "BirdyOnboarding", "GossipFrame", "QuestFrame", "MerchantFrame", "BankFrame", "MailFrame",
     "LootFrame", "GonkastUILootRow", "GonkastUIRadial", "DUIQuestFrame", "WorldMapFrame" }
 
 local function Shown(name)

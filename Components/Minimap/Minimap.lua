@@ -15,6 +15,12 @@ local function MapBox()
     return { x = e.x - MAP_BLEED, y = e.y - MAP_BLEED, w = e.w + 2 * MAP_BLEED, h = e.h + 2 * MAP_BLEED }
 end
 
+local function Raw(f, method)
+    local mt = getmetatable(f)
+    local index = mt and mt.__index
+    return type(index) == "table" and index[method] or f[method]
+end
+
 local function HideForever(f)
     if not f or f.__gonkHidden then return end
     f.__gonkHidden = true
@@ -50,6 +56,7 @@ local function HideLanding()
 end
 
 local function FitMap(self)
+    if self.Hosted and self.Hosted() then return end
     local e = self.mapBox
     local w = Minimap:GetWidth()
     if not (e and w and w > 0) then return end
@@ -121,10 +128,10 @@ local function PlaceEye(self)
     self.pendingEye = false
     self.placingEye = true
     pcall(function()
-        if b:GetParent() ~= self.deco then b:SetParent(self.deco) end
+        if b:GetParent() ~= self.deco then Raw(b, "SetParent")(b, self.deco) end
         b:SetFrameLevel(self.deco:GetFrameLevel() + 10)
         local ring = C.Get("minimap-ring") or { x = 1644, y = 742 }
-        local SetScale, Clear, SetPoint = b.SetScaleBase or b.SetScale, b.ClearAllPointsBase or b.ClearAllPoints, b.SetPointBase or b.SetPoint
+        local SetScale, Clear, SetPoint = b.SetScaleBase or Raw(b, "SetScale"), b.ClearAllPointsBase or Raw(b, "ClearAllPoints"), b.SetPointBase or Raw(b, "SetPoint")
         SetScale(b, 1)
         Clear(b)
         SetPoint(b, "TOPLEFT", self.deco, "TOPLEFT", ring.x + 165, -(ring.y + 21))
@@ -196,7 +203,7 @@ end
 
 local DRAWER = { angle = 38, size = 29, slot = 25, step = 34, row = 32, padX = 10.5, padY = 9.5, dx = 20, dy = 18, icon = 0.62 }
 local NOT_ADDON = { "^MiniMap", "^Minimap", "^GameTime", "^TimeManager", "^QueueStatus", "^LFG", "LandingPage",
-    "^Garrison", "^Expansion", "^GonkastUI", "^AddonCompartment", "^LibDBIcon", "[Pp]in" }
+    "^Garrison", "^Expansion", "^GonkastUI", "^AddonCompartment", "^LibDBIcon", "^QuestieFrame%d", "[Pp]in" }
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local function Noop() end
@@ -360,9 +367,9 @@ local function Adopt(self, b)
     d.keys[b] = true
     local slot = NewSlot(d, Plain(b:GetName()), function() return b:IsShown() end)
     local w = b:GetWidth()
-    b:SetParent(slot)
-    b:ClearAllPoints()
-    b:SetPoint("CENTER", slot, "CENTER", 0, 0)
+    Raw(b, "SetParent")(b, slot)
+    Raw(b, "ClearAllPoints")(b)
+    Raw(b, "SetPoint")(b, "CENTER", slot, "CENTER", 0, 0)
     b.SetPoint, b.ClearAllPoints, b.SetParent, b.SetAllPoints = Noop, Noop, Noop, Noop
     b:SetFrameStrata(d.panel:GetFrameStrata())
     b:SetFrameLevel(slot:GetFrameLevel() + 2)
@@ -413,6 +420,9 @@ local function CollectButtons(self)
         end
     end
     for _, f in ipairs({ Minimap:GetChildren() }) do Adopt(self, f) end
+    if _G.OpenMapMinimapAddonTray then
+        for _, f in ipairs({ _G.OpenMapMinimapAddonTray:GetChildren() }) do Adopt(self, f) end
+    end
     DrawerLayout(self)
 end
 
@@ -465,6 +475,19 @@ local function SetupDrawer(self)
     CollectButtons(self)
 end
 
+M.Raw, M.HideForever, M.Medallion = Raw, HideForever, Medallion
+M.AddEntry, M.CollectButtons = AddEntry, CollectButtons
+
+M.Claim = function(self)
+    if InCombatLockdown() and Minimap:IsProtected() then self.pendingClaim = true return end
+    self.pendingClaim = false
+    Minimap:SetParent(self.group)
+    Minimap:SetMaskTexture(MASK)
+    Minimap:SetFrameStrata("LOW")
+    Minimap:SetFrameLevel(self.group:GetFrameLevel() + 2)
+    FitMap(self)
+end
+
 M.OnEnable = function(self)
     if not Minimap then return end
     self.mapBox = MapBox()
@@ -477,12 +500,10 @@ M.OnEnable = function(self)
     C.Place(bg, nil, g, self.mapBox)
     bg:SetTexture(MASK)
     bg:SetVertexColor(0, 0, 0, 0.85)
+    self.bg = bg
 
-    Minimap:SetParent(g)
-    Minimap:SetMaskTexture(MASK)
-    Minimap:SetFrameStrata("LOW")
-    Minimap:SetFrameLevel(g:GetFrameLevel() + 2)
-    FitMap(self)
+    if self.SetupOpenMap then self.SetupOpenMap() end
+    if not (self.Hosted and self.Hosted()) then self.Claim(self) end
     local hot = CreateFrame("Frame", "GonkastUIMinimapHot", g)
     C.Place(hot, nil, g, self.mapBox)
     Minimap:HookScript("OnSizeChanged", function() FitMap(self) end)
@@ -491,7 +512,7 @@ M.OnEnable = function(self)
     local deco = CreateFrame("Frame", nil, g)
     deco:SetAllPoints(g)
     deco:SetFrameStrata("LOW")
-    deco:SetFrameLevel(Minimap:GetFrameLevel() + 5)
+    deco:SetFrameLevel(g:GetFrameLevel() + 7)
     deco.canvasX, deco.canvasY = 0, 0
     self.deco = deco
     local ring = C.Get("minimap-ring")
@@ -542,6 +563,7 @@ M.OnEnable = function(self)
     SetupEye(self)
     SetupMail(self)
     SetupDrawer(self)
+    if self.OpenMapReady then self.OpenMapReady() end
     C.OnRestyle(function() UpdateZone(self) end)
     C_Timer.NewTicker(1, function() UpdateStats(self) end)
 
@@ -554,7 +576,9 @@ M.OnEnable = function(self)
     ev:SetScript("OnEvent", function(_, event)
         if event == "ADDON_LOADED" then HideLanding() CollectButtons(self) return end
         if event == "PLAYER_REGEN_ENABLED" then
+            if self.pendingClaim then self.Claim(self) end
             if self.pendingFit then FitMap(self) end
+            if self.HostAfterCombat then self.HostAfterCombat() end
             if self.pendingEye then PlaceEye(self) end
         else
             UpdateZone(self)

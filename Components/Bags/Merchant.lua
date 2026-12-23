@@ -8,10 +8,10 @@ M.defaults = { profile = { point = false, show = "all" } }
 local C = ns.Canvas
 local Pad = ns.Pad
 
-local W, TOP, LIST, BACK, FOOT = 560, 72, 380, 92, 68
+local W, TOP, LIST = 560, 72, 380
 local CARD_W, CARD_H, GAP_X, GAP_Y = 244, 48, 5, 4
-local FEW, BACK_EMPTY, GAP, GAP_SHOW = 2, 56, 10, 28
-local BUY_SIZE, BUY_STEP = 38, 42
+local FEW, GAP, GAP_SHOW = 2, 12, 28
+local BUY_SIZE, BUY_STEP, BUY_SIDE = 32, 34, 304
 local HIGH = 1500000
 local GREY = { 0.55, 0.55, 0.55 }
 
@@ -250,24 +250,32 @@ local function Buyback()
     V.backHint:SetShown(n == 0)
 end
 
+local function BackSpots(split)
+    if V.split == split then return end
+    V.split = split
+    for i, b in ipairs(V.back) do
+        local x = 10 + (i - 1) * BUY_STEP
+        if split and i > 6 then x = BUY_SIDE + (i - 7) * BUY_STEP end
+        b:SetPoint("LEFT", V.backPanel, "LEFT", x, 0)
+    end
+end
+
 local function Foot()
     local can = CanMerchantRepair() and true or false
-    V.repair:SetShown(can)
-    V.one:SetShown(can)
+    local r = V.repair
+    r:SetShown(can)
+    BackSpots(can)
     if can then
         local cost, needs = GetRepairAllCost()
-        V.repair.cost = cost or 0
-        V.repair.label:SetText(needs and "Repair all  " .. K.Money(cost, 2) or "Repaired")
-        V.repair:SetEnabled(needs and true or false)
-        V.repair:SetAlpha(needs and 1 or 0.5)
-        local fixing = InRepairMode and InRepairMode() and true or false
-        if fixing and not needs then
+        r.cost, r.needs = cost or 0, needs and true or false
+        r.fixing = InRepairMode and InRepairMode() and true or false
+        if r.fixing and not needs then
             HideRepairCursor()
-            fixing = false
+            r.fixing = false
         end
-        V.one.label:SetText(fixing and "Done" or "Repair one")
-        V.one:SetEnabled(needs and true or false)
-        V.one:SetAlpha(needs and 1 or 0.5)
+        r.label:SetText(r.fixing and "Click an item" or needs and "Repair  " .. K.Money(cost, 2) or "Repaired")
+        C.Paint(r.label, needs and "title" or "sub")
+        r.icon:SetAlpha(needs and 1 or 0.4)
     end
     local out = {}
     for _, id in ipairs(Call(C_MerchantFrame.GetMerchantCurrencies) or {}) do
@@ -276,19 +284,15 @@ local function Foot()
             out[#out + 1] = c.quantity .. " |T" .. c.iconFileID .. ":14:14:0:0:64:64:5:59:5:59|t"
         end
     end
-    V.note:SetText(#out > 0 and table.concat(out, "   ") or "Shift-click: buy several")
+    V.note:SetText(#out > 0 and table.concat(out, "   ") or "")
 end
 
 local function Size()
     local rows = math.max(FEW, math.ceil(#goods / 2))
     local list = math.min(LIST, 14 + rows * (CARD_H + GAP_Y))
-    local back = (GetNumBuybackItems() or 0) > 0 and BACK or BACK_EMPTY
     local gap = V.show:IsShown() and GAP_SHOW or GAP
     V.panel:SetHeight(list)
-    V.backPanel:SetHeight(back)
-    V.backPanel:SetPoint("TOPLEFT", V, "TOPLEFT", K.PAD, -(TOP + list + gap))
-    V.backPanel:SetPoint("TOPRIGHT", V, "TOPRIGHT", -K.PAD, -(TOP + list + gap))
-    V:SetHeight(TOP + list + gap + back + FOOT)
+    V:SetHeight(TOP + list + gap + K.STRIP + K.STRIP_Y)
     return list - 12
 end
 
@@ -331,19 +335,37 @@ local function Queue()
     end)
 end
 
-local function Repair(_, mouse)
-    local guild = mouse == "RightButton"
-    if guild and not (CanGuildBankRepair and CanGuildBankRepair()) then return end
-    if not guild and V.repair.cost > (GetMoney() or 0) then return Say("You can't afford the repair.") end
+local function GuildPays()
+    return CanGuildBankRepair and CanGuildBankRepair() and true or false
+end
+
+local function Repair(r, mouse)
+    if r.fixing or mouse == "RightButton" then
+        if r.fixing then HideRepairCursor() elseif r.needs then ShowRepairCursor() else return end
+        PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION or 852)
+        return Foot()
+    end
+    if not r.needs then return end
+    local guild = IsShiftKeyDown() and GuildPays()
+    if not guild and r.cost > (GetMoney() or 0) then return Say("You can't afford the repair.") end
     RepairAllItems(guild)
     PlaySound(SOUNDKIT and SOUNDKIT.ITEM_REPAIR or 7994)
     Queue()
 end
 
-local function RepairOne()
-    if InRepairMode() then HideRepairCursor() else ShowRepairCursor() end
-    PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION or 852)
-    Foot()
+local function RepairTip(r)
+    GameTooltip:SetOwner(r, "ANCHOR_TOP")
+    if r.fixing then
+        GameTooltip:AddLine("Repair one item", 1, 1, 1)
+        GameTooltip:AddLine("Click it in your bags or on your character. Click here to stop.", 1, 0.82, 0, true)
+    elseif r.needs then
+        GameTooltip:AddLine("Repair everything", 1, 1, 1)
+        GameTooltip:AddLine("Right-click: repair one item", 1, 0.82, 0)
+        if GuildPays() then GameTooltip:AddLine("Shift-click: pay with guild funds", 1, 0.82, 0) end
+    else
+        GameTooltip:AddLine("Everything is repaired", 1, 1, 1)
+    end
+    GameTooltip:Show()
 end
 
 local function Choices()
@@ -409,11 +431,7 @@ local function OpenFilter()
     V.list:Show()
 end
 
-local function Panel(top, height)
-    local p = K.Inset(V, 16)
-    p:SetPoint("TOPLEFT", V, "TOPLEFT", K.PAD, -top)
-    p:SetPoint("TOPRIGHT", V, "TOPRIGHT", -K.PAD, -top)
-    p:SetHeight(height)
+local function Takes(p)
     p:EnableMouse(true)
     if Pad then Pad.Pass(p) end
     p:SetScript("OnMouseUp", SellCursor)
@@ -421,8 +439,16 @@ local function Panel(top, height)
     return p
 end
 
+local function Panel(top, height)
+    local p = K.Inset(V, 16)
+    p:SetPoint("TOPLEFT", V, "TOPLEFT", K.PAD, -top)
+    p:SetPoint("TOPRIGHT", V, "TOPRIGHT", -K.PAD, -top)
+    p:SetHeight(height)
+    return Takes(p)
+end
+
 local function Build()
-    V = K.Window("GonkastUIMerchantFrame", W, TOP + LIST + 28 + BACK + FOOT)
+    V = K.Window("GonkastUIMerchantFrame", W, TOP + LIST + GAP_SHOW + K.STRIP + K.STRIP_Y)
     K.Header(V, "Merchant", "Interface\\Icons\\INV_Misc_Coin_01", function(pt) M.db.profile.point = pt end, function(q)
         query = q
         V.Top()
@@ -438,19 +464,18 @@ local function Build()
     V.empty:SetPoint("CENTER")
     V.empty:SetText("Nothing here")
 
-    local back = Panel(TOP + LIST + 28, BACK)
+    local back = Takes(K.Strip(V))
     V.backPanel = back
-    local head = K.Text(back, 13, "title")
-    head:SetPoint("TOPLEFT", back, "TOPLEFT", 12, -10)
+    local head = K.Text(V, 12, "sub")
+    head:SetPoint("TOPLEFT", back, "BOTTOMLEFT", 10, -11)
     head:SetText("Buyback")
     V.backHint = K.Text(back, 12, "muted")
-    V.backHint:SetPoint("TOPLEFT", back, "TOPLEFT", 12, -31)
-    V.backHint:SetText("What you sell shows up here. Click to get it back.")
+    V.backHint:SetPoint("LEFT", back, "LEFT", 12, 0)
+    V.backHint:SetText("What you sell shows up here")
     V.back = {}
     for i = 1, 12 do
         local b = CreateFrame("Button", nil, back)
         b:SetSize(BUY_SIZE, BUY_SIZE)
-        b:SetPoint("TOPLEFT", back, "TOPLEFT", 8 + (i - 1) * BUY_STEP, -40)
         b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b.edge, b.icon = C.Slot(b, BUY_SIZE, "ARTWORK")
         b.edge:SetPoint("CENTER")
@@ -488,36 +513,17 @@ local function Build()
     list:Hide()
     V.list = list
 
-    local r = K.ArtButton(V, "action_btn_secondary", 190, 26)
-    r:SetPoint("LEFT", V, "BOTTOMLEFT", K.PAD + 2, FOOT / 2)
+    local r = K.Medal(V, back)
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    r.label = K.Text(r, 13, "text", "CENTER")
-    r.label:SetPoint("CENTER")
+    r.icon:SetSize(34, 34)
+    C.ApplyTexture(r.icon, "micromenu/02_crossed_hammers")
     r.cost = 0
     r:SetScript("OnClick", Repair)
-    r:SetScript("OnEnter", function(b)
-        GameTooltip:SetOwner(b, "ANCHOR_TOP")
-        GameTooltip:AddLine("Repair everything", 1, 1, 1)
-        if CanGuildBankRepair and CanGuildBankRepair() then GameTooltip:AddLine("Right-click: pay with guild funds", 1, 0.82, 0) end
-        GameTooltip:Show()
-    end)
+    r:SetScript("OnEnter", RepairTip)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
     V.repair = r
-    local one = K.ArtButton(V, "action_btn_secondary", 104, 26)
-    one:SetPoint("LEFT", r, "RIGHT", 6, 0)
-    one.label = K.Text(one, 13, "text", "CENTER")
-    one.label:SetPoint("CENTER")
-    one:SetScript("OnClick", RepairOne)
-    one:SetScript("OnEnter", function(b)
-        GameTooltip:SetOwner(b, "ANCHOR_TOP")
-        GameTooltip:AddLine("Repair one item", 1, 1, 1)
-        GameTooltip:AddLine("Then click it in your bags or on your character.", 1, 0.82, 0, true)
-        GameTooltip:Show()
-    end)
-    one:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    V.one = one
     V.note = K.Text(V, 12, "sub", "RIGHT")
-    V.note:SetPoint("RIGHT", V, "BOTTOMRIGHT", -K.PAD - 4, FOOT / 2)
+    V.note:SetPoint("TOPRIGHT", back, "BOTTOMRIGHT", -10, -11)
 
     V.Reset = function()
         M.db.profile.point = false

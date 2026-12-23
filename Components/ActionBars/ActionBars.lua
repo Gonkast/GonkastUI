@@ -1228,11 +1228,12 @@ local function PageButton(self, name, action, globalName)
 end
 
 local function FadeArrows(bar, list)
-    local alpha, wait = -1, 0
+    local alpha, wait, every = -1, 0, 0.1
     local f = CreateFrame("Frame", nil, bar)
     f:SetScript("OnUpdate", function(_, el)
         wait = wait + el
-        if wait < 0.03 then return end
+        if wait < every then return end
+        wait = math.min(wait, 1 / 30)
         local over = bar:IsMouseOver(6, -6, -6, 6)
         for _, b in ipairs(list) do over = over or b:IsMouseOver() end
         local to = over and 1 or 0.45
@@ -1246,7 +1247,7 @@ local function FadeArrows(bar, list)
                 end
             end
         end
-        wait = 0
+        wait, every = 0, alpha == to and 0.1 or 0.03
     end)
 end
 

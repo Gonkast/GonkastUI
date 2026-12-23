@@ -26,6 +26,8 @@ local FEED_STEP, FEED_MAX = 64, 6
 local FEED_AWAY = { x = -10, y = -220 }
 local FEED_CORNERS = { x = -125, y = 0 }
 local STRAP_X, STRAP_H = 28, 44
+local FEED_GAP, FEED_CEILING = 12, 40
+local TWIN = 3
 local ROLLS = { x = 382, w = 256, h = 100 }
 local ROLLS_BOTTOM = { split = 695, classic = 695, plates = 505, corners = 380 }
 local ROLLS_ROOM = 380
@@ -232,7 +234,16 @@ M.Fit = function(self)
     f:SetPoint("BOTTOM", f:GetParent(), "TOPLEFT", MID / p.rowScale, -(BASE + 48 - lift) / p.rowScale)
     g:SetScale(p.feedScale)
     g:ClearAllPoints()
-    g:SetPoint("BOTTOMRIGHT", g:GetParent(), "TOPLEFT", (FEED.x + FEED.w) / p.feedScale, -(FEED.y + FEED.h) / p.feedScale)
+    local low, uf = FEED.y + FEED.h, ns:GetModule("UnitFrames", true)
+    local top, left = nil, nil
+    if uf and uf.RaidEdge and not C.Moved("lootfeed") then top, left = uf:RaidEdge() end
+    self.room = FEED_MAX
+    if top and left < FEED.x + FEED.w and top - FEED_GAP < low then
+        low = top - FEED_GAP
+        local space = low - FEED_CEILING + (C.Root():GetHeight() - 1080) / 2
+        self.room = math.max(1, math.min(FEED_MAX, math.floor(space / (FEED_STEP * p.feedScale))))
+    end
+    g:SetPoint("BOTTOMRIGHT", g:GetParent(), "TOPLEFT", (FEED.x + FEED.w) / p.feedScale, -low / p.feedScale)
 end
 
 M.SetSize = function(self, key, v)
@@ -516,7 +527,7 @@ M.Notice = function(self, key, icon, name, count, color)
         r.count, r.t = r.count + count, math.min(r.t, IN)
     else
         local n, last = #self.live, self.live[#self.live]
-        for i = 1, n - FEED_MAX + 1 do self.live[i].t = math.max(self.live[i].t, IN + HOLD) end
+        for i = 1, n - (self.room or FEED_MAX) + 1 do self.live[i].t = math.max(self.live[i].t, IN + HOLD) end
         r = table.remove(self.spare) or FeedRow(self)
         r.key, r.name, r.count, r.y = key, name, count, nil
         r.t = last and last.t < STAGGER and math.max(last.t - STAGGER, -STAGGER * FEED_MAX) or 0
@@ -571,6 +582,51 @@ local function Mine(name, guid)
     return name == UnitName("player")
 end
 
+local function Twin(self, id, side)
+    self.twins = self.twins or {}
+    local t, now = self.twins[id], GetTime()
+    if t and now - t.at < TWIN then
+        if t.side == side then t.n = t.n + 1 return false end
+        if t.n > 0 then t.n = t.n - 1 return true end
+    end
+    self.twins[id] = { side = side, n = 1, at = now }
+    return false
+end
+
+local function IsVerdict(text)
+    local says = _G.LOOT_ROLL_YOU_WON
+    local start = type(says) == "string" and says:match("^(.-)%%")
+    return start and start ~= "" and text:sub(1, #start) == start
+end
+
+local function ItemNotice(self, link, count)
+    local id, _, _, _, icon, class = Instant(link)
+    local label = link:match("|h%[(.+)%]|h")
+    if not (id and label) then return end
+    local color = class == 12 and GOLD or C.QUALITY[Quality(link) or self.seen and self.seen[id] or 1] or C.QUALITY[1]
+    self:Notice("item:" .. id .. ":" .. label, icon, label, count, color)
+    return true
+end
+
+local function Won(self, link, count)
+    if M.Taken() or not self.db.profile.notices or not API.IsSafeString(link) then return false end
+    local id = Instant(link)
+    if not id then return false end
+    if Twin(self, id, "won") then return true end
+    return ItemNotice(self, link, API.IsSafeNumber(count) and count > 0 and count or 1) or false
+end
+
+local function GameAlert(event, ...)
+    local box = _G.AlertFrame
+    local run = box and box:GetScript("OnEvent")
+    if run then run(box, event, ...) end
+end
+
+local ALERT_EVENTS = {
+    LOOT_ITEM_ROLL_WON = function(self, link, count) return Won(self, link, count) end,
+    SHOW_LOOT_TOAST = function(self, kind, link, count) return kind == "item" and Won(self, link, count) end,
+}
+
 local function Heard(self, event, text, _, _, _, name, ...)
     if not API.IsSafeString(text) or not Listening(self) then return end
     local link, label, tail = text:match("|H(%a+:.-)|h%[(.+)%]|h(.*)$")
@@ -583,10 +639,9 @@ local function Heard(self, event, text, _, _, _, name, ...)
         return
     end
     if not link:find("^item:") or not Mine(name, (select(7, ...))) then return end
-    local id, _, _, _, icon, class = Instant(link)
-    if not id then return end
-    local color = class == 12 and GOLD or C.QUALITY[Quality(link) or self.seen and self.seen[id] or 1] or C.QUALITY[1]
-    self:Notice("item:" .. id .. ":" .. label, icon, label, count, color)
+    local id = Instant(link)
+    if not id or IsVerdict(text) or Twin(self, id, "chat") then return end
+    ItemNotice(self, "|H" .. link .. "|h[" .. label .. "]|h", count)
 end
 
 local function Note(self)
@@ -732,7 +787,15 @@ M.OnEnable = function(self)
     f:RegisterEvent("CHAT_MSG_LOOT")
     f:RegisterEvent("CHAT_MSG_CURRENCY")
     f:SetScript("OnEvent", function(_, event, ...)
-        if EVENTS[event] then EVENTS[event](self, ...) else Heard(self, event, ...) end
+        if EVENTS[event] then EVENTS[event](self, ...)
+        elseif ALERT_EVENTS[event] then
+            if not ALERT_EVENTS[event](self, ...) then GameAlert(event, ...) end
+        else Heard(self, event, ...) end
     end)
+    if _G.AlertFrame then
+        for e in pairs(ALERT_EVENTS) do
+            if _G.AlertFrame:IsEventRegistered(e) and pcall(f.RegisterEvent, f, e) then _G.AlertFrame:UnregisterEvent(e) end
+        end
+    end
     self:Claim()
 end

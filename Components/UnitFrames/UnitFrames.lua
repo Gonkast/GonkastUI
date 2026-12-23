@@ -975,6 +975,26 @@ local function UpdateSmall(s)
     end
 end
 
+local FOCUS_BELOW = 73
+local focusPending
+M.PlaceFocus = function(self, first)
+    local g = self.focusGroup
+    local fh, hl, hr = C.Get("focus-health"), C.Get("player-health-left"), C.Get("player-health-right")
+    if not (g and fh and hl and hr) then return end
+    if InCombatLockdown() then focusPending = true return end
+    focusPending = nil
+    local x, y = hl.x - 12 - fh.w, hl.y + (hl.h - fh.h) / 2
+    local chat = ns:GetModule("Chat", true)
+    local right, top, bottom
+    if chat and chat.Reach and not C.Moved("focus") then right, top, bottom = chat:Reach() end
+    local left = C.Root():GetWidth() / 2 + x - 960
+    local below = right and right > left - 4 and top > 1080 - y - fh.h and bottom < 1080 - y + 20 or false
+    if below then x, y = hr.x + hr.w + 12, y + FOCUS_BELOW end
+    if not first and below == self.focusBelow then return end
+    self.focusBelow = below
+    C.Shift(g, x - fh.x, y - fh.y, "BOTTOM")
+end
+
 local function BuildSmall(self, d)
     local names = { d.key == "pet" and "pet-health" or d.key .. "-health", d.key .. "-name" }
     if not C.Get(names[1]) then return end
@@ -988,10 +1008,8 @@ local function BuildSmall(self, d)
         end
     end
     if d.key == "focus" and C.Layout() == "split" then
-        local fh, hl = C.Get("focus-health"), C.Get("player-health-left")
-        if fh and hl then
-            C.Shift(g, hl.x - 12 - fh.w - fh.x, hl.y + (hl.h - fh.h) / 2 - fh.y, "BOTTOM")
-        end
+        self.focusGroup = g
+        self:PlaceFocus(true)
     end
     if d.key == "focus" and C.Layout() == "corners" then
         local fh, hr = C.Get("focus-health"), C.Get("player-health-right")
@@ -1341,6 +1359,7 @@ local function BuildBossBar(self)
 end
 
 local BOSS_LIFT, BOSS_LIFT_BAR, BOSS_TOP = -122, -66, 162
+local PARTY_TOP, BOSS_OVER = 377, 8
 local function BossLift()
     local e = C.Get("boss-1-health")
     local top = e.y + BOSS_DY + (C.Root():GetHeight() - 1080) / 2
@@ -1348,9 +1367,15 @@ local function BossLift()
 end
 
 M.FirstBoss = function() return M.HasBossBar() and 2 or 1 end
-M.BossTight = function()
+M.BossTight = function(i)
     local a, b = C.Get("boss-1-health"), C.Get("boss-2-health")
-    return M.HasBossBar() and a and b and b.y - a.y or 0
+    if not (a and b) then return 0 end
+    local first, step = M.FirstBoss(), b.y - a.y
+    local up = M.HasBossBar() and step or 0
+    if not M.PartyOnRight() then return up end
+    local top = a.y + BOSS_DY + BossLift()
+    local fits = (PARTY_TOP + BOSS_OVER - a.h - top) / (BOSSES - first)
+    return up + (i - first) * math.max(0, step - fits)
 end
 
 local function BuildBosses(self)
@@ -1368,7 +1393,7 @@ local function BuildBosses(self)
     for i = M.FirstBoss(), BOSSES do
         local pre = "boss-" .. i
         if C.Get(pre .. "-health") then
-            holder.canvasY = M.BossTight()
+            holder.canvasY = M.BossTight(i)
             local b = UnitButton("GonkastUIBossFrame" .. i, holder, "boss" .. i, Box({ pre .. "-health" }))
             RegisterUnitWatch(b)
             local u = { button = b, unit = "boss" .. i }
@@ -1604,6 +1629,15 @@ local function LayoutRaid(self)
         h:SetShown(i <= max)
         h.label:SetShown(used[i] or false)
     end
+    self.raidLast = last
+    local loot = ns:GetModule("Loot", true)
+    if loot and loot.feed then loot:Fit() end
+end
+
+M.RaidEdge = function(self)
+    if not (self.raidHeaders and IsInRaid() and M.PartyOnRight()) or C.Moved("raid") then return end
+    local x, y, s = M.RaidSpot(1, self.raidLast or 1)
+    return y - RAID_LABEL * s, x
 end
 
 M.LayoutRaid = LayoutRaid
@@ -1940,6 +1974,7 @@ end
 local function AfterCombat(self)
     if raidPending then LayoutRaid(self) end
     if arenaPending then UpdateArena(self) end
+    if focusPending then self:PlaceFocus() end
 end
 
 M.OnEnable = function(self)

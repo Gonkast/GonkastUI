@@ -95,7 +95,7 @@ local PIECES = {
     { key = "loot", label = "Loot row", frames = Named("GonkastUILootRow") },
     { key = "lootfeed", label = "Loot notices", frames = Named("GonkastUILootFeed") },
     { key = "rolls", label = "Loot rolls", frames = Named("GonkastUILootRolls") },
-    { key = "alerts", label = "Items won and alerts", frames = Named("GonkastUIGameAlerts") },
+    { key = "alerts", label = "Achievements and alerts", frames = Named("GonkastUIGameAlerts") },
     { key = "talk", label = "NPC dialogue", frames = function()
         local d = Mod("Dialogue")
         return { d and d.mine and d.npc or nil }

@@ -148,24 +148,28 @@ local function SetupEye(self)
     if b.Eye then b.Eye:SetParent(ns.Hider) end
     if b.Highlight then b.Highlight:SetParent(ns.Hider) end
     local key = "skin/08_eye_icon"
-    local tex = b:CreateTexture(nil, "ARTWORK")
-    tex:SetPoint("CENTER", b, "CENTER", 0, 0)
-    tex:SetSize(EYE_BOX.w, EYE_BOX.h)
-    C.ApplyTexture(tex, key)
-    local glow = b:CreateTexture(nil, "OVERLAY")
-    glow:SetAllPoints(tex)
-    C.ApplyTexture(glow, key)
-    glow:SetBlendMode("ADD")
-    glow:SetAlpha(0)
-    b:HookScript("OnEnter", function() glow:SetAlpha(0.35) end)
-    b:HookScript("OnLeave", function() glow:SetAlpha(0) end)
+    if C.HexIcons() then
+        self:EyeArt(b, EYE_BOX.w)
+    else
+        local tex = b:CreateTexture(nil, "ARTWORK")
+        tex:SetPoint("CENTER", b, "CENTER", 0, 0)
+        tex:SetSize(EYE_BOX.w, EYE_BOX.h)
+        C.ApplyTexture(tex, key)
+        local glow = b:CreateTexture(nil, "OVERLAY")
+        glow:SetAllPoints(tex)
+        C.ApplyTexture(glow, key)
+        glow:SetBlendMode("ADD")
+        glow:SetAlpha(0)
+        b:HookScript("OnEnter", function() glow:SetAlpha(0.35) end)
+        b:HookScript("OnLeave", function() glow:SetAlpha(0) end)
+        C.Shadow(b, tex, key)
+    end
     hooksecurefunc(b, "SetParent", function() PlaceEye(self) end)
     hooksecurefunc(b, "SetPoint", function() PlaceEye(self) end)
     hooksecurefunc(b, "SetSize", function() PlaceEye(self) end)
     hooksecurefunc(b, "SetScale", function() PlaceEye(self) end)
     b:HookScript("OnShow", function() PlaceEye(self) end)
     PlaceEye(self)
-    C.Shadow(b, tex, key)
 end
 
 local function SetupMail(self)
@@ -176,15 +180,20 @@ local function SetupMail(self)
     C.Place(b, nil, self.deco, { x = ring.x + ring.w * 0.972 - size / 2, y = ring.y + ring.h / 2 - size / 2, w = size, h = size })
     b:SetFrameLevel(self.deco:GetFrameLevel() + 10)
     b:EnableMouse(true)
-    local key = "skin/06_circular_medallion"
     local back = b:CreateTexture(nil, "ARTWORK")
     back:SetAllPoints(b)
-    C.ApplyTexture(back, key)
-    C.Shadow(b, back, key)
-    local icon = b:CreateTexture(nil, "OVERLAY")
-    icon:SetAtlas("ui-hud-minimap-mail-up")
-    icon:SetSize(size * 0.56, size * 0.42)
-    icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+    if C.HexIcons() then
+        back:SetTexture(ns.Icons.Hex.mail)
+        C.IconShadow(b, back)
+    else
+        local key = "skin/06_circular_medallion"
+        C.ApplyTexture(back, key)
+        C.Shadow(b, back, key)
+        local icon = b:CreateTexture(nil, "OVERLAY")
+        icon:SetAtlas("ui-hud-minimap-mail-up")
+        icon:SetSize(size * 0.56, size * 0.42)
+        icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+    end
     b:SetScript("OnEnter", function(f)
         GameTooltip:SetOwner(f, "ANCHOR_LEFT")
         local who = { GetLatestThreeSenders() }
@@ -534,6 +543,7 @@ M.OnEnable = function(self)
         cast:SetAlpha(0.8)
     end
     C.Image(deco, "minimap-ring", "ARTWORK")
+    if self.SetupArrow then self:SetupArrow() end
     self.medallion = C.Image(deco, "minimap-medallion", "OVERLAY")
     C.Image(deco, "info-frame", "ARTWORK")
     self.zone = C.Text(deco, "minimap-zone")

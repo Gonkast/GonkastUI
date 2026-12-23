@@ -8,32 +8,42 @@ local MEDIA = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
 C.WINDOW_SHADOW = MEDIA .. "FX\\tooltip_shadow.tga"
 C.RAID_ICONS = ns.Icons.RaidTargets
 local ROUND = { disc = 104 / 128, seal = 0.96, spread = 0.9231 }
-local roundIcons
-C.RoundIcons = function()
-    if roundIcons ~= nil then return roundIcons end
+local HEX = { disc = 97 / 128, seal = 0.96, spread = 0.3 }
+local iconStyle
+C.IconStyle = function()
+    if iconStyle then return iconStyle end
     local p = ns.db and ns.db.profile
-    if not p then return true end
-    roundIcons = p.iconStyle ~= "classic"
-    return roundIcons
+    if not p then return "hex" end
+    iconStyle = (p.iconStyle == "classic" or p.iconStyle == "round") and p.iconStyle or "hex"
+    return iconStyle
 end
+C.CoinFile = function(name)
+    if C.IconStyle() ~= "classic" then return ns.Icons.Coins[name] end
+end
+C.HexIcons = function() return C.IconStyle() == "hex" end
+C.RoundIcons = function() return C.IconStyle() ~= "classic" end
 C.STATUS_ICONS = setmetatable({}, { __index = function(_, k)
-    return C.RoundIcons() and ns.Icons.Round[k] or ns.Icons.Status[k]
+    return C.HexIcons() and ns.Icons.Hex[k] or C.RoundIcons() and ns.Icons.Round[k] or ns.Icons.Status[k]
 end })
 local ROUND_SHADOW = { path = "Icons\\Round\\shadow", u = 1, v = 1, fx = ROUND.spread, fy = ROUND.spread }
-local ROUND_ROLES = {}
+local HEX_SHADOW = { path = "Icons\\Hex\\shadow", u = 1, v = 1, fx = HEX.spread, fy = HEX.spread }
+local ROUND_ROLES, HEX_ROLES = {}, {}
 for _, k in ipairs({ "role_tank", "role_healer", "role_dps", "role_leader", "role_assistant" }) do
     ROUND_ROLES["roles/" .. k] = { path = "Icons\\Round\\" .. k, w = 1, h = 1, cw = 1, ch = 1, shadow = ROUND_SHADOW }
+    HEX_ROLES["roles/" .. k] = { path = "Icons\\Hex\\" .. k, w = 1, h = 1, cw = 1, ch = 1, shadow = HEX_SHADOW }
 end
 C.SealBox = function(e)
     if not C.RoundIcons() then return e end
-    local d = e.h * ROUND.seal / ROUND.disc
+    local look = C.HexIcons() and HEX or ROUND
+    local d = e.h * look.seal / look.disc
     return { x = e.x + (e.w - d) / 2, y = e.y + (e.h - d) / 2, w = d, h = d }
 end
-C.IconShadow = function(owner, region, layer, sub)
+C.IconShadow = function(owner, region, layer, sub, disc)
     if not C.RoundIcons() then return end
     local tex = owner:CreateTexture(nil, layer or "BACKGROUND", nil, sub or -8)
-    tex:SetTexture(MEDIA .. ROUND_SHADOW.path)
-    C.PlaceShadow(tex, region, ROUND_SHADOW)
+    local s = not disc and C.HexIcons() and HEX_SHADOW or ROUND_SHADOW
+    tex:SetTexture(MEDIA .. s.path)
+    C.PlaceShadow(tex, region, s)
     tex:SetAlpha(C.ShadowAlpha())
     return tex
 end
@@ -103,7 +113,7 @@ end
 
 C.Texture = function(key, skin)
     local tex = skin and ns.GetConfig("Textures", skin) or Textures()
-    local t = key and (ROUND_ROLES[key] and C.RoundIcons() and ROUND_ROLES[key] or tex[key])
+    local t = key and (ROUND_ROLES[key] and C.RoundIcons() and (C.HexIcons() and HEX_ROLES or ROUND_ROLES)[key] or tex[key])
     if not t then return end
     return MEDIA .. t.path, 0, t.w / t.cw, 0, t.h / t.ch, t
 end

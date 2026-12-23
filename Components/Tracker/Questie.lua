@@ -7,10 +7,11 @@ M.Questie = Q
 
 local FAR = 500000
 local EVERY = 3
+local KEEP = 2.5
 local SKIP = { "Lock Tracker", "Unlock Tracker", "Minimize Quest", "Maximize Quest" }
 
 local ready = false
-local fresh = {}
+local fresh, near = {}, {}
 
 local function Mod(name)
     local loader = _G.QuestieLoader
@@ -62,13 +63,21 @@ Q.Fill = function(e)
         end
     end
     if not Placed() then return end
-    local caps = Run(Mod("TrackerMapEligibility").GetCapabilities, quest)
-    if not (caps and caps.canNavigateQuest) then return end
-    local spawn, zone, name, dist = Run(Mod("DistanceUtils").GetNearestSpawnForQuest, quest)
-    if not (spawn and API.IsSafeNumber(dist)) then return end
-    e.dist, e.place = dist, name
-    if dist < FAR then e.away = ("%d yd"):format(dist) end
-    e.placeZone = Run(Mod("ZoneDB").GetZoneName, zone)
+    local n = near[e.id]
+    if not n or GetTime() - n.at >= KEEP then
+        n = { at = GetTime() }
+        near[e.id] = n
+        local caps = Run(Mod("TrackerMapEligibility").GetCapabilities, quest)
+        if caps and caps.canNavigateQuest then
+            local spawn, zone, name, dist = Run(Mod("DistanceUtils").GetNearestSpawnForQuest, quest)
+            if spawn and API.IsSafeNumber(dist) then
+                n.dist, n.name, n.zone = dist, name, Run(Mod("ZoneDB").GetZoneName, zone)
+            end
+        end
+    end
+    if not n.dist then return end
+    e.dist, e.place, e.placeZone = n.dist, n.name, n.zone
+    if n.dist < FAR then e.away = ("%d yd"):format(n.dist) end
 end
 
 Q.ShowOnMap = function(id)
@@ -127,7 +136,7 @@ local function Ready()
         if event == "QUEST_LOG_UPDATE" then wipe(fresh) elseif Q.pending then Q.Conceal() end
     end)
     C_Timer.NewTicker(EVERY, function()
-        if IsPlayerMoving() and not InCombatLockdown() then M:Refresh() end
+        if IsPlayerMoving() and not InCombatLockdown() and M.group and M.group:IsVisible() then M:Refresh() end
     end)
     M:Refresh()
 end

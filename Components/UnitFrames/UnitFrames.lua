@@ -376,7 +376,7 @@ local function CombatPulse(p, on)
         local layer = tex:GetParent()
         local flash = layer:CreateTexture(nil, "OVERLAY", nil, 2)
         flash:SetAllPoints(tex)
-        flash:SetTexture(API.GetMedia("Icons\\Emblems\\combat"))
+        flash:SetTexture(C.HexIcons() and ns.Icons.Hex.combat or ns.Icons.Emblems.combat)
         flash:SetBlendMode("ADD")
         flash:SetVertexColor(1, 0.40, 0.25)
         flash:SetAlpha(0)
@@ -431,7 +431,7 @@ local function UpdateFactionBadge(p, inCombat, unit)
     local key
     local e = C.Get("player-faction")
     local resting = unit == "player" and not inCombat and IsResting and API.SafeBool(IsResting)
-    if inCombat and C.Emblem(p.faction, "combat", e) then
+    if inCombat and (C.HexIcons() and StatusEmblem(p.faction, "combat") or C.Emblem(p.faction, "combat", e)) then
         key = true
     elseif resting and StatusEmblem(p.faction, "resting") then
         key = true
@@ -1153,7 +1153,8 @@ M.PartyPieces = function(u, pre)
     end
     if le then
         u.leader = top:CreateTexture(nil, "OVERLAY", nil, 2)
-        C.Place(u.leader, nil, top, C.SealBox({ x = he.x + LEAD_X - le.w / 2, y = he.y + LEAD_Y - le.h / 2, w = le.w, h = le.h }))
+        local up = C.HexIcons() and 6 or 0
+        C.Place(u.leader, nil, top, C.SealBox({ x = he.x + LEAD_X - up / 2 - le.w / 2, y = he.y + LEAD_Y - up - le.h / 2, w = le.w, h = le.h }))
         u.leader:Hide()
     end
 end

@@ -56,7 +56,7 @@ local defaults = {
         shadowAlpha = 1,
         shadowSize = 4,
         innerShadow = true,
-        iconStyle = "round",
+        iconStyle = "hex",
         skin = "walnut",
         layout = "classic",
         barMode = "paged",
@@ -204,7 +204,7 @@ local PrintHelp = function(self)
     print("  /gui allies  - friendly nameplates: /gui allies name | bar (no argument toggles)")
     print("  /gui camera  - dynamic centered camera: /gui camera on | off (no argument toggles)")
     print("  /gui bags    - open/close the bags | /gui bags scale <0.6-1.4> | /gui bags reset (position)")
-    print("  /gui test party | boss | raid | arena | loot | dialogue | off  - show made-up units to check the interface")
+    print("  /gui test party | boss | raid | arena | loot | dialogue | icons | off  - show made-up units to check the interface")
     print("  /gui explorer  - Explorer Mode: on | off | show (visible until /reload) | auto")
 end
 
@@ -450,6 +450,11 @@ ns.SlashCommand = function(self, input)
     elseif cmd == "test" then
         local m, loot = self:GetModule("TestMode", true), self:GetModule("Loot", true)
         local which = arg and arg:lower()
+        if which == "icons" then
+            if ns.IconTest then ns.IconTest.Toggle()
+            else self:Print("The icon test is new. Close the game completely and start it again.") end
+            return
+        end
         if which == "loot" then
             if loot and loot:IsEnabled() then loot:Test() else self:Print("The loot module is off.") end
             return

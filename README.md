@@ -28,7 +28,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | `/gui castfill` | `on`: the cast runs over the health bar (yours and the target's), with no separate bar. `off` (default): normal cast bar. Also in Options > Unit Frames |
 | Alt + mouse wheel | Changes the action bar page ("Paged" mode) with the mouse anywhere, also in combat. Over the bar, the wheel alone is enough |
 | `/gchat` | Chat options (Glass Forever engine inside GonkastUI: tabs, edit box, messages, whispers, history). The chat only starts with Glass and Glassy disabled |
-| `/gui test` | Made-up units to check the interface: `party`, `boss`, `raid`, `arena`, `loot`, `dialogue` or `off` |
+| `/gui test` | Made-up units to check the interface: `party`, `boss`, `raid`, `arena`, `loot`, `dialogue` or `off`. `/gui test icons` shows every icon in its three styles (Hexagon, Round, Original), how they change, and lets you pick one |
 | `/gui explorer` | Explorer Mode (hides the HUD while you explore): `on`, `off`, `show` (everything visible until you reload) or `auto`. What is hidden and what brings it back is set on its `/gui` page. `/gui fade` does the same |
 | `/gui allies` | Friendly nameplates: `name` (class-colored name only) or `bar` (full bar); with no argument it toggles |
 | `/gui camera` | Centered dynamic camera: `on` / `off` (restores your previous camera); with no argument it toggles |
@@ -98,6 +98,24 @@ To place them, use Show & move in `/gui`, Loot & dialogue (or `/gui test dialogu
 ## Conversations (DialogueUI)
 
 While a DialogueUI window is open, the camera moves in, tilts towards the NPC and frames the scene in the free side of the screen, then returns to where it was. If the window is on the right, the minimap corner hides until you close it. It steps aside while mounted, in first person, and when DialogueUI's own Camera Movement is on. Turn it off in the options, under Camera.
+
+## Minimap badge
+
+Hover the level badge under the minimap and turn the mouse wheel: it goes through your level, tracking, the calendar and your addon buttons. Click to open the one you see. It goes back to your level when you move the mouse away.
+
+While you look for a group, an eye next to the minimap looks around. Click it for the queue options.
+
+## World map
+
+The map fills the window under a thin strip with the path, the zone name in the center and the buttons. Your quests open beside the map, so they don't cover it. If there is no room, or the map is maximized, they open inside, on the right.
+
+- Click a quest to read it and see its zone. The diamond tracks it, and right-click has focus, share and abandon.
+- Drag the bottom right corner to resize the window. Double-click it for the usual size.
+- **Hide quests / Show quests** closes and opens the quests. The window keeps its size.
+- The coordinates of your character and the cursor are at the bottom left.
+- If you use Titanview, its drag bar and lock keep working. Its coordinates and its resize corner give way to these.
+
+Turn it off in `/gui`, Map, quests & bags, to get the game's own map window back.
 
 ## Map addons (Forever)
 

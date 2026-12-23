@@ -241,12 +241,56 @@ local function ColumnBusy()
     return false
 end
 
+local TALKS = { "DUIQuestFrame", "DUIBookFrame" }
+local ROOM_W, ROOM_H, TALK_GAP = 340, 170, 16
+
+local function Edges(f)
+    local l, b, w, h = f:GetRect()
+    local k = f:GetEffectiveScale()
+    if API.IsSafeNumber(l) and API.IsSafeNumber(b) and API.IsSafeNumber(w) and API.IsSafeNumber(h) and API.IsSafeNumber(k) then
+        return l * k, b * k, (l + w) * k, (b + h) * k
+    end
+end
+
+local function BesideTalk(self, home)
+    local k = C.Root():GetEffectiveScale()
+    for _, name in ipairs(TALKS) do
+        local f = _G[name]
+        if f and f:IsShown() then
+            local l, b, r, t = Edges(f)
+            local _, low, right = Edges(home)
+            if l and right and right > l and right - ROOM_W * k < r and low < t and low + ROOM_H * k > b then
+                local wide = UIParent:GetWidth() * UIParent:GetEffectiveScale()
+                local x = l - TALK_GAP * k
+                if x < ROOM_W * k then x = r + (TALK_GAP + ROOM_W) * k end
+                if x > wide then return home end
+                self.beside:ClearAllPoints()
+                self.beside:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", x / self.beside:GetEffectiveScale(),
+                    math.max(b, TALK_GAP * k) / self.beside:GetEffectiveScale())
+                return self.beside
+            end
+        end
+    end
+    return home
+end
+
+local function WatchTalk(self)
+    for _, name in ipairs(TALKS) do
+        local f = _G[name]
+        if f then
+            f:HookScript("OnShow", function()
+                if self:IsEnabled() and GameTooltip:IsShown() and GameTooltip:GetOwner() == UIParent then GameTooltip:Hide() end
+            end)
+        end
+    end
+end
+
 local function Anchor(self, tt)
     if tt ~= GameTooltip or not self.anchor then return end
     LayoutFrame(self, tt)
     local out = tt.__gonkOut or { x = 0, y = 0 }
     tt:ClearAllPoints()
-    tt:SetPoint("BOTTOMRIGHT", ColumnBusy() and self.aside or self.anchor, "BOTTOMRIGHT", -out.x, out.y)
+    tt:SetPoint("BOTTOMRIGHT", BesideTalk(self, ColumnBusy() and self.aside or self.anchor), "BOTTOMRIGHT", -out.x, out.y)
 end
 
 M.OnEnable = function(self)
@@ -263,6 +307,10 @@ M.OnEnable = function(self)
     self.aside = CreateFrame("Frame", nil, g)
     self.aside:SetSize(1, 1)
     self.aside:SetPoint("BOTTOMRIGHT", g, "TOPLEFT", ASIDE_X, -ASIDE_Y)
+
+    self.beside = CreateFrame("Frame", nil, UIParent)
+    self.beside:SetSize(1, 1)
+    WatchTalk(self)
 
     for _, n in ipairs(TIPS) do Skin(self, _G[n]) end
     if type(GameTooltip_SetDefaultAnchor) == "function" then

@@ -275,7 +275,7 @@ local function Foot()
         end
         r.label:SetText(r.fixing and "Click an item" or needs and "Repair  " .. K.Money(cost, 2) or "Repaired")
         C.Paint(r.label, needs and "title" or "sub")
-        r.icon:SetAlpha(needs and 1 or 0.4)
+        r.face:SetAlpha(needs and 1 or 0.4)
     end
     local out = {}
     for _, id in ipairs(Call(C_MerchantFrame.GetMerchantCurrencies) or {}) do
@@ -513,7 +513,7 @@ local function Build()
     list:Hide()
     V.list = list
 
-    local r = K.Medal(V, back)
+    local r = K.Medal(V, back, "repair")
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r.icon:SetSize(34, 34)
     C.ApplyTexture(r.icon, "micromenu/02_crossed_hammers")

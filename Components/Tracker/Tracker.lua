@@ -246,6 +246,8 @@ local function Scenario()
     step, desc = Str(step), Str(desc)
     local e = { scenario = true, kind = "norm", title = Str(name) or step or "", objectives = {}, extra = {}, have = 0, need = 0 }
     local challenge = kind ~= nil and kind == LE_SCENARIO_TYPE_CHALLENGE_MODE
+    local inside = GetInstanceInfo and select(2, GetInstanceInfo())
+    e.key = challenge or inside == "party"
     if challenge then
         local level = Call(C_ChallengeMode.GetActiveKeystoneInfo)
         e.sub = Num(level) and level > 0 and "Mythic +" .. level or "Mythic+"
@@ -410,6 +412,7 @@ end
 
 local function Green(fs) fs:SetTextColor(TINT.ready[1], TINT.ready[2], TINT.ready[3]) end
 
+local KEY_SIZE = 1.18
 local function Gem(parent, x, y, w, h)
     local t = parent:CreateTexture(nil, "ARTWORK", nil, 3)
     t:SetTexture(C.SkinFile("fx\\gem_seal"))
@@ -439,8 +442,9 @@ local function Seal(parent, e)
     return t
 end
 
-local function SetSeal(tex, kind)
-    if tex then tex:SetTexture(C.STATUS_ICONS["seal_" .. (TINT[kind] and kind or "norm")]) end
+local function SetSeal(tex, kind, key)
+    if not tex then return end
+    if key and C.HexIcons() then tex:SetTexture(ns.Icons.Hex.key) else tex:SetTexture(C.STATUS_ICONS["seal_" .. (TINT[kind] and kind or "norm")]) end
 end
 
 local function FitTitle(fs, text, size)
@@ -713,6 +717,13 @@ local function Build(self)
     local ie = C.Get("tracker-icon")
     h.icon = C.Image(holder, "tracker-icon", "ARTWORK", 1)
     if ie then h.gem = Gem(holder, ie.x + ie.w * 0.18, ie.y + ie.h * 0.18, ie.w * 0.64, ie.h * 0.64) end
+    if ie and C.HexIcons() then
+        local d = ie.h * KEY_SIZE
+        h.key = holder:CreateTexture(nil, "ARTWORK", nil, 5)
+        h.key:SetTexture(ns.Icons.Hex.key)
+        C.Place(h.key, nil, holder, { x = ie.x + (ie.w - d) / 2, y = ie.y + (ie.h - d) / 2, w = d, h = d })
+        h.key:Hide()
+    end
     h.percent = Text(holder, "tracker-progress-text", 0, "sub")
     local sub = C.Get("tracker-subtitle")
     h.subtitle = Text(holder, "tracker-subtitle", 0, "sub", sub and (right - sub.x - 50))
@@ -1030,6 +1041,10 @@ local function Update(self)
             .. (focus.away and "  -  " .. focus.away or ""))
     end
     Tint(h.gem, focus.kind)
+    if h.key then
+        h.key:SetShown(focus.key and true or false)
+        h.gem:SetShown(not focus.key)
+    end
 
     local n = 0
     local lines = h.lines or {}
@@ -1158,7 +1173,7 @@ local function Update(self)
                 r.frame:SetPoint("TOPLEFT", self.body, "TOPLEFT", 0, -y)
                 y = y + L.step
                 r.button.entry = e
-                SetSeal(r.icon, e.kind)
+                SetSeal(r.icon, e.kind, e.key)
                 r.title:SetText((e.level or "") .. e.title)
                 C.Paint(r.title, "text")
                 if e.ready then Green(r.title) end

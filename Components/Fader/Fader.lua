@@ -235,8 +235,9 @@ M.BirdIcon = function()
     if b then return b.icon, b.away end
 end
 
+local BIRD_BUSY = { "BirdySkyGuardEsc", "BirdyOnboarding" }
 local function BirdBusy()
-    for _, n in ipairs({ "BirdySkyGuardEsc", "BirdyOnboarding" }) do
+    for _, n in ipairs(BIRD_BUSY) do
         local f = _G[n]
         if f and f:IsShown() then return true end
     end

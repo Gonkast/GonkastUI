@@ -380,7 +380,12 @@ local function Filter()
 end
 
 local COIN = { { 10000, "Gold" }, { 100, "Silver" }, { 1, "Copper" } }
-for _, c in ipairs(COIN) do c.icon = "|TInterface\\MoneyFrame\\UI-" .. c[2] .. "Icon:12:12:2:0|t" end
+local function CoinFile(kind)
+    return C.CoinFile(kind:lower()) or "Interface\\MoneyFrame\\UI-" .. kind .. "Icon"
+end
+local function CoinIcon(kind)
+    return "|T" .. CoinFile(kind) .. (C.CoinFile("gold") and ":14:14:2:0|t" or ":12:12:2:0|t")
+end
 local function Money(v, max)
     v = math.floor(v or 0)
     local out = {}
@@ -388,10 +393,10 @@ local function Money(v, max)
         local q = math.floor(v / c[1])
         v = v % c[1]
         if q > 0 and #out < (max or 2) then
-            out[#out + 1] = (c[1] == 10000 and BreakUpLargeNumbers and BreakUpLargeNumbers(q) or q) .. c.icon
+            out[#out + 1] = (c[1] == 10000 and BreakUpLargeNumbers and BreakUpLargeNumbers(q) or q) .. CoinIcon(c[2])
         end
     end
-    return #out > 0 and table.concat(out, "  ") or "0" .. COIN[3].icon
+    return #out > 0 and table.concat(out, "  ") or "0" .. CoinIcon(COIN[3][2])
 end
 
 local Refresh, Layout
@@ -1207,15 +1212,24 @@ local function Strip(win)
     return s
 end
 
-local function Medal(win, strip)
+local HEX_GROW = 1.16
+local function Medal(win, strip, art)
+    art = art and C.HexIcons() and ns.Icons.Hex[art]
     local b = CreateFrame("Button", nil, win)
     b:SetSize(MEDAL, MEDAL)
     b:SetPoint("CENTER", strip, "CENTER")
     b:SetFrameLevel(strip:GetFrameLevel() + 10)
     local ring = b:CreateTexture(nil, "ARTWORK", nil, 0)
     ring:SetAllPoints(b)
-    C.ApplyTexture(ring, "skin/06_circular_medallion")
-    C.IconShadow(b, ring, "BACKGROUND")
+    if art then
+        ring:ClearAllPoints()
+        ring:SetPoint("CENTER")
+        ring:SetSize(MEDAL * HEX_GROW, MEDAL * HEX_GROW)
+        ring:SetTexture(art)
+    else
+        C.ApplyTexture(ring, "skin/06_circular_medallion")
+    end
+    C.IconShadow(b, ring, "BACKGROUND", nil, not art)
     local side = MEDAL * 0.7
     local mask = b:CreateMaskTexture()
     mask:SetTexture(PATH .. "Masks\\circle", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
@@ -1231,6 +1245,16 @@ local function Medal(win, strip)
     hl:SetPoint("CENTER")
     hl:SetColorTexture(0.85, 0.90, 1, 0.16)
     hl:AddMaskTexture(mask)
+    b.face = b.icon
+    if art then
+        b.face = ring
+        b.icon:Hide()
+        hl:RemoveMaskTexture(mask)
+        hl:SetTexture(art)
+        hl:SetVertexColor(1, 1, 1, 0.25)
+        hl:SetBlendMode("ADD")
+        hl:SetSize(MEDAL * HEX_GROW, MEDAL * HEX_GROW)
+    end
     b.label = Text(b, 13, "title", "CENTER")
     b.label:SetPoint("TOP", b, "BOTTOM", 0, -1)
     return b
@@ -1624,7 +1648,7 @@ local function BuildFooter()
     F.strip = Strip(F)
     BuildBagBar()
     BuildViews()
-    local act = Medal(F, F.strip)
+    local act = Medal(F, F.strip, "clean")
     act.icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
     act:SetScript("OnClick", function(b)
         if b.sell then return SellJunk() end
@@ -1887,7 +1911,7 @@ end
 
 M.kit = {
     W = W, PAD = PAD, FOOT = FOOT, STRIP = STRIP, STRIP_Y = STRIP_Y, MEDAL = MEDAL, BAG = BAG, GRID_W = GRID_W, GOLD = GOLD, RED = RED, QUALITY = QUALITY,
-    Call = Call, ItemInfo = ItemInfo, ItemInstant = ItemInstant, Text = Text, Width = Width, Money = Money,
+    Call = Call, ItemInfo = ItemInfo, ItemInstant = ItemInstant, Text = Text, Width = Width, Money = Money, CoinFile = CoinFile,
     EdgeColor = EdgeColor, IsFavorite = IsFavorite, TipBeside = TipBeside, ArtButton = ArtButton, Inset = Inset, Strip = Strip, Medal = Medal,
     Window = Window, Header = Header, Beside = Beside, Banish = Banish, Scroller = Scroller, ApplyScale = ApplyScale,
     Collect = Collect, Blocks = Blocks, Flow = Flow, FillCell = FillCell, Lock = Lock, Cooldown = Cooldown,

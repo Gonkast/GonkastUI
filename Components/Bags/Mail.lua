@@ -3,7 +3,7 @@ local _, ns = ...
 local M = ns:NewModule("Mail")
 M.label = "Mail"
 M.standDowns = { "Postal", "TradeSkillMaster" }
-M.defaults = { profile = { point = false }, factionrealm = { chars = {}, recent = {} } }
+M.defaults = { profile = { point = false }, factionrealm = { chars = {}, recent = {}, gone = {} } }
 
 local C = ns.Canvas
 local Pad = ns.Pad
@@ -19,12 +19,13 @@ local MAX_IN, MAX_OUT = ATTACHMENTS_MAX_RECEIVE or 16, ATTACHMENTS_MAX_SEND or 1
 local OUT, OUT_STEP = 34, 37.5
 local WAIT, TRIES = 0.15, 8
 local RECENT = 8
+local PATIENCE = 12
 local SOON = 4
 local LETTER, NOTE = "Interface\\Icons\\INV_Letter_15", "Interface\\Icons\\INV_Misc_Note_01"
 
 local V, K, Call
 local mails, rows, pals = {}, {}, {}
-local query, open, tab, job, sending, sent
+local query, open, tab, job, sending, sent, waiting
 local Refresh, Queue, Show
 
 local function All(fn, ...)
@@ -502,7 +503,13 @@ end
 
 local function Trim(e) return strtrim(e:GetText() or "") end
 
-local function Me() return (UnitName("player")) end
+local function Surnames() return RegionalUniqueNamesEnabled and Call(RegionalUniqueNamesEnabled) and true or false end
+
+local function Me()
+    local name, surname = (UnitNameUnmodified or UnitName)("player")
+    if Surnames() and type(surname) == "string" and surname ~= "" then return name .. " " .. surname end
+    return name
+end
 
 local function Outgoing()
     local out = {}
@@ -529,11 +536,6 @@ local function Subject(items)
     return Copper() > 0 and not V.send.cod and "Money" or "No subject"
 end
 
-local function Known(name)
-    for own in pairs(M.db.factionrealm.chars) do if own:lower() == name:lower() then return true end end
-    return false
-end
-
 local function Ago(t)
     local d = math.floor((time() - t) / 86400)
     return d <= 0 and "Mailed today" or d == 1 and "Mailed yesterday" or "Mailed " .. d .. " days ago"
@@ -548,6 +550,32 @@ local function Reach(realm)
     for _, near in ipairs(GetAutoCompleteRealms and Call(GetAutoCompleteRealms) or {}) do
         if Realm(near) == realm then return "-" .. realm end
     end
+end
+
+local function Mine()
+    local out, skip, full = {}, {}, Surnames()
+    for key, side in pairs(M.db.sv and M.db.sv.factionrealm or {}) do
+        if side ~= M.db.factionrealm and type(side) == "table" then
+            local realm = key:match("^%a+ %- (.+)$")
+            for name in pairs(side.chars or {}) do skip[(full and name or name .. " - " .. (realm or "")):lower()] = true end
+        end
+    end
+    local function Add(name)
+        if name and not M.db.factionrealm.gone[name] and (not full or name:find(" ", 1, true)) then out[name] = true end
+    end
+    for name in pairs(M.db.factionrealm.chars) do Add(name) end
+    for key in pairs(ns.db and ns.db.sv and ns.db.sv.profileKeys or {}) do
+        if not skip[key:lower()] then
+            local name, realm = key:match("^(.-) %- (.+)$")
+            if name and not full then
+                local tail = Reach(realm)
+                Add(tail and name .. tail)
+            elseif full and not name then
+                Add(key)
+            end
+        end
+    end
+    return out
 end
 
 local function Friends(Add)
@@ -570,17 +598,17 @@ end
 
 local function People()
     local out, seen = {}, { [Me():lower()] = true }
-    local function Add(name, sub, recent)
+    local own, order = Mine(), {}
+    local function Add(name, sub, recent, mine)
         if type(name) ~= "string" or name == "" or seen[name:lower()] then return end
         seen[name:lower()] = true
-        out[#out + 1] = { name = name, sub = sub, recent = recent }
+        out[#out + 1] = { name = name, sub = sub, recent = recent, mine = mine }
     end
-    for _, r in ipairs(M.db.factionrealm.recent) do Add(r.name, Known(r.name) and "Your character" or Ago(r.time), true) end
+    for _, r in ipairs(M.db.factionrealm.recent) do Add(r.name, own[r.name] and "Your character" or Ago(r.time), true, own[r.name]) end
+    for name in pairs(own) do order[#order + 1] = name end
+    table.sort(order)
+    for _, name in ipairs(order) do Add(name, "Your character", nil, true) end
     Friends(Add)
-    local own = {}
-    for name in pairs(M.db.factionrealm.chars) do own[#own + 1] = name end
-    table.sort(own)
-    for _, name in ipairs(own) do Add(name, "Your character") end
     local typed = Trim(V.send.to):lower()
     if typed == "" or seen[typed] then return out end
     if IsInGuild and IsInGuild() then
@@ -602,6 +630,7 @@ local function PalClick(b, mouse)
     if mouse == "RightButton" then
         local list = M.db.factionrealm.recent
         for i = #list, 1, -1 do if list[i].name == p.name then tremove(list, i) end end
+        if p.mine then M.db.factionrealm.gone[p.name] = true end
         NoTip()
         return Refresh()
     end
@@ -613,7 +642,7 @@ local function PalClick(b, mouse)
 end
 
 local function PalTip(b)
-    if b.person and b.person.recent then Tip(b, b.person.name, "Right-click: forget") end
+    if b.person and (b.person.recent or b.person.mine) then Tip(b, b.person.name, "Right-click: forget") end
 end
 
 local function Pals()
@@ -800,6 +829,29 @@ local function Reply()
     Refresh()
 end
 
+local function Whole(name)
+    if not Surnames() or name:find(" ", 1, true) then return name end
+    local first, found = name:lower() .. " "
+    for _, p in ipairs(People()) do
+        if p.name:lower():sub(1, #first) == first then
+            if found then return name end
+            found = p.name
+        end
+    end
+    return found or name
+end
+
+local function Wait()
+    local ask = {}
+    waiting = ask
+    C_Timer.After(PATIENCE, function()
+        if waiting ~= ask or not sending then return end
+        sending, waiting = nil, nil
+        Say(Surnames() and "No answer. Write the full name, with the surname." or "No answer. Check the name.")
+        Queue()
+    end)
+end
+
 local function Send()
     if sending then return end
     local S, items = V.send, Outgoing()
@@ -808,6 +860,9 @@ local function Send()
         S.to:SetFocus()
         return Say("Who is it for?")
     end
+    if to:lower() == Me():lower() then return Say("You can't mail the character you are playing.") end
+    to = Whole(to)
+    if to ~= Trim(S.to) then S.to:SetText(to) end
     local need = (GetSendMailPrice() or 0) + (S.cod and 0 or copper)
     if need > (GetMoney() or 0) then return Say("You can't afford that.") end
     if S.cod then
@@ -823,6 +878,7 @@ local function Send()
     for _, e in ipairs(S.fields) do e:ClearFocus() end
     local answer = S.answer and S.answer.from:lower() == to:lower() and Find(S.answer)
     SendMail(to, Subject(items), S.message:GetText() or "", answer and answer.index or nil)
+    Wait()
     Foot()
 end
 
@@ -1030,8 +1086,8 @@ local function Coin(p, x, w, letters, icon)
     e:SetPoint("BOTTOMRIGHT", e.box, "BOTTOMRIGHT", -24, 0)
     e.hint:SetPoint("RIGHT", e.box, "RIGHT", -26, 0)
     local t = e.box:CreateTexture(nil, "ARTWORK")
-    t:SetTexture("Interface\\MoneyFrame\\UI-" .. icon .. "Icon")
-    t:SetSize(13, 13)
+    t:SetTexture(K.CoinFile(icon))
+    t:SetSize(15, 15)
     t:SetPoint("RIGHT", e.box, "RIGHT", -8, 0)
     return e
 end
@@ -1202,7 +1258,7 @@ local function Build()
 end
 
 local EVENTS = { "MAIL_INBOX_UPDATE", "MAIL_SEND_INFO_UPDATE", "MAIL_SEND_SUCCESS", "MAIL_FAILED", "MAIL_SUCCESS",
-    "MAIL_OPEN_ALL_CANCELED", "SECURE_TRANSFER_CANCEL", "SECURE_TRANSFER_CONFIRM_TAKE_MAIL_MONEY", "PLAYER_MONEY",
+    "MAIL_OPEN_ALL_CANCELED", "SECURE_TRANSFER_CANCEL", "SECURE_TRANSFER_CONFIRM_SEND_MAIL", "SECURE_TRANSFER_CONFIRM_TAKE_MAIL_MONEY", "PLAYER_MONEY",
     "GET_ITEM_INFO_RECEIVED", "GUILD_ROSTER_UPDATE", "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHANGED" }
 
 M.OnEnable = function()
@@ -1210,7 +1266,10 @@ M.OnEnable = function()
     if V or not (Bags and Bags:IsEnabled() and Bags.kit and MailFrame and GetInboxHeaderInfo) then return end
     K = Bags.kit
     Call = K.Call
-    M.db.factionrealm.chars[Me()] = true
+    local me = Me()
+    if Surnames() then M.db.factionrealm.chars[(UnitName("player"))] = nil end
+    M.db.factionrealm.chars[me] = true
+    M.db.factionrealm.gone[me] = nil
     Build()
     K.Banish(MailFrame)
     if OpenMailFrame then K.Banish(OpenMailFrame) end
@@ -1227,6 +1286,7 @@ M.OnEnable = function()
     for _, e in ipairs(EVENTS) do pcall(ev.RegisterEvent, ev, e) end
     ev:SetScript("OnEvent", function(_, event, id)
         if event == "MAIL_SEND_SUCCESS" then return Sent() end
+        if event == "SECURE_TRANSFER_CONFIRM_SEND_MAIL" then waiting = nil return end
         if event == "MAIL_SUCCESS" and job then job.n = 0 end
         if event == "MAIL_FAILED" then
             sending = nil

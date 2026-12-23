@@ -183,6 +183,19 @@ local function ShowTooltip(self)
     if map and map.HasDrawer and map:HasDrawer() then
         GameTooltip:AddLine("Click: addon buttons", 0.6, 0.6, 0.6)
     end
+    if self.dial then
+        GameTooltip:AddLine("Mouse wheel: tracking, calendar and more", 0.6, 0.6, 0.6)
+    end
+    GameTooltip:Show()
+end
+
+local function ShowPage(self, page)
+    if page.key == "level" then return ShowTooltip(self) end
+    local t = C.Color("title")
+    GameTooltip_SetDefaultAnchor(GameTooltip, self.button)
+    GameTooltip:AddLine(page.title, t[1], t[2], t[3])
+    GameTooltip:AddLine(page.line, 1, 1, 1)
+    GameTooltip:AddLine("Mouse wheel: next", 0.6, 0.6, 0.6)
     GameTooltip:Show()
 end
 
@@ -276,12 +289,33 @@ local function BuildWheel(self)
     w.value:SetPoint("CENTER", w, "CENTER", 0, 0)
     self.wheel = w
 
+    local over = false
+    local minimap = ns:GetModule("Minimap", true)
+    if minimap and minimap:IsEnabled() and minimap.BuildDial then
+        self.dial = minimap:BuildDial(btn, btn.level, function(page)
+            if not over then return end
+            FadeTo(w, page.key == "level" and 1 or 0)
+            Update(self)
+            ShowPage(self, page)
+        end)
+        btn:EnableMouseWheel(true)
+        btn:SetScript("OnMouseWheel", function(_, d) self.dial.Turn(d > 0 and -1 or 1) end)
+    end
     btn:SetScript("OnEnter", function()
+        over = true
+        local page = self.dial and self.dial.Page()
+        if page and page.key ~= "level" then return ShowPage(self, page) end
         FadeTo(w, 1)
         Update(self)
         ShowTooltip(self)
     end)
     btn:SetScript("OnMouseUp", function(_, button)
+        local page = self.dial and self.dial.Page()
+        if page and page.click then
+            GameTooltip:Hide()
+            page.click(btn)
+            return
+        end
         if button ~= "RightButton" then
             local map = ns:GetModule("Minimap", true)
             if map and map.ToggleDrawer then map:ToggleDrawer() end
@@ -299,6 +333,8 @@ local function BuildWheel(self)
         ShowTooltip(self)
     end)
     btn:SetScript("OnLeave", function()
+        over = false
+        if self.dial then self.dial.Home() end
         FadeTo(w, 0)
         GameTooltip:Hide()
     end)

@@ -82,6 +82,8 @@ local function Away()
     return db.liveTracking ~= false and Minimap:GetParent() == M.group
 end
 
+M.MapAway = Away
+
 local function MakeHome()
     local ring = C.Get("minimap-ring")
     if M.homeButton or not ring then return end
@@ -92,7 +94,7 @@ local function MakeHome()
     b:SetFrameLevel(M.deco:GetFrameLevel() + 10)
     local back = M.Medallion(b)
     local arrow = b:CreateTexture(nil, "OVERLAY")
-    arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
+    arrow:SetTexture(C.CoinFile("arrow") or "Interface\\Minimap\\MinimapArrow")
     arrow:SetSize(s * 0.8, s * 0.8)
     arrow:SetPoint("CENTER", b, "CENTER", 0, 0)
     local glow = b:CreateTexture(nil, "OVERLAY")

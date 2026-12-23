@@ -416,7 +416,7 @@ local function BuildFoot()
     gold:SetScript("OnEnter", function(b) Tip(b, "Warband gold", "Click: deposit", "Right-click: withdraw") end)
     gold:SetScript("OnLeave", NoTip)
     B.gold = gold
-    B.clean = K.Medal(B, strip)
+    B.clean = K.Medal(B, strip, "clean")
     B.clean.icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
     B.clean.label:SetText("Clean up")
     B.clean:SetScript("OnLeave", NoTip)

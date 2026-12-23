@@ -9,14 +9,7 @@ C.WINDOW_SHADOW = MEDIA .. "FX\\tooltip_shadow.tga"
 C.RAID_ICONS = ns.Icons.RaidTargets
 local ROUND = { disc = 104 / 128, seal = 0.96, spread = 0.9231 }
 local HEX = { disc = 97 / 128, seal = 0.96, spread = 0.3 }
-local iconStyle
-C.IconStyle = function()
-    if iconStyle then return iconStyle end
-    local p = ns.db and ns.db.profile
-    if not p then return "hex" end
-    iconStyle = (p.iconStyle == "classic" or p.iconStyle == "round") and p.iconStyle or "hex"
-    return iconStyle
-end
+C.IconStyle = function() return "hex" end
 C.CoinFile = function(name)
     if C.IconStyle() ~= "classic" then return ns.Icons.Coins[name] end
 end

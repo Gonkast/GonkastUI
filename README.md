@@ -28,7 +28,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | `/gui castfill` | `on`: the cast runs over the health bar (yours and the target's), with no separate bar. `off` (default): normal cast bar. Also in Options > Unit Frames |
 | Alt + mouse wheel | Changes the action bar page ("Paged" mode) with the mouse anywhere, also in combat. Over the bar, the wheel alone is enough |
 | `/gchat` | Chat options (Glass Forever engine inside GonkastUI: tabs, edit box, messages, whispers, history). The chat only starts with Glass and Glassy disabled |
-| `/gui test` | Made-up units to check the interface: `party`, `boss`, `raid`, `arena`, `loot`, `dialogue` or `off`. `/gui test icons` shows every icon in its three styles (Hexagon, Round, Original), how they change, and lets you pick one |
+| `/gui test` | Made-up units to check the interface: `party`, `boss`, `raid`, `arena`, `loot`, `dialogue` or `off`. |
 | `/gui explorer` | Explorer Mode (hides the HUD while you explore): `on`, `off`, `show` (everything visible until you reload) or `auto`. What is hidden and what brings it back is set on its `/gui` page. `/gui fade` does the same |
 | `/gui allies` | Friendly nameplates: `name` (class-colored name only) or `bar` (full bar); with no argument it toggles |
 | `/gui camera` | Centered dynamic camera: `on` / `off` (restores your previous camera); with no argument it toggles |

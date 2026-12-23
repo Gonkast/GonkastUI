@@ -432,13 +432,6 @@ local function ButtonRow(self, page, label, desc, text, onClick, primary)
     return row
 end
 
-local function IconRow(self, page)
-    return ButtonRow(self, page, "Icon test", "Every icon in its three styles, and how they change", "Show icons", function()
-        if self.frame then self.frame:Hide() end
-        ns.IconTest.Toggle()
-    end)
-end
-
 local function Check(self, page, label, get, set)
     local row = CreateFrame("Frame", nil, page)
     row:SetHeight(28)
@@ -929,9 +922,6 @@ local function BuildSize(self, page, col)
         function(v) return math.floor(v + 0.5) .. " px" end, true, "How far it spreads"))
     col.Add(Toggle(self, page, "Inner shadows",
         function() return p.innerShadow ~= false end, function(v) p.innerShadow = v end, true, "Depth inside bars and icons"))
-    col.Add(Radio(self, page, "Icon style", { "hex", "round", "classic" }, { hex = "Hexagon", round = "Round", classic = "Original" },
-        C.IconStyle, function(v) p.iconStyle = v end, true))
-    if ns.IconTest then col.Add(IconRow(self, page)) end
     col.Add(ButtonRow(self, page, "Default look", "Shadows and text go back to how they came", "Reset Look",
         function() StaticPopup_Show("GONKASTUI_RESET_LOOK") end))
 end
@@ -1369,7 +1359,6 @@ local function BuildTest(self, page, col)
         end)
     row.words = row.words .. " test mode"
     col.Add(row)
-    if ns.IconTest then col.Add(IconRow(self, page)) end
     Head(page, col, "Situations")
     for _, o in ipairs(t.OPTIONS) do
         col.Add(Check(self, page, o[2], function() return t.opt[o[1]] end,

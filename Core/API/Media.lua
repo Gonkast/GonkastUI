@@ -131,6 +131,8 @@ ns.Icons = {
         eye_up = Icon("Hex", "eye_up"),
         eye_down = Icon("Hex", "eye_down"),
         shadow = Icon("Hex", "shadow"),
+        ring = Icon("Hex", "ring"),
+        ring_track = Icon("Hex", "ring_track"),
     },
     Coins = {
         gold = Icon("Coins", "gold"),

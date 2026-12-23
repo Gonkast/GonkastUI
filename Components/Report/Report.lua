@@ -90,6 +90,33 @@ local function AddOns()
     return #out, #out > 0 and table.concat(out, ", ") or "none"
 end
 
+local SLOW, SETTLE = { "CountTimeOver5Ms", "CountTimeOver10Ms", "CountTimeOver50Ms" }, 5
+local loading, mark, waiting, since = { 0, 0, 0 }, { 0, 0, 0 }, true, nil
+
+local function Counts()
+    local prof, kinds, out = C_AddOnProfiler, Enum and Enum.AddOnProfilerMetric, {}
+    for i, kind in ipairs(SLOW) do
+        out[i] = prof and kinds and kinds[kind] and Ask(prof.GetAddOnMetric, Addon, kinds[kind]) or 0
+    end
+    return out
+end
+
+local function Settled()
+    if not waiting then return end
+    waiting = false
+    local now = Counts()
+    for i = 1, #SLOW do loading[i] = loading[i] + math.max(0, now[i] - mark[i]) end
+    since = since or GetTime()
+end
+
+local world = CreateFrame("Frame")
+world:RegisterEvent("PLAYER_ENTERING_WORLD")
+world:RegisterEvent("PLAYER_LEAVING_WORLD")
+world:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_ENTERING_WORLD" then return C_Timer.After(SETTLE, Settled) end
+    if not waiting then mark, waiting = Counts(), true end
+end)
+
 local function Speed(out)
     local fps = Ask(GetFramerate) or 0
     out[#out + 1] = ("Performance: %d FPS"):format(fps + 0.5)
@@ -98,10 +125,13 @@ local function Speed(out)
         local function Mine(kind) return kinds[kind] and Ask(prof.GetAddOnMetric, Addon, kinds[kind]) or 0 end
         local function All(kind) return kinds[kind] and Ask(prof.GetOverallMetric, kinds[kind]) or 0 end
         local now = Mine("RecentAverageTime")
-        out[#out + 1] = ("  GonkastUI: %.2f ms per frame now (%.1f%% of the frame), %.2f average, %.1f peak"):format(now,
+        out[#out + 1] = ("  GonkastUI: %.2f ms per frame now (%.1f%% of the frame), %.2f average, %.1f peak (loading included)"):format(now,
             now * fps / 10, Mine("SessionAverageTime"), Mine("PeakTime"))
-        out[#out + 1] = ("  Slow frames by GonkastUI: %d over 5 ms, %d over 10 ms, %d over 50 ms"):format(
-            Mine("CountTimeOver5Ms"), Mine("CountTimeOver10Ms"), Mine("CountTimeOver50Ms"))
+        local all, play = Counts(), {}
+        for i = 1, #SLOW do play[i] = math.max(0, (waiting and mark[i] or all[i]) - loading[i]) end
+        local slow = "%d over 5 ms, %d over 10 ms, %d over 50 ms"
+        out[#out + 1] = ("  Slow frames while playing (%d min): " .. slow):format(since and (GetTime() - since) / 60 or 0, play[1], play[2], play[3])
+        out[#out + 1] = ("  Slow frames in loading screens and reloads: " .. slow):format(all[1] - play[1], all[2] - play[2], all[3] - play[3])
         out[#out + 1] = ("  All addons: %.2f ms per frame now, %.2f average"):format(All("RecentAverageTime"), All("SessionAverageTime"))
         local top = {}
         for _, r in ipairs(Ask(prof.GetTopKAddOnsForMetric, kinds.RecentAverageTime, 5) or {}) do

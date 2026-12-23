@@ -361,7 +361,7 @@ local function UpdatePlayerPower(p)
     end
 end
 
-local PULSE_TIME, PULSE_SCALE, PULSE_FLASH = 0.55, 1.16, 0.8
+local POP_TIME, POP_SCALE, POP_FLASH, GLOW_TIME, GLOW = 0.28, 1.3, 0.9, 1.4, 0.28
 M.PvPOn = function(unit)
     if UnitIsPVP and API.SafeBool(UnitIsPVP, unit) then return true end
     local war = unit == "player" and C_PvP and C_PvP.IsWarModeDesired
@@ -378,39 +378,48 @@ local function CombatPulse(p, on)
         flash:SetAllPoints(tex)
         flash:SetTexture(C.HexIcons() and ns.Icons.Hex.combat or ns.Icons.Emblems.combat)
         flash:SetBlendMode("ADD")
-        flash:SetVertexColor(1, 0.40, 0.25)
+        flash:SetVertexColor(1, 0.55, 0.40)
         flash:SetAlpha(0)
-        pulse = { flash = flash, groups = {} }
+        local function Alpha(g, from, to, time, smooth)
+            local a = g:CreateAnimation("Alpha")
+            a:SetFromAlpha(from)
+            a:SetToAlpha(to)
+            a:SetDuration(time)
+            a:SetSmoothing(smooth)
+        end
+        local pops = {}
         for _, t in ipairs({ tex, flash }) do
             if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false); t:SetTexelSnappingBias(0) end
             local g = t:CreateAnimationGroup()
-            g:SetLooping("BOUNCE")
             local s = g:CreateAnimation("Scale")
-            s:SetScaleFrom(1, 1)
-            s:SetScaleTo(PULSE_SCALE, PULSE_SCALE)
+            s:SetScaleFrom(POP_SCALE, POP_SCALE)
+            s:SetScaleTo(1, 1)
             s:SetOrigin("CENTER", 0, 0)
-            s:SetDuration(PULSE_TIME)
-            s:SetSmoothing("IN_OUT")
-            if t == flash then
-                local a = g:CreateAnimation("Alpha")
-                a:SetFromAlpha(0)
-                a:SetToAlpha(PULSE_FLASH)
-                a:SetDuration(PULSE_TIME)
-                a:SetSmoothing("IN_OUT")
-            end
-            pulse.groups[#pulse.groups + 1] = g
+            s:SetDuration(POP_TIME)
+            s:SetSmoothing("OUT")
+            if t == flash then Alpha(g, POP_FLASH, 0, POP_TIME, "OUT") end
+            pops[#pops + 1] = g
         end
+        local glow = flash:CreateAnimationGroup()
+        glow:SetLooping("BOUNCE")
+        Alpha(glow, 0, GLOW, GLOW_TIME, "IN_OUT")
+        pulse = { flash = flash, pops = pops, glow = glow }
+        pops[#pops]:SetScript("OnFinished", function() if pulse.on then glow:Play() end end)
         p.pulse = pulse
         layer:HookScript("OnShow", function()
             if not pulse.on then return end
-            for _, g in ipairs(pulse.groups) do g:Stop(); g:Play() end
+            for _, g in ipairs(pops) do g:Stop() end
+            glow:Stop()
+            glow:Play()
         end)
     end
     if pulse.on == on then return end
     pulse.on = on
     pulse.flash:SetShown(on)
-    for _, g in ipairs(pulse.groups) do
-        if on then g:Play() else g:Stop() end
+    pulse.glow:Stop()
+    for _, g in ipairs(pulse.pops) do
+        g:Stop()
+        if on then g:Play() end
     end
 end
 

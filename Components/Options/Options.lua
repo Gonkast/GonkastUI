@@ -414,11 +414,67 @@ local function ActionButton(parent, label, primary, width, template)
 end
 
 local function ReloadButton(parent, label, width)
-    local btn = ActionButton(parent, label, true, width, "InsecureActionButtonTemplate")
+    local btn = ActionButton(parent, label, true, width)
     btn:RegisterForClicks("AnyUp")
-    btn:SetAttribute("useOnKeyDown", false)
-    btn:SetAttribute("macrotext", "/reload")
-    btn.Arm = function(on) btn:SetAttribute("type", on and "macro" or nil) end
+    local armed, cover, sign = false, nil, nil
+    local function Forward(event)
+        return function(_, ...)
+            local f = btn:GetScript(event)
+            if f then f(btn, ...) end
+        end
+    end
+    local function Build()
+        cover = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+        cover:Hide()
+        cover:RegisterForClicks("AnyUp")
+        cover:SetAttribute("useOnKeyDown", false)
+        cover:SetAttribute("type", "macro")
+        cover:SetAttribute("macrotext", "/reload")
+        for _, e in ipairs({ "PreClick", "PostClick", "OnMouseDown", "OnMouseUp" }) do cover:SetScript(e, Forward(e)) end
+        cover:SetScript("OnEnter", function() btn:LockHighlight() end)
+        cover:SetScript("OnLeave", function() btn:UnlockHighlight() end)
+        cover:SetScript("OnHide", function() btn:UnlockHighlight() end)
+        if ns.Pad then ns.Pad.Window(cover) end
+        btn.cover = cover
+    end
+    local function Place()
+        if InCombatLockdown() then return end
+        local left, bottom = btn:GetLeft(), btn:GetBottom()
+        if not (armed and btn:IsVisible() and left and bottom) then
+            sign = nil
+            if cover and cover:IsShown() then
+                cover:Hide()
+                btn:SetAttribute("nodeignore", nil)
+            end
+            return
+        end
+        local scale, level = btn:GetEffectiveScale(), btn:GetFrameLevel()
+        local now = table.concat({ left, bottom, scale, level }, " ")
+        if now == sign then return end
+        sign = now
+        if not cover then Build() end
+        cover:SetScale(scale / UIParent:GetEffectiveScale())
+        cover:SetFrameStrata(btn:GetFrameStrata())
+        cover:SetFrameLevel(math.min(level + 10, 9990))
+        cover:SetSize(btn:GetWidth(), btn:GetHeight())
+        cover:ClearAllPoints()
+        cover:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+        cover:Show()
+        btn:SetAttribute("nodeignore", true)
+    end
+    local watch = CreateFrame("Frame", nil, btn)
+    watch:SetScript("OnUpdate", Place)
+    watch:SetScript("OnShow", Place)
+    watch:SetScript("OnHide", Place)
+    watch:RegisterEvent("PLAYER_REGEN_DISABLED")
+    watch:SetScript("OnEvent", function()
+        sign = nil
+        if cover and not InCombatLockdown() then cover:Hide() end
+    end)
+    btn.Arm = function(on)
+        armed = on and true or false
+        Place()
+    end
     return btn
 end
 

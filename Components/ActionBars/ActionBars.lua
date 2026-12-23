@@ -292,6 +292,79 @@ local function CrystalGlow(btn)
     put(btn.GetPushedTexture and btn:GetPushedTexture(), 0.55)
 end
 
+local PRESS = { depth = 0.09, down = 0.05, time = 0.38, damp = 8, swing = 22, flash = 0.42, rim = 0.35 }
+local pressed, presser = {}, CreateFrame("Frame")
+presser:Hide()
+
+local function PressDraw(p, t)
+    local depth, light = 0, 0
+    if t < PRESS.time then
+        local u = t - PRESS.down
+        depth = u < 0 and t / PRESS.down or math.exp(-PRESS.damp * u) * math.cos(PRESS.swing * u)
+        light = (1 - t / PRESS.time) ^ 2
+    end
+    local k = -PRESS.depth * depth
+    for tex, r in pairs(p.box) do
+        tex:SetVertexOffset(1, r[1] * k, r[4] * k)
+        tex:SetVertexOffset(2, r[1] * k, r[2] * k)
+        tex:SetVertexOffset(3, r[3] * k, r[4] * k)
+        tex:SetVertexOffset(4, r[3] * k, r[2] * k)
+    end
+    p.flash:SetAlpha(PRESS.flash * light)
+    if p.rim then p.rim:SetAlpha(PRESS.rim * light) end
+end
+
+presser:SetScript("OnUpdate", function(self, el)
+    for p, t in pairs(pressed) do
+        t = t + el
+        PressDraw(p, t)
+        pressed[p] = t < PRESS.time and t or nil
+    end
+    if not next(pressed) then self:Hide() end
+end)
+
+local function PressLight(owner, region, key, sub)
+    local t = owner:CreateTexture(nil, "OVERLAY", nil, sub)
+    t:SetAllPoints(region)
+    C.ApplyTexture(t, key)
+    t:SetBlendMode("ADD")
+    t:SetVertexColor(1, 0.90, 0.68)
+    t:SetAlpha(0)
+    return t
+end
+
+local function PressPop(btn, back, over, frame, key)
+    local icon, p, held = btn.icon, nil, false
+    if not (icon and icon.SetVertexOffset) then return end
+    local function Build()
+        p = { flash = PressLight(btn, btn, GLOW, 6), rim = frame and key and PressLight(over, frame, key, -6), parts = { back }, box = {} }
+        for _, owner in ipairs({ btn, over, btn.gkOn }) do
+            for _, t in ipairs({ owner:GetRegions() }) do
+                if t:GetObjectType() == "Texture" then p.parts[#p.parts + 1] = t end
+            end
+        end
+        for _, t in ipairs(p.parts) do
+            if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false); t:SetTexelSnappingBias(0) end
+        end
+    end
+    btn:HookScript("PostClick", function(_, _, down)
+        local again = held and not down
+        held = down and true or false
+        if again or not icon:IsShown() then return end
+        if not p then Build() end
+        local cx, cy = btn:GetCenter()
+        if not cx then return end
+        for _, t in ipairs(p.parts) do
+            local l, b, w, h = t:GetRect()
+            local r = p.box[t] or {}
+            if l then r[1], r[2], r[3], r[4] = l - cx, b - cy, l + w - cx, b + h - cy end
+            p.box[t] = l and r or nil
+        end
+        pressed[p] = 0
+        presser:Show()
+    end)
+end
+
 local HEX_GLOW, HEX_GLOW_SPAN = ns.API.GetMedia("FX\\hex_glow"), 256 / 172
 local PROC_COLOR, ASSIST_COLOR = { 1, 0.80, 0.30 }, { 0.35, 0.75, 1 }
 local function HexGlow(btn, fe, color, level, low)
@@ -391,7 +464,6 @@ local function CooldownText(btn)
         cdActive[btn] = true
         if cdTicker then cdTicker:Show() end
     end
-    cd:HookScript("OnShow", Start)
     for _, set in ipairs({ "SetCooldown", "SetCooldownFromDurationObject" }) do
         if cd[set] then hooksecurefunc(cd, set, Start) end
     end
@@ -621,6 +693,7 @@ local function MakePetButton(bar, i)
     ft:SetAllPoints(over)
     C.ApplyTexture(ft, PET_FRAME)
     b.gkOver = over
+    PressPop(b, bg, over, ft, PET_FRAME)
     if b.HotKey then
         b.HotKey:SetParent(over)
         b.HotKey:SetDrawLayer("OVERLAY")
@@ -770,6 +843,7 @@ local function MakeStanceButton(bar, i)
     if b.HotKey then b.HotKey:SetAlpha(0) end
     b.gkOver, b.gkBack, b.gkOn, b.keyText = over, bg, on, key
     b:SetScript("PostClick", function() b:SetChecked(false) end)
+    PressPop(b, bg, over, ft, PET_FRAME)
     b:SetScript("OnEnter", function()
         if not GameTooltip then return end
         GameTooltip_SetDefaultAnchor(GameTooltip, b)
@@ -1524,6 +1598,7 @@ local function BuildPaged(self, g)
                 C.Paint(btn.Count, "text")
             end
             CooldownText(btn)
+            PressPop(btn, bg, over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex)
             self.buttons[i] = btn
         end
     end
@@ -1681,6 +1756,7 @@ local function SlotButton(parent, id, name, box, setup)
         C.Paint(btn.Count, "text")
     end
     CooldownText(btn)
+    PressPop(btn, bg, over, ft, frameTex)
     return btn, over
 end
 

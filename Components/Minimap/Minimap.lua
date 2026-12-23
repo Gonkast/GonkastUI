@@ -32,7 +32,7 @@ end
 
 local LANDING = { "ExpansionLandingPageMinimapButton", "GarrisonLandingPageMinimapButton" }
 
-local landingFound = {}
+local landingSearched
 
 local function HideOne(f)
     if f.__gonkGone then return end
@@ -41,18 +41,21 @@ local function HideOne(f)
     HideForever(f)
 end
 
-local function HideLanding()
+local function FindLanding()
     for k, v in pairs(_G) do
         if type(k) == "string" and k:find("LandingPage", 1, true) and k:find("Button", 1, true)
             and type(v) == "table" and type(v.GetObjectType) == "function" and v.Hide then
-            if not landingFound[k] then landingFound[k] = true end
             HideOne(v)
         end
     end
+end
+
+local function HideLanding(addon)
     for _, name in ipairs(LANDING) do
         local f = _G[name]
         if f then HideOne(f) end
     end
+    if type(addon) == "string" and (addon:find("Landing", 1, true) or addon:find("Garrison", 1, true)) then FindLanding() end
 end
 
 local function FitMap(self)
@@ -119,7 +122,13 @@ local function SetupTooltipAnchor(self)
     end)
 end
 
-local EYE_BOX = { w = 42, h = 42 }
+local EYE_BOX = { w = 50, h = 50 }
+
+local BADGE_LEVEL = 30
+local function OverWheel(b)
+    b:SetFrameStrata("MEDIUM")
+    b:SetFrameLevel(BADGE_LEVEL)
+end
 
 local function PlaceEye(self)
     local b = self.eye
@@ -129,12 +138,12 @@ local function PlaceEye(self)
     self.placingEye = true
     pcall(function()
         if b:GetParent() ~= self.deco then Raw(b, "SetParent")(b, self.deco) end
-        b:SetFrameLevel(self.deco:GetFrameLevel() + 10)
+        OverWheel(b)
         local ring = C.Get("minimap-ring") or { x = 1644, y = 742 }
         local SetScale, Clear, SetPoint = b.SetScaleBase or Raw(b, "SetScale"), b.ClearAllPointsBase or Raw(b, "ClearAllPoints"), b.SetPointBase or Raw(b, "SetPoint")
         SetScale(b, 1)
         Clear(b)
-        SetPoint(b, "TOPLEFT", self.deco, "TOPLEFT", ring.x + 165, -(ring.y + 21))
+        SetPoint(b, "TOPLEFT", self.deco, "TOPLEFT", ring.x + 186 - EYE_BOX.w / 2, -(ring.y + 42 - EYE_BOX.h / 2))
         b:SetSize(EYE_BOX.w, EYE_BOX.h)
     end)
     self.placingEye = false
@@ -150,6 +159,7 @@ local function SetupEye(self)
     local key = "skin/08_eye_icon"
     if C.HexIcons() then
         self:EyeArt(b, EYE_BOX.w)
+        self:EyeRing(b, EYE_BOX.w)
     else
         local tex = b:CreateTexture(nil, "ARTWORK")
         tex:SetPoint("CENTER", b, "CENTER", 0, 0)
@@ -175,10 +185,10 @@ end
 local function SetupMail(self)
     if not HasNewMail or self.mail then return end
     local ring = C.Get("minimap-ring") or { x = 1644, y = 742, w = 228, h = 228 }
-    local size = 36
+    local size = 42
     local b = CreateFrame("Frame", "GonkastUIMail", self.deco)
     C.Place(b, nil, self.deco, { x = ring.x + ring.w * 0.972 - size / 2, y = ring.y + ring.h / 2 - size / 2, w = size, h = size })
-    b:SetFrameLevel(self.deco:GetFrameLevel() + 10)
+    OverWheel(b)
     b:EnableMouse(true)
     local back = b:CreateTexture(nil, "ARTWORK")
     back:SetAllPoints(b)
@@ -583,8 +593,8 @@ M.OnEnable = function(self)
         ev:RegisterEvent(e)
     end
     HideLanding()
-    ev:SetScript("OnEvent", function(_, event)
-        if event == "ADDON_LOADED" then HideLanding() CollectButtons(self) return end
+    ev:SetScript("OnEvent", function(_, event, addon)
+        if event == "ADDON_LOADED" then HideLanding(addon) CollectButtons(self) return end
         if event == "PLAYER_REGEN_ENABLED" then
             if self.pendingClaim then self.Claim(self) end
             if self.pendingFit then FitMap(self) end
@@ -594,7 +604,14 @@ M.OnEnable = function(self)
             UpdateZone(self)
             if event == "PLAYER_ENTERING_WORLD" then
                 FitMap(self) PlaceEye(self) HideLanding() CollectButtons(self)
-                C_Timer.After(2, function() HideLanding() CollectButtons(self) end)
+                C_Timer.After(2, function()
+                    HideLanding()
+                    if not landingSearched then
+                        landingSearched = true
+                        FindLanding()
+                    end
+                    CollectButtons(self)
+                end)
             end
         end
     end)

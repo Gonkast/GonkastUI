@@ -95,7 +95,24 @@ local function OfPlace(self, place)
     end
 end
 
-local function AskBirdy(self)
+local everyone = {}
+for id in pairs(TALES.npcs) do everyone[#everyone + 1] = id end
+table.sort(everyone)
+
+local function Elsewhere(self)
+    for _, id in ipairs(everyone) do
+        local text, key = Fresh(self, "n" .. id, TALES.npcs[id], 3)
+        if text then return text, key end
+    end
+end
+
+local function Spent(self)
+    local c = self.db.char
+    c.spent = c.spent or {}
+    return c.spent
+end
+
+local function AskBirdy(self, place)
     local menu, bub = _G.BirdyMenu, _G.BirdyBubble
     if not (menu and self.birdClick) then return false end
     if not pcall(self.birdClick, _G.BirdyPerch, "RightButton") or not menu:IsShown() then return false end
@@ -107,7 +124,8 @@ local function AskBirdy(self)
     rows[STORY]:Click()
     if menu:IsShown() then menu:Hide() return false end
     if not bub:IsShown() then return false end
-    if bub.info and bub.info.key == "lore_done" then self.dry[self.place or Place() or 0] = true end
+    if bub.info and bub.info.key == "lore_done" then bub:Hide() return false end
+    Spent(self)[place] = nil
     return true
 end
 
@@ -118,7 +136,8 @@ local function Speak(self, text, key)
 end
 
 M.TellStory = function(self)
-    local place = self.place or Place()
+    local place = Place() or self.place
+    if self.offered then (self:BirdyIcon()):Hide() end
     self.offered, self.wait = false, EVERY[self.db.profile.stories]
     local text, key = Near(self)
     if text then Speak(self, text, key) return true end
@@ -126,8 +145,8 @@ M.TellStory = function(self)
     text, key = OfPlace(self, place)
     if text and self.turn2 then Speak(self, text, key) return true end
     if place and not self.dry[place] then
-        if AskBirdy(self) then return true end
-        self.dry[place] = true
+        if AskBirdy(self, place) then return true end
+        self.dry[place], Spent(self)[place] = true, true
     end
     if text then Speak(self, text, key) return true end
     return false
@@ -137,7 +156,7 @@ local function HasMore(self)
     if Near(self) then return true end
     local place = self.place
     if not place then return false end
-    return OfPlace(self, place) ~= nil or (HasZone(place) and not self.dry[place])
+    return OfPlace(self, place) ~= nil or (HasZone(place) and not self.dry[place] and not Spent(self)[place])
 end
 
 local function Ready(self)
@@ -150,11 +169,15 @@ end
 
 local function Second(self)
     local every = EVERY[self.db.profile.stories]
-    if not (every and self:IsEnabled()) then self.offered = false return end
+    if not (every and self:IsEnabled()) then
+        if self.offered then (self:BirdyIcon()):Hide() end
+        self.offered = false
+        return
+    end
     if not Ready(self) then return end
     local place = Place()
     if place ~= self.place then
-        self.place, self.offered = place, false
+        self.place = place
         self.wait = math.min(self.wait or every, ARRIVE)
     end
     if not self.offered then
@@ -176,6 +199,7 @@ end
 
 M.SetStories = function(self, v)
     self.db.profile.stories = v
+    if self.offered then (self:BirdyIcon()):Hide() end
     self.offered, self.wait = false, nil
 end
 
@@ -192,9 +216,11 @@ M.StartStories = function(self)
         if self.birdClick then self.birdClick(f, button, ...) end
     end)
     icon:HookScript("OnClick", function(_, button)
-        if button ~= "LeftButton" or not self.offered or Shown("BirdyBubble") then return end
+        if button ~= "LeftButton" or self.testing or Shown("BirdyBubble") then return end
         icon:Hide()
-        self:TellStory()
+        if self:TellStory() then return end
+        local text, key = Elsewhere(self)
+        if text then Speak(self, text, key) elseif self.birdClick then self.birdClick(perch, "LeftButton") end
     end)
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("PLAYER_TARGET_CHANGED")

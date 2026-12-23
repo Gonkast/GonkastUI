@@ -101,7 +101,9 @@ end
 
 M.OnEnable = function(self)
     if not C.Get("mirror-1") then return end
+    C.Rebase("mirror", 0, C.TopDrop())
     self.group = C.Group("MirrorGroup", "TOP")
+    C.Shift(self.group, 0, C.TopDrop())
     self.bars = {}
     for i = 1, 3 do self.bars[i] = Build(self) end
     if not self.bars[1] then return end

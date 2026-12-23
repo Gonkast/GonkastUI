@@ -322,6 +322,7 @@ C.PIECES = {
     lootfeed = { groups = { "LootFeedGroup" } },
     talk = { groups = { "DialogueGroup" } },
     birdy = { groups = { "BirdyDialogueGroup" } },
+    padalert = { groups = { "PadAlertGroup" } },
 }
 local pieceOf, liveGroups = {}, {}
 for key, p in pairs(C.PIECES) do
@@ -388,6 +389,20 @@ C.SetMove = function(key, x, y)
     m[key] = (x ~= 0 or y ~= 0) and { x, y } or nil
     C.ApplyMoves()
 end
+C.Rebase = function(key, dx, dy)
+    local p = ns.db and ns.db.profile
+    local m = Moves()
+    if not p then return end
+    p.rebased = p.rebased or {}
+    local done = p.rebased[liveLayout] or {}
+    p.rebased[liveLayout] = done
+    if done[key] then return end
+    done[key] = true
+    local at = m and m[key]
+    if at then at[1], at[2] = (tonumber(at[1]) or 0) - dx, (tonumber(at[2]) or 0) - dy end
+end
+local TOP_DROP = { classic = 56, plates = 56 }
+C.TopDrop = function() return TOP_DROP[C.Layout()] or 0 end
 C.PieceGroup = function(key)
     for _, n in ipairs(C.PIECES[key].groups) do
         if liveGroups[n] then return liveGroups[n] end
@@ -624,6 +639,7 @@ C.GemShadow = function(gem, size)
 end
 
 C.FadeWithShadow = function(tex, alpha)
+    tex.faded = alpha
     tex:SetAlpha(alpha)
     local shadow = tex.shadow
     if shadow then shadow:SetAlpha(alpha * (shadow.strength or 1) * C.ShadowAlpha()) end

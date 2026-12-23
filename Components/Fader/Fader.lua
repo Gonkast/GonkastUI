@@ -230,6 +230,11 @@ local function FindBird()
     return bird
 end
 
+M.BirdIcon = function()
+    local b = FindBird()
+    if b then return b.icon, b.away end
+end
+
 local function BirdBusy()
     for _, n in ipairs({ "BirdySkyGuardEsc", "BirdyOnboarding" }) do
         local f = _G[n]

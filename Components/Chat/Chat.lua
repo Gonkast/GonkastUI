@@ -24,7 +24,12 @@ local PLATES = {
     frameWidth = 520,
     frameHeight = 220,
 }
-local PLATES_GAP = 22
+local CORNERS = {
+    positionAnchor = { point = "BOTTOMLEFT", xOfs = 212, yOfs = 190 },
+    frameWidth = 450,
+    frameHeight = 180,
+}
+local PLATES_GAP, CORNERS_X = 22, 264
 local OWNER_GLOBAL = { whispersInTabs = true }
 local MINIMAL = {
     chatBackgroundOpacity = 0,
@@ -140,7 +145,7 @@ local function Align(self)
     Constants.TabInset = math.max(0, Constants.CHAT_TEXT_X - (Core.db.profile.tabPadding or PAD) - INK)
     gemAxis = Constants.CHAT_TEXT_X - LABEL_X - axis
     local at, p = Core.db.profile.positionAnchor, self.db.profile
-    if C.Layout() ~= "corners" and (at.point or ""):find("LEFT")
+    if (p.chatLayout or C.Layout()) ~= "corners" and (at.point or ""):find("LEFT")
         and (not p.alignedX or math.abs(p.alignedX - at.xOfs) < 1) then
         at.xOfs = label.x * s - LABEL_X
         p.alignedX = at.xOfs
@@ -163,18 +168,12 @@ local function ClearPlate(self)
     local Core = Engine()
     local at, p = Core and Core.db and Core.db.profile.positionAnchor, self.db.profile
     if not at then return end
-    local layout = C.Layout()
-    if p.lifted and p.lifted.layout ~= layout then
-        if p.lifted.to == at.yOfs then at.yOfs = p.lifted.from; Move(at) end
-        p.lifted, p.plateCleared = nil, nil
-    end
-    if layout ~= "plates" and layout ~= "corners" then
-        p.lifted, p.plateCleared = nil, nil
-        return
-    end
-    if p.plateCleared == layout then return end
+    local layout = p.chatLayout or C.Layout()
+    if layout ~= "plates" and layout ~= "corners" then return end
+    p.cleared = p.cleared or {}
+    if p.cleared[layout] then return end
     local point = at.point or ""
-    if not point:find("BOTTOM") or point:find("RIGHT") then p.plateCleared = layout return end
+    if not point:find("BOTTOM") or point:find("RIGHT") then p.cleared[layout] = true return end
     local need
     if layout == "plates" then
         local hud = ns:GetModule("PlateHUD", true)
@@ -189,12 +188,51 @@ local function ClearPlate(self)
             return
         end
     end
-    p.plateCleared = layout
-    if at.yOfs < need then
-        p.lifted = { from = at.yOfs, to = need, layout = layout }
-        at.yOfs = need
+    p.cleared[layout] = true
+    local x = at.xOfs
+    if layout == "corners" and x == CORNERS.positionAnchor.xOfs then
+        x = math.max(x, math.floor(CORNERS_X * C.Root():GetScale() + 0.5))
+    end
+    if at.yOfs < need or at.xOfs ~= x then
+        at.xOfs, at.yOfs = x, math.max(at.yOfs, need)
         Move(at)
     end
+end
+
+local function OldPlace(p, at, layout)
+    if p.plateCleared then p.cleared = { [p.plateCleared] = true } end
+    local l = p.lifted
+    p.plateCleared, p.lifted = nil, nil
+    if not l then return end
+    if l.layout ~= layout then
+        if l.to == at.yOfs then at.yOfs = l.from end
+        return
+    end
+    p.places = {}
+    for _, k in ipairs({ "split", "classic" }) do
+        p.places[k] = { point = at.point, xOfs = at.xOfs, yOfs = l.from, aligned = p.alignedX }
+    end
+end
+local function Arrive(self)
+    local Core = Engine()
+    local at, p, layout = Core.db.profile.positionAnchor, self.db.profile, C.Layout()
+    if not p.chatLayout then OldPlace(p, at, layout)
+    elseif p.chatLayout ~= layout then
+        local to = p.places and p.places[layout]
+        p.alignedX = to and to.aligned
+        to = to or Core.defaults.profile.positionAnchor
+        at.point, at.xOfs, at.yOfs = to.point, to.xOfs, to.yOfs
+    end
+    p.chatLayout = layout
+end
+local function Remember(self)
+    local Core = Engine()
+    local p = self.db.profile
+    if not (Core and Core.db and p.chatLayout) then return end
+    local at, was = Core.db.profile.positionAnchor or {}, Core.defaults.profile.positionAnchor
+    p.places = p.places or {}
+    p.places[p.chatLayout] = { point = at.point or was.point, xOfs = at.xOfs or was.xOfs,
+        yOfs = at.yOfs or was.yOfs, aligned = p.alignedX }
 end
 
 local function Realign(self)
@@ -208,6 +246,13 @@ local function Realign(self)
     for _, key in ipairs({ "framePosition", "frameWidth", "editBoxAnchor", "editBoxFontSize" }) do
         Core:Dispatch(Constants.ACTIONS.UpdateConfig(key))
     end
+end
+
+M.Settle = function(self)
+    local p = self.db.profile
+    p.alignedX = nil
+    if p.cleared then p.cleared[p.chatLayout or C.Layout()] = nil end
+    Realign(self)
 end
 
 local function Recolor()
@@ -294,9 +339,9 @@ M.PostInitialize = function(self)
     end
     for k, v in pairs(MINIMAL) do Core.defaults.profile[k] = v end
     for k, v in pairs(OWNER_DEFAULTS) do Core.defaults.profile[k] = v end
-    if C.Layout() ~= "corners" then
-        for k, v in pairs(C.Layout() == "plates" and PLATES or CORNER) do Core.defaults.profile[k] = v end
-    end
+    local own = C.Layout() == "corners" and CORNERS or C.Layout() == "plates" and PLATES or CORNER
+    for k, v in pairs(own) do Core.defaults.profile[k] = v end
+    self.db.RegisterCallback(self, "OnDatabaseShutdown", function() Remember(self) end)
     Core.defaults.global = Core.defaults.global or {}
     for k, v in pairs(OWNER_GLOBAL) do Core.defaults.global[k] = v end
     Core.defaults.char = Core.defaults.char or {}
@@ -310,6 +355,7 @@ M.PostInitialize = function(self)
             local to, at = Core.defaults.profile.positionAnchor, Core.db.profile.positionAnchor
             at.point, at.xOfs, at.yOfs = to.point, to.xOfs, to.yOfs
         end
+        if Core.db then Arrive(self) end
         Align(self)
     end)
     HookFonts(Core)

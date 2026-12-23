@@ -15,9 +15,12 @@ local CROWN_R, CROWN_NAME, CROWN_DOTS = 92, 133, 155
 local ARC_STEP, ARC_WORD_STEP, ARC_BEND, ARC_NAME, ARC_DOTS = 52, 74, 2.1, -62, 32
 local ARC_ABOVE, ARC_LOWEST, ARC_HIGHEST = 80, 864, 560
 local DOT, DOT_ON, DOT_STEP = 6, 8, 16
-local START, MOVED, REACH, HOLD = 18, 8, 1.5, 0.14
+local START, MOVED, HOLD, EXACT = 18, 8, 0.14, 0.03
+local ABOVE, BELOW = 44, 22
 local TAP, NOTE = 0.3, 1.2
-local FADE_IN, FADE_OUT, GROW, STAGGER = 0.14, 0.12, 0.16, 0.012
+local FADE_IN, FADE_OUT, GROW, STAGGER = 0.14, 0.2, 0.16, 0.012
+local LIVELY, GLOW, LEAVE, SWELL = 16, 0.7, 1.7, 0.14
+local RETURN = 0.25
 local STICK, STICK_KEEP, WAKE = 0.5, 0.35, 0.1
 
 local MICRO = {
@@ -193,6 +196,8 @@ local function Ease(t)
     return 1 - t * t * t
 end
 
+local function Smooth(t) return t * t * (3 - 2 * t) end
+
 local function Put(obj, parent, x, y)
     obj:ClearAllPoints()
     obj:SetPoint("CENTER", parent, "TOPLEFT", x, -y)
@@ -238,24 +243,39 @@ local function NewOption(f)
     return o
 end
 
+local function Size(o)
+    local size = SIZE + (HOT - SIZE) * o.warm
+    o:SetSize(size, size)
+    o.icon:SetSize(size * o.part, size * o.part)
+    o.glow:SetAlpha(o.item.word and 0 or GLOW * o.warm)
+end
+
+local function Lively(o, el)
+    local k = math.min(1, el * LIVELY)
+    o.now = math.abs(o.rest - o.now) < 0.01 and o.rest or o.now + (o.rest - o.now) * k
+    if o.warm == o.want then return end
+    o.warm = math.abs(o.want - o.warm) < 0.01 and o.want or o.warm + (o.want - o.warm) * k
+    Size(o)
+end
+
 local function Paint(o, hot)
     local item = o.item
     if not item then return end
     local off = Blocked(item)
-    local size = hot and not off and HOT or SIZE
+    o.want = hot and not off and 1 or 0
     local gold = C.Color("title")
     o.glow:SetVertexColor(gold[1], gold[2], gold[3])
-    o:SetSize(size, size)
     o.rest = off and 0.45 or hot and 1 or REST
     o.icon:SetDesaturated(off)
-    o.icon:SetSize(size * o.part, size * o.part)
-    o.glow:SetAlpha(hot and not off and not item.word and 0.7 or 0)
+    Size(o)
     C.StyleText(o.text, item.word and (hot and C.TEXT.title or C.TEXT.body) or C.TEXT.head)
     C.Paint(o.text, hot and not off and "title" or "text")
 end
 
 local function Fill(o, item)
     o.item = item
+    o.warm, o.now = 0, REST
+    o:SetScale(1)
     local icon, shown = o.icon, false
     o.part = 0.54
     icon:SetTexCoord(0, 1, 0, 1)
@@ -289,22 +309,36 @@ M.IsArc = function(self) return self.db.profile.style ~= "crown" end
 M.Build = function(self)
     if self.frame then return end
     local root = C.Root()
-    local f = CreateFrame("Frame", "GonkastUIRadial", root)
+    local keep = CreateFrame("Frame", "GonkastUIRadial", root)
+    keep:SetFrameStrata("DIALOG")
+    keep:SetAllPoints(root)
+    keep:EnableMouse(true)
+    keep:EnableMouseWheel(true)
+    keep:Hide()
+    ns.EscClose(keep)
+    keep:SetScript("OnMouseUp", function(_, button) self:Click(button) end)
+    keep:SetScript("OnMouseWheel", function(_, d) self:Turn(d > 0 and -1 or 1) end)
+    keep:SetScript("OnHide", function() self:Close() end)
+    if keep.EnableGamePadStick then
+        keep:SetScript("OnGamePadStick", function(_, _, x, y, len) self:Stick(x, y, len) end)
+        keep:EnableGamePadStick(false)
+    end
+    local f = CreateFrame("Frame", "GonkastUIRadialView", root)
     f:SetFrameStrata("DIALOG")
-    C.Place(f, nil, root, { x = 0, y = 0, w = 1920, h = 1080 })
-    f:EnableMouse(true)
-    f:EnableMouseWheel(true)
+    f:SetSize(1920, 1080)
+    f:EnableMouse(false)
     f:Hide()
-    ns.EscClose(f)
-    f:SetScript("OnMouseUp", function(_, button) self:Click(button) end)
-    f:SetScript("OnMouseWheel", function(_, d) self:Turn(d > 0 and -1 or 1) end)
     f:SetScript("OnHide", function() self:Closed() end)
     f:SetScript("OnUpdate", function(_, el) self:Tick(el) end)
-    if f.EnableGamePadStick then
-        f:SetScript("OnGamePadStick", function(_, _, x, y, len) self:Stick(x, y, len) end)
-        f:EnableGamePadStick(false)
-    end
-    self.frame = f
+    local back = CreateFrame("Frame")
+    back:Hide()
+    back:SetScript("OnUpdate", function(_, el)
+        back.t = back.t + el
+        local k = math.min(1, back.t / RETURN)
+        self:HideUnits(back.from * (1 - Smooth(k)))
+        if k >= 1 then back:Hide() end
+    end)
+    self.frame, self.keep, self.back = f, keep, back
     self.tweens, self.opts, self.dots = {}, {}, {}
     for k = 1, PER do self.opts[k] = NewOption(f) end
     self.name = NewText(f, C.TEXT.title, "title")
@@ -363,12 +397,12 @@ M.Moved = function(self)
     return (x - self.fromX) ^ 2 + (y - self.fromY) ^ 2 >= MOVED * MOVED
 end
 
-M.Nearest = function(self, k, round)
+M.Nearest = function(self, k, round, hold)
     local n, old = self.count, self.pick
     if old then
         local off = k - old
         if round then off = (off + n / 2) % n - n / 2 end
-        if math.abs(off) <= 0.5 + HOLD then return old end
+        if math.abs(off) <= 0.5 + (hold or HOLD) then return old end
     end
     local i = math.floor(k + 0.5)
     if round then return (i - 1) % n + 1 end
@@ -380,11 +414,14 @@ M.Aim = function(self, dx, dy, reach)
     if n == 0 then return end
     if self.arc then
         local k = (n + 1) / 2 + dx / self.step
-        if k < 0.5 - REACH or k > n + 0.5 + REACH then return end
-        return self:Nearest(k)
+        if k < 0.5 or k > n + 0.5 then return end
+        local i = self:Nearest(k, false, EXACT)
+        local _, y = self:Spot(i, n)
+        dy = dy + self.y - y
+        return dy >= -ABOVE and dy <= BELOW and i or nil
     end
     if dx * dx + dy * dy < reach * reach then return end
-    return self:Nearest((math.deg(math.atan2(dy, dx)) + 90) / (360 / n) + 1, true)
+    return self:Nearest((math.deg(math.atan2(dy, dx)) + 90) / (360 / n) + 1, true, not self.stickX and EXACT or nil)
 end
 
 M.PickAt = function(self)
@@ -398,11 +435,10 @@ M.PickAt = function(self)
     if self.still and not self:Moved() then return end
     self.still = false
     local x, y = self:Cursor()
-    local pick, theme = self:Aim(x - CX, y - self.y, START), nil
     for i, dot in ipairs(self.dots) do
-        if math.abs(x - dot.x) <= DOT_STEP / 2 and math.abs(y - dot.y) <= 9 then theme = i end
+        if math.abs(x - dot.x) <= DOT_STEP / 2 and math.abs(y - dot.y) <= 9 then return nil, i end
     end
-    return pick, theme
+    return self:Aim(x - CX, y - self.y, START)
 end
 
 M.Stick = function(self, x, y, len)
@@ -422,6 +458,9 @@ M.ShowName = function(self)
     elseif item then
         self.name:SetText(Blocked(item) and item.text .. " (not in combat)" or item.text)
         C.Paint(self.name, Blocked(item) and "sub" or "title")
+    elseif self.over then
+        self.name:SetText(THEMES[self.over][1])
+        C.Paint(self.name, "text")
     else
         self.name:SetText("")
     end
@@ -433,6 +472,24 @@ M.Select = function(self, i)
     self.pick = i
     if old then Paint(old, false) end
     if i then Paint(self.opts[i], true) end
+    self:ShowName()
+end
+
+M.PaintDots = function(self)
+    for i, dot in ipairs(self.dots) do
+        local on = i == self.at or i == self.over
+        local size = on and DOT_ON or DOT
+        dot:SetSize(size, size)
+        dot.edge:SetSize(size + 3, size + 3)
+        local c = C.Color(i == self.at and "title" or "text")
+        dot:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.75)
+    end
+end
+
+M.Hover = function(self, theme)
+    if self.over == theme then return end
+    self.over = theme
+    self:PaintDots()
     self:ShowName()
 end
 
@@ -478,19 +535,33 @@ M.Tick = function(self, el)
             self:Anchor()
         end
     end
-    if not self.closing then self:Select((self:PickAt())) end
+    if not self.closing then
+        local pick, theme = self:PickAt()
+        self:Select(pick)
+        self:Hover(theme)
+    end
+    local gone = self.closing and self.chosen and self.fade and math.min(1, self.fade.t / self.fade.dur) or 0
     for i = 1, self.count do
         local o = self.opts[i]
         local w = self.tweens[o]
-        o:SetAlpha((o.rest or 1) * (w and (w.e or 0) or 1))
+        Lively(o, el)
+        local a = o.now * (w and (w.e or 0) or 1)
+        if gone > 0 and i ~= self.chosen then a = a * (1 - Smooth(math.min(1, gone * LEAVE))) end
+        o:SetAlpha(a)
+        if gone > 0 and i == self.chosen and not w then
+            local s = 1 + SWELL * Smooth(gone)
+            local x, y = self:Spot(i, self.count)
+            o:SetScale(s)
+            Put(o, self.frame, x / s, y / s)
+        end
     end
     local fade = self.fade
     if fade then
         fade.t = fade.t + el
         local k = math.min(1, fade.t / fade.dur)
-        local a = fade.from + (fade.to - fade.from) * Ease(k)
+        local a = fade.from + (fade.to - fade.from) * (fade.to == 0 and Smooth(k) or Ease(k))
         self.frame:SetAlpha(a)
-        self:HideUnits(a)
+        if fade.to > 0 then self:HideUnits(math.max(a, self.unitsHidden or 0)) end
         if k >= 1 then
             self.fade = nil
             if fade.to == 0 then self.frame:Hide() end
@@ -499,7 +570,7 @@ M.Tick = function(self, el)
 end
 
 M.Layout = function(self)
-    self.pick = nil
+    self.pick, self.over = nil, nil
     for _, o in ipairs(self.opts) do
         self.tweens[o] = nil
         o.item = nil
@@ -536,15 +607,11 @@ M.Layout = function(self)
     local dy = self.y + (self.arc and ARC_DOTS or CROWN_DOTS)
     local left = CX - (#THEMES * DOT_STEP + 6 + w) / 2
     for i, dot in ipairs(self.dots) do
-        local on = i == self.at
         dot.x, dot.y = left + (i - 0.5) * DOT_STEP, dy
-        dot:SetSize(on and DOT_ON or DOT, on and DOT_ON or DOT)
-        dot.edge:SetSize((on and DOT_ON or DOT) + 3, (on and DOT_ON or DOT) + 3)
         Put(dot, self.frame, dot.x, dy)
         Put(dot.edge, self.frame, dot.x, dy)
-        local c = C.Color(on and "title" or "text")
-        dot:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.75)
     end
+    self:PaintDots()
     self.theme:ClearAllPoints()
     self.theme:SetPoint("LEFT", self.frame, "TOPLEFT", left + #THEMES * DOT_STEP + 6, -dy)
 end
@@ -588,7 +655,7 @@ end
 M.Use = function(self, item)
     if not item or self.closing or Blocked(item) or item.secure then return end
     if item.more then self:More() return end
-    self:Close()
+    self:Close(true)
     item.use()
 end
 
@@ -620,7 +687,7 @@ M.Fired = function(self, btn)
     if not InCombatLockdown() then
         for k in pairs(item.secure) do btn:SetAttribute(k, nil) end
     end
-    self:Close()
+    self:Close(true)
     return true
 end
 
@@ -633,35 +700,42 @@ end
 M.Open = function(self)
     self:Build()
     local f = self.frame
-    self.closing, self.pick, self.stickX, self.stickOff = false, nil, nil, nil
+    self.closing, self.pick, self.stickX, self.stickOff, self.chosen = false, nil, nil, nil, nil
     self.arc = self:IsArc()
+    local side = self.arc and "BOTTOM" or "CENTER"
+    f:ClearAllPoints()
+    f:SetPoint(side, C.Root(), side, 0, 0)
     self.y = self.arc and ArcY(f) or CY
     self.fade = { from = f:IsShown() and f:GetAlpha() or 0, to = 1, t = 0, dur = FADE_IN }
     f:SetAlpha(self.fade.from)
     if IsMouselooking and IsMouselooking() then pcall(MouselookStop) end
+    self.back:Hide()
     f:Show()
+    self.keep:Show()
     self:Go(1)
     self:Anchor()
     self.wake = WAKE
-    if f.EnableGamePadStick then f:EnableGamePadStick(ns.Pad and ns.Pad.Connected() and true or false) end
+    if self.keep.EnableGamePadStick then self.keep:EnableGamePadStick(ns.Pad and ns.Pad.Connected() and true or false) end
     self:ShowCatcher(true)
 end
 
-M.Close = function(self)
-    local f = self.frame
+M.Close = function(self, used)
+    local f, keep = self.frame, self.keep
     if not (f and f:IsShown()) or self.closing then return end
-    self.closing = true
-    if f.EnableGamePadStick then f:EnableGamePadStick(false) end
+    self.closing, self.chosen = true, used and self.pick or nil
+    keep:Hide()
+    if keep.EnableGamePadStick then keep:EnableGamePadStick(false) end
     self:ShowCatcher(false)
     self.fade = { from = f:GetAlpha(), to = 0, t = 0, dur = FADE_OUT }
 end
 
 M.Closed = function(self)
     self.closing, self.fade, self.pick, self.note, self.stickX = false, nil, nil, nil, nil
+    self.chosen, self.over = nil, nil
     wipe(self.tweens)
-    if self.frame.EnableGamePadStick then self.frame:EnableGamePadStick(false) end
     self:ShowCatcher(false)
-    self:HideUnits(0)
+    self.back.t, self.back.from = 0, self.unitsHidden or 0
+    self.back:SetShown(self.back.from > 0)
     self.frame:SetAlpha(1)
 end
 
@@ -683,9 +757,11 @@ M.Key = function(self, state)
     end
     if self.skipUp then self.skipUp = false return end
     if not self:IsOpen() then return end
-    local item = self:Picked()
+    local item, theme = self:Picked()
     if item then
         self:Use(item)
+    elseif theme then
+        self:Go(theme)
     elseif GetTime() - (self.downAt or 0) > TAP then
         self:Close()
     end
@@ -775,7 +851,7 @@ M.OnEnable = function(self)
 end
 
 M.OnDisable = function(self)
-    if self.frame then self.frame:Hide() end
+    if self.frame then self.keep:Hide() self.frame:Hide() end
     if self.keyButton and not InCombatLockdown() then
         ClearOverrideBindings(self.keyButton)
         self.bound = nil

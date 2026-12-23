@@ -68,7 +68,7 @@ You can keep every ConsolePort module enabled. The GonkastUI bar stays and Conso
 
 ## Loot
 
-- **Row**: what the enemy drops, in a row above your action bar. Click an item to take it, or Take all; Escape closes it. The rest of the interface hides while you loot, except in combat: there, everything is taken at once and the row only shows what is left (it can be turned off).
+- **Row**: what the enemy drops, in a row above your action bar. Click an item to take it, or Take all; Escape closes it. The rest of the interface hides while you loot, except in combat: there, everything is taken at once and the row shows what you got for a moment, then closes by itself; it stays only if something is left (it can be turned off).
 - **Notices**: what you pick up shows on the right and fades away.
 
 Each one can be turned off, and has its own size, in `/gui`, Loot & dialogue. With the game's Auto loot on, the row only shows what did not fit in your bags. `/gui test loot` shows both with made-up items.
@@ -78,7 +78,7 @@ If you use Plumber and its Loot Window is on, GonkastUI leaves the loot to it. C
 ## Dialogue
 
 - **NPCs**: when a character talks to you in the game's portrait window, you see only the words, soft and centered, with the voice as always.
-- **Birdy**: with the Birdy addon, what the bird says uses the same style instead of its bubble. Everything else is still Birdy's: click the text to close it, right-click for its menu. It goes away at once when combat starts. The bird itself hides and comes back with your frame: if your frame stays in Explorer Mode, so does Birdy; what it says still shows.
+- **Birdy**: with the Birdy addon, what the bird says uses the same style instead of its bubble. Everything else is still Birdy's: click the text to close it, right-click for its menu. It goes away at once when combat starts. The bird itself hides and comes back with your frame: if your frame stays in Explorer Mode, so does Birdy; what it says still shows. When Birdy has a story about the zone or someone in it, his speech icon appears next to him: click it (or Birdy) to hear it. Besides Birdy's own zone stories there are new ones about characters and raids. The options set how often, or never.
 
 To place them, use Show & move in `/gui`, Loot & dialogue (or `/gui test dialogue`) and drag each text; right-click puts it back. `/gui edit` moves them too. The size, and which window to use (GonkastUI, Plumber's Talking Head or the game's own), are on the same page.
 

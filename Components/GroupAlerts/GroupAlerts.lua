@@ -153,12 +153,15 @@ local function Each(fn)
     end
 end
 
+local OWN_DROP = 100
 local function OwnDebuffs(self)
     if not (C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor) then return end
+    local drop = OWN_DROP + C.TopDrop()
+    C.Rebase("bossdebuffs", 0, drop)
     local g = C.Group("BossDebuffGroup", "TOP", "MEDIUM")
     local w = OWN.n * OWN.size + (OWN.n - 1) * OWN.gap
     local holder = CreateFrame("Frame", "GonkastUIBossDebuffs", g)
-    C.Place(holder, nil, g, { x = OWN.x - w / 2, y = OWN.y, w = w, h = OWN.size })
+    C.Place(holder, nil, g, { x = OWN.x - w / 2, y = OWN.y + drop, w = w, h = OWN.size })
     self.own = {}
     for i = 1, OWN.n do
         local s = Slot(holder, i, OWN.size, true)

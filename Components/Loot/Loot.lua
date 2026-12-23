@@ -14,12 +14,15 @@ local COIN = "Interface\\Icons\\INV_Misc_Coin_02"
 local MID, BASE = 960, 893
 local CELL, STEP, PER, RISE = 56, 62, 10, 4
 local GROW, GROW_SPEED = 0.14, 14
-local ENTER, LEAVE = 0.2, 0.4
-local AUTO_WAIT = 0.6
+local ENTER, LEAVE = 0.2, 0.6
+local AUTO_WAIT, PARADE = 0.6, 1.1
+local COMBAT_LIFT, SETTLE = 240, 0.5
 local LISTEN = 2
 
 local FEED = { x = 1290, y = 634, w = 360, h = 56 }
 local FEED_STEP, FEED_MAX = 64, 6
+local FEED_AWAY = { x = -10, y = -220 }
+local FEED_CORNERS = { x = -125, y = 0 }
 local STRAP_X, STRAP_H = 28, 44
 local IN, HOLD, OUT = 0.15, 4, 0.8
 
@@ -208,7 +211,9 @@ M.Fit = function(self)
     local p, f, g = self.db.profile, self.frame, self.feed
     f:SetScale(p.rowScale)
     f:ClearAllPoints()
-    f:SetPoint("BOTTOM", f:GetParent(), "TOPLEFT", MID / p.rowScale, -(BASE + 48) / p.rowScale)
+    local at = C.Layout()
+    local lift = self.lift and (at == "split" or at == "classic") and not C.Moved("loot") and COMBAT_LIFT or 0
+    f:SetPoint("BOTTOM", f:GetParent(), "TOPLEFT", MID / p.rowScale, -(BASE + 48 - lift) / p.rowScale)
     g:SetScale(p.feedScale)
     g:ClearAllPoints()
     g:SetPoint("BOTTOMRIGHT", g:GetParent(), "TOPLEFT", (FEED.x + FEED.w) / p.feedScale, -(FEED.y + FEED.h) / p.feedScale)
@@ -226,12 +231,17 @@ end
 
 M.Refresh = function(self)
     self.stale = false
-    if not self.keep:IsShown() then return end
+    if not self.keep:IsShown() or self.parade then return end
     local list = {}
     if self.testing then list = SAMPLES else
         for i = 1, GetNumLootItems() do list[#list + 1] = Read(i) end
     end
     if #list == 0 then self.keep:Hide() return end
+    self:Fill(list)
+end
+
+M.Fill = function(self, list)
+    local live = not (self.testing or self.parade)
     local lines = math.ceil(#list / PER)
     for i, it in ipairs(list) do
         local b = Cell(self, i)
@@ -239,7 +249,8 @@ M.Refresh = function(self)
         local n = line < lines and PER or #list - (lines - 1) * PER
         local col = (i - 1) % PER
         b.it = it
-        b:SetMouseClickEnabled(not self.testing)
+        b:EnableMouse(not self.parade)
+        b:SetMouseClickEnabled(live)
         b.icon:SetTexture(it.icon)
         b.icon:SetDesaturated(it.locked and true or false)
         b.edge:SetVertexColor(it.color[1], it.color[2], it.color[3])
@@ -249,8 +260,10 @@ M.Refresh = function(self)
         b:Show()
     end
     for i = #list + 1, #self.cells do self.cells[i]:Hide() end
-    self.all:EnableMouse(not self.testing)
+    self.all:EnableMouse(live)
+    self.all:SetShown(not self.parade)
     self.frame:SetSize(math.min(#list, PER) * STEP, 41 + lines * STEP + 40)
+    if self.parade then Point(self) return end
     local over
     for i = 1, #list do if self.cells[i]:IsMouseOver() then over = self.cells[i] end end
     local at = over or (self.at and self.at:IsShown() and self.at) or self.cells[1]
@@ -263,22 +276,26 @@ local function Toward(v, want, dt)
     return math.max(want, v - dt / LEAVE)
 end
 
+local function Smooth(t) return t * t * (3 - 2 * t) end
+
 local function Curtain(self)
     local d, f = self.curtain, self.frame
-    local open = self.keep:IsShown()
+    if self.parade and not self.open and GetTime() >= self.parade then self.parade = nil end
+    local kept = self.keep:IsShown()
+    local open = kept or self.parade ~= nil
     if d.row ~= (open and 1 or 0) then
         d.row = Toward(d.row, open and 1 or 0, d.dt)
-        f:SetAlpha(d.row)
+        f:SetAlpha(Smooth(d.row))
     end
     if not open and d.row == 0 then f:Hide() end
-    local want = open and self.db.profile.hide and not InCombatLockdown() and 1 or 0
+    local want = kept and self.db.profile.hide and not InCombatLockdown() and 1 or 0
     if d.v == want then
         if want == 0 and not f:IsShown() then d:Hide() end
         return
     end
     d.v = Toward(d.v, want, d.dt)
     local fader = ns:GetModule("Fader", true)
-    if fader and fader.SetLoot then fader:SetLoot(d.v) end
+    if fader and fader.SetLoot then fader:SetLoot(Smooth(d.v)) end
 end
 
 local function BuildRow(self)
@@ -296,7 +313,10 @@ local function BuildRow(self)
     self.all:SetPoint("BOTTOM", f, "BOTTOM", 0, 0)
     self.all:SetScript("OnClick", function()
         if self.full then self.keep:Hide() return end
-        if self.open then TakeAll() end
+        if self.open then
+            self.hold = GetTime() + SETTLE
+            TakeAll()
+        end
     end)
     f:Hide()
     f:SetScript("OnHide", function() self.at = nil end)
@@ -319,7 +339,7 @@ local function BuildRow(self)
     self.curtain:Hide()
     self.curtain:SetScript("OnUpdate", function(d, el)
         d.dt = el
-        if self.stale then self:Refresh() end
+        if self.stale and GetTime() >= (self.hold or 0) then self:Refresh() end
         Lively(self, el)
         Curtain(self)
     end)
@@ -332,12 +352,28 @@ M.ShowRow = function(self)
 end
 
 M.OpenRow = function(self)
+    self.parade = nil
+    self:Fit()
     self.keep:Show()
     self:Refresh()
     if not self.keep:IsShown() then return end
-    self.frame:SetAlpha(self.curtain.row)
+    self:Reveal()
+end
+
+M.Reveal = function(self)
+    self.frame:SetAlpha(Smooth(self.curtain.row))
     self.frame:Show()
     self.curtain:Show()
+end
+
+M.Parade = function(self)
+    local list = {}
+    for i = 1, GetNumLootItems() do list[#list + 1] = Read(i) end
+    if #list == 0 then return end
+    self.parade = GetTime() + PARADE
+    self:Fit()
+    self:Fill(list)
+    self:Reveal()
 end
 
 local function FeedRow(self)
@@ -363,6 +399,9 @@ local function FeedRow(self)
 end
 
 local function BuildFeed(self)
+    local away = C.Layout() == "corners" and FEED_CORNERS or FEED_AWAY
+    FEED.x, FEED.y = FEED.x + away.x, FEED.y + away.y
+    C.Rebase("lootfeed", away.x, away.y)
     local f = CreateFrame("Frame", "GonkastUILootFeed", C.Group("LootFeedGroup", "RIGHT", "HIGH"))
     self.feed, self.live, self.spare = f, {}, {}
     f:SetSize(FEED.w, (FEED_MAX - 1) * FEED_STEP + FEED.h)
@@ -438,7 +477,8 @@ M.Test = function(self, on)
         if self.testing then self.keep:Hide() end
         return
     end
-    if self.testing or self.open or InCombatLockdown() then return end
+    if self.testing or self.open or self.parade or InCombatLockdown() then return end
+    self.lift = false
     self.testing = true
     Strata(self, "FULLSCREEN_DIALOG")
     self:SetFull(false)
@@ -511,6 +551,7 @@ EVENTS.LOOT_OPENED = function(self, auto, fromItem)
         end
     end
     local sweep = self.db.profile.combat and InCombatLockdown()
+    self.lift = sweep
     if GetNumLootItems() == 0 then
         self.open = false
         CloseLoot()
@@ -518,7 +559,10 @@ EVENTS.LOOT_OPENED = function(self, auto, fromItem)
         self.turn = (self.turn or 0) + 1
         local turn = self.turn
         C_Timer.After(AUTO_WAIT, function() if turn == self.turn then self:ShowRow() end end)
-        if sweep then TakeAll() end
+        if sweep then
+            self:Parade()
+            TakeAll()
+        end
     else
         self:ShowRow()
     end

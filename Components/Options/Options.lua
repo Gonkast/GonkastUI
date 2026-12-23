@@ -176,7 +176,7 @@ local function Row(self, page, label, desc, reload, h)
     else
         fs:SetPoint("LEFT", row, "LEFT", 0, 0)
     end
-    if reload then
+    if reload and not page.reloads then
         local r = Text(row, 11, "muted")
         r:SetPoint("LEFT", fs, "RIGHT", 9, 0)
         r:SetText("needs reload")
@@ -226,7 +226,7 @@ local function Toggle(self, page, label, get, set, needsReload, desc)
     btn:SetScript("OnClick", function()
         set(not truth())
         mark()
-        row.Refresh()
+        self:Refresh()
         Click()
     end)
     row.button = btn
@@ -486,7 +486,7 @@ local function Radio(self, page, label, list, names, get, set, needsReload)
             if get() == v then return end
             set(v)
             mark()
-            row.Refresh()
+            self:Refresh()
             Click()
         end)
         opts[#opts + 1] = { v = v, on = on, off = off, text = t, button = b }
@@ -499,6 +499,15 @@ local function Radio(self, page, label, list, names, get, set, needsReload)
             o.on:SetShown(cur == o.v); o.off:SetShown(cur ~= o.v)
             C.Paint(o.text, cur == o.v and "title" or "text")
         end
+    end
+    return row
+end
+
+local function Needs(row, used)
+    local refresh = row.Refresh
+    row.Refresh = function()
+        refresh()
+        row:SetAlpha(used() and 1 or 0.45)
     end
     return row
 end
@@ -671,8 +680,7 @@ local function ChoiceCards(self, page, y, cw, list, get, set)
             if get() == it[1] then return end
             set(it[1])
             mark()
-            row.Refresh()
-            self:RefreshMap()
+            self:Refresh()
             Click()
         end)
         cards[i] = { v = it[1], glow = glow, name = name, button = card }
@@ -955,8 +963,25 @@ local function BuildLayout(self, page, col)
     end
 end
 
-local function BuildYou(self, page, col)
+local function BuildPortrait(self, page, col)
+    local uf = Group("UnitFrames")
+    if not uf then return end
+    local function live(key)
+        return function(v)
+            uf.db.profile[key] = v
+            if uf.AimPortraits then uf.AimPortraits() end
+        end
+    end
+    col.Add(Slider(self, page, "Face height", -0.3, 0.3, 0.01,
+        function() return uf.db.profile.portraitY end, live("portraitY"),
+        function(v) return ("%+d"):format(math.floor(v * 100 + 0.5)) end, nil, "Moves the face up or down"))
+    col.Add(Slider(self, page, "Face size", 0.8, 2, 0.05,
+        function() return uf.db.profile.portraitZoom end, live("portraitZoom"), Percent, nil, "Brings the face closer"))
+end
+
+local function BuildFrames(self, page, col)
     local uf, cb = Group("UnitFrames"), Group("CastBar")
+    Head(page, col, "You and your target")
     if cb then
         local row = Radio(self, page, "Your casts and your target's", { "bar", "health", "off" },
             { bar = "Separate bar", health = "Fill the health bar", off = "Off" },
@@ -978,31 +1003,13 @@ local function BuildYou(self, page, col)
             nil, "Over the health bars"))
     end
     col.Add(Module(self, page, "Auras", "Buffs and debuffs", "Yours and your target's"))
-end
-
-local function BuildGroup(self, page, col)
-    local uf = Group("UnitFrames")
     if not uf then return end
+    BuildPortrait(self, page, col)
+    Head(page, col, "Your group")
     for _, it in ipairs({ { "raid", "Raid frames", "Off: the game's own raid frames" }, { "arena", "Arena frames", "Off: the game's own arena frames" } }) do
         col.Add(Toggle(self, page, it[2], function() return uf.db.profile[it[1]] ~= false end,
             function(v) uf.db.profile[it[1]] = v end, true, it[3]))
     end
-end
-
-local function BuildPortrait(self, page, col)
-    local uf = Group("UnitFrames")
-    if not uf then return end
-    local function live(key)
-        return function(v)
-            uf.db.profile[key] = v
-            if uf.AimPortraits then uf.AimPortraits() end
-        end
-    end
-    col.Add(Slider(self, page, "Face height", -0.3, 0.3, 0.01,
-        function() return uf.db.profile.portraitY end, live("portraitY"),
-        function(v) return ("%+d"):format(math.floor(v * 100 + 0.5)) end, nil, "Moves the face up or down"))
-    col.Add(Slider(self, page, "Face size", 0.8, 2, 0.05,
-        function() return uf.db.profile.portraitZoom end, live("portraitZoom"), Percent, nil, "Brings the face closer"))
 end
 
 local function BuildPlates(self, page, col)
@@ -1013,11 +1020,11 @@ local function BuildPlates(self, page, col)
         function(v) if np:IsEnabled() and np.SetNameOnly then np:SetNameOnly(v) else p.friendlyNameOnly = v end end,
         nil, "No health bar over friendly players"))
     local function aura(key, label, desc)
-        col.Add(Toggle(self, page, label, function() return p[key] ~= false end,
+        return col.Add(Toggle(self, page, label, function() return p[key] ~= false end,
             function(v) p[key] = v; if np:IsEnabled() then np:ApplyAuras() end end, nil, desc))
     end
     aura("auras", "Enemies: buffs and debuffs", "Icons over the health bar")
-    aura("aurasTargetOnly", "Only on your target", "Off: on every enemy nameplate")
+    Needs(aura("aurasTargetOnly", "Only on your target", "Off: on every enemy nameplate"), function() return p.auras ~= false end)
     col.Add(Toggle(self, page, "Threat warning", function() return p.threat ~= false end,
         function(v)
             for _, m in pairs({ np, uf }) do
@@ -1040,8 +1047,9 @@ local function BuildBars(self, page, col)
     col.y = col.y + h + 8
     if ab then
         local b = ab.db.profile
-        col.Add(Toggle(self, page, "Honeycomb", function() return b.comb ~= false end,
-            function(v) b.comb = v end, true, "Hexagonal buttons; only in the Nameplates layout and not with Stacked"))
+        Needs(col.Add(Toggle(self, page, "Honeycomb", function() return b.comb ~= false end,
+            function(v) b.comb = v end, true, "Hexagonal buttons; only in the Nameplates layout and not with Stacked")),
+            function() return C.Layout() == "plates" and C.BarMode() ~= "stacked" end)
     end
     local blocker, _
     if ab and ab.GetStandDown then _, blocker = ab:GetStandDown() end
@@ -1054,12 +1062,12 @@ local function BuildDynamic(self, page, col)
     local ab = Group("ActionBars")
     if not ab then return end
     local p = ab.db.profile
-    col.Add(Toggle(self, page, "Diamonds next to the bar", function() return p.modGems ~= false end,
-        function(v) p.modGems = v; ab:ApplyModGems() end, nil, "Show which keys you are holding"))
-    col.Add(Toggle(self, page, "Mouse buttons 4 and 5", function() return p.mouseHold ~= false end,
-        function(v) p.mouseHold = v; ab:ApplyMouseHold() end, nil, "They change bars. Off: Alt does it"))
-    Note(page, col, "Hold Shift, Ctrl or mouse button 4 or 5 to show another bar. With a controller: LT, LB, RT or RB.\n"
-        .. "Only for the Dynamic bar; choose it in Buttons.")
+    local function used() return C.BarMode() == "dynamic" end
+    Needs(col.Add(Toggle(self, page, "Diamonds next to the bar", function() return p.modGems ~= false end,
+        function(v) p.modGems = v; ab:ApplyModGems() end, nil, "Show which keys you are holding")), used)
+    Needs(col.Add(Toggle(self, page, "Mouse buttons 4 and 5", function() return p.mouseHold ~= false end,
+        function(v) p.mouseHold = v; ab:ApplyMouseHold() end, nil, "They change bars. Off: Alt does it")), used)
+    Note(page, col, "Only for the Dynamic bar: choose it in Buttons.\nHold Shift, Ctrl or mouse 4 or 5. Controller: LT, LB, RT or RB.")
 end
 
 local function BuildRadial(self, page, col)
@@ -1068,8 +1076,8 @@ local function BuildRadial(self, page, col)
     local p = m.db.profile
     col.Add(Radio(self, page, "Shape", { "arc", "crown" }, { arc = "Arc, above your bars", crown = "Crown, in the center" },
         function() return p.style end, function(v) p.style = v end))
-    col.Add(Toggle(self, page, "Hide the frames while it is open", function() return p.hideUnits end,
-        function(v) p.hideUnits = v end, nil, "Yours and the target's; only with Arc"))
+    Needs(col.Add(Toggle(self, page, "Hide the frames while it is open", function() return p.hideUnits end,
+        function(v) p.hideUnits = v end, nil, "Yours and the target's; only with Arc")), function() return p.style == "arc" end)
     Note(page, col, "Right-click an entry of the menu to add it to Favorites or remove it.")
 end
 
@@ -1080,19 +1088,20 @@ local function BuildLoot(self, page, col)
     local list = plumber and { "row", "plumber", "game" } or { "row", "game" }
     col.Add(Radio(self, page, "Loot window", list, { row = "GonkastUI row", plumber = "Plumber", game = "The game's own" },
         function() return m:Window() end, function(v) m:SetWindow(v) end, plumber))
-    col.Add(Toggle(self, page, "Hide the rest while looting", function() return p.hide end,
-        function(v) p.hide = v end, nil, "Only with the GonkastUI row, and never in combat"))
-    col.Add(Toggle(self, page, "Take everything in combat", function() return p.combat end,
-        function(v) p.combat = v end, nil, "The GonkastUI row only shows if something is left"))
+    local function row() return m:Window() == "row" end
+    Needs(col.Add(Slider(self, page, "Row size", 0.5, 1.5, 0.05, function() return p.rowScale end,
+        function(v) m:SetSize("rowScale", v) end, Percent)), row)
+    Needs(col.Add(Toggle(self, page, "Hide the rest while looting", function() return p.hide end,
+        function(v) p.hide = v end, nil, "Never in combat")), row)
+    col.Add(Toggle(self, page, "Auto loot", function() return GetCVarBool("autoLootDefault") end,
+        function(v) SetCVar("autoLootDefault", v and "1" or "0") end, nil, "The game's own setting. With it on, only leftovers show"))
+    Needs(col.Add(Toggle(self, page, "Take everything in combat", function() return p.combat end,
+        function(v) p.combat = v end, nil, "The row shows what you got and closes itself")), row)
     col.Add(Toggle(self, page, "Loot notices", function() return p.notices end,
         function(v) p.notices = v end, nil,
         plumber and "What you pick up, on the right. Plumber shows its own" or "What you pick up shows on the right and fades away"))
-    col.Add(Toggle(self, page, "Auto loot", function() return GetCVarBool("autoLootDefault") end,
-        function(v) SetCVar("autoLootDefault", v and "1" or "0") end, nil, "The game's own setting. With it on, the row only shows leftovers"))
-    col.Add(Slider(self, page, "Row size", 0.5, 1.5, 0.05, function() return p.rowScale end,
-        function(v) m:SetSize("rowScale", v) end, Percent))
-    col.Add(Slider(self, page, "Notices size", 0.5, 1.5, 0.05, function() return p.feedScale end,
-        function(v) m:SetSize("feedScale", v) end, Percent))
+    Needs(col.Add(Slider(self, page, "Notices size", 0.5, 1.5, 0.05, function() return p.feedScale end,
+        function(v) m:SetSize("feedScale", v) end, Percent)), function() return p.notices end)
     col.Add(ButtonRow(self, page, "Try it", "Made-up loot, to see both. Escape closes it", "Test loot", function() m:Test() end))
 end
 
@@ -1106,30 +1115,73 @@ local function BuildDialogue(self, page, col)
     if m.HasBirdy() then
         col.Add(Toggle(self, page, "Birdy in the same style", function() return p.birdy end,
             function(v) p.birdy = v; if m:IsEnabled() then m:ApplyBirdy() end end, nil, "Off: Birdy's own bubble, over the bird"))
+        col.Add(Radio(self, page, "Birdy has a story for you", { "often", "normal", "rare", "never" },
+            { often = "Often", normal = "Sometimes", rare = "Rarely", never = "Never" },
+            function() return p.stories end, function(v) m:SetStories(v) end))
     end
     col.Add(Slider(self, page, "Text size", 0.4, 1.5, 0.05, function() return p.scale end,
         function(v) if m:IsEnabled() then m:SetSize(v) else p.scale = v end end, Percent))
     col.Add(ButtonRow(self, page, "Where it goes", "Shows the texts: drag them with the mouse", "Show & move", function() if m:IsEnabled() then m:Test() end end))
 end
 
-local function BuildChat(self, page, col)
-    if not Group("Chat") then return end
-    col.Add(ButtonRow(self, page, "Chat settings", "Size, tabs, whispers, history and more", "Open", function()
-        local core = ns.Chat and ns.Chat[1]
-        local config = core and core.GetModule and core:GetModule("Config", true)
+local function Glass()
+    local g = Group("Chat") and ns.Chat
+    local core = g and g[1]
+    if core and core.db then return core, g[2] end
+end
+local function GlassSetting(key)
+    return function() return Glass().db.profile[key] end, function(v)
+        local core, K = Glass()
+        core.db.profile[key] = v
+        core:Dispatch(K.ACTIONS.UpdateConfig(key))
+    end
+end
+local function GlassSlider(self, page, col, key, label, min, max, step, fmt, desc)
+    local get, set = GlassSetting(key)
+    col.Add(Slider(self, page, label, min, max, step, get, set, fmt, nil, desc))
+end
+local function GlassToggle(self, page, col, key, label, desc)
+    local get, set = GlassSetting(key)
+    col.Add(Toggle(self, page, label, get, set, nil, desc))
+end
+
+local function BuildChatLook(self, page, col)
+    if not Glass() then Note(page, col, "The chat module is off.") return end
+    GlassSlider(self, page, col, "messageFontSize", "Message size", 9, 24, 1)
+    GlassSlider(self, page, col, "editBoxFontSize", "Size of what you type", 9, 24, 1)
+    GlassSlider(self, page, col, "frameWidth", "Width", 300, 800, 10)
+    GlassSlider(self, page, col, "frameHeight", "Height", 100, 600, 10)
+    GlassSlider(self, page, col, "chatBackgroundOpacity", "Background", 0, 1, 0.05, Percent, "Behind each message")
+    col.Add(ButtonRow(self, page, "Where it goes", "Drag it with the mouse", "Edit Mode", function()
+        local edit = Group("EditMode")
+        if edit then edit:Open() end
+    end))
+end
+
+local function BuildChatMessages(self, page, col)
+    if not Glass() then Note(page, col, "The chat module is off.") return end
+    GlassSlider(self, page, col, "chatHoldTime", "Time before they fade", 2, 60, 1, function(v) return ("%d s"):format(v) end)
+    GlassToggle(self, page, col, "chatShowOnMouseOver", "Show them with the mouse over")
+    GlassToggle(self, page, col, "shortChannelNames", "Short channel names", "For new messages")
+    GlassToggle(self, page, col, "keepHistory", "Keep chat history", "Messages are still there after a reload")
+    GlassToggle(self, page, col, "mouseOverTooltips", "Item tooltips with the mouse over")
+    col.Add(ButtonRow(self, page, "More settings", "Tabs, whispers and everything else", "Open", function()
+        local config = Glass():GetModule("Config", true)
         if config and config.OnSlashCommand then
             self.frame:Hide()
             config:OnSlashCommand("")
-        else
-            ns:Print("The chat module is off.")
         end
     end))
-    Note(page, col, "They open in their own window. Also: /gchat. Move the chat in Edit Mode.")
+    Note(page, col, "They open in their own window. Also: /gchat.")
 end
 
 local function Modules(list)
     return function(self, page, col)
-        for _, it in ipairs(list) do col.Add(Module(self, page, it[1], it[2], it[3])) end
+        page.reloads = true
+        for _, it in ipairs(list) do
+            if type(it) == "string" then Head(page, col, it) else col.Add(Module(self, page, it[1], it[2], it[3])) end
+        end
+        Note(page, col, "These need a reload to change.")
     end
 end
 
@@ -1140,7 +1192,8 @@ local function BuildHides(self, page, col)
     col.Add(Toggle(self, page, "Explorer Mode", function() return m:IsExplorer() end,
         function(v) if m:SetExplorer(v) then MarkReload(self, "Fader") end end, nil,
         "Hides what you choose when you don't need it"))
-    Head(page, col, "What hides")
+    Head(page, col, "What it hides")
+    local function used() return m:IsExplorer() end
     Grid(self, page, col, {
         { "bars", "Action bars" }, { "player", layout == "split" and "Your frame and target" or "Your frame" },
         { "pet", "Pet frame" }, { "buffs", layout == "plates" and "Top-right buffs" or "Buffs and debuffs" },
@@ -1148,8 +1201,8 @@ local function BuildHides(self, page, col)
         { "tracker", "Quest tracker" }, { "chat", "Chat" }, { "minimap", "Minimap" }, { "micro", "Menu buttons" },
         _G.BirdyPerch and { "birdy", "Birdy, with your frame" } or false,
     }, function(it)
-        return Check(self, page, it[2], function() return p.parts[it[1]] ~= false end,
-            function(v) p.parts[it[1]] = v; m:Reapply() end)
+        return Needs(Check(self, page, it[2], function() return p.parts[it[1]] ~= false end,
+            function(v) p.parts[it[1]] = v; m:Reapply() end), used)
     end)
     col.y = col.y + 10
     col.Add(Slider(self, page, "Opacity when hidden", 0, 0.8, 0.05,
@@ -1230,10 +1283,15 @@ local function BuildProfiles(self, page, col)
     active.Refresh = function() drop.value:SetText(Current()) end
     Pair("Who shares these settings", "One set for everyone, or one for this character",
         "Use Character Profile", function() Use(CharKey()) end, "Use Shared Default", function() Use("Default") end)
-    local other = col.Add(Row(self, page, "Another profile", "To copy it or delete it"))
+    local copy, del
+    local other = Row(self, page, "Another profile", "To copy it or delete it", nil, 96)
+    other.words = other.words .. " copy into active delete selected"
+    col.Add(other)
     local pick = DropButton(other, 230)
-    pick:SetPoint("RIGHT", other, "RIGHT", 0, 0)
-    local acts, copy, del
+    pick:SetPoint("TOPRIGHT", other, "TOPRIGHT", 0, -5)
+    copy, del = ActionButton(other, "Copy Into Active", false, 200), ActionButton(other, "Delete Selected", false, 200)
+    copy:SetPoint("BOTTOMLEFT", other, "BOTTOMLEFT", 0, 9)
+    del:SetPoint("LEFT", copy, "RIGHT", 16, 0)
     other.Refresh = function()
         local list, found = List(true), false
         for _, it in ipairs(list) do found = found or it.value == picked end
@@ -1248,16 +1306,15 @@ local function BuildProfiles(self, page, col)
         local list = List(true)
         if #list > 0 then OpenList(self, pick, list, picked, function(v) picked = v; other.Refresh() end) end
     end)
-    acts, copy, del = Pair("With that profile", nil, "Copy Into Active", function()
+    copy:SetScript("OnClick", function()
         if not (picked and db.CopyProfile) then return end
         db:CopyProfile(picked)
         MarkReload(self, "profile")
         self:Refresh()
-    end, "Delete Selected", function()
+    end)
+    del:SetScript("OnClick", function()
         if picked then StaticPopup_Show("GONKASTUI_DELETE_PROFILE", picked, nil, { name = picked, refresh = other.Refresh }) end
     end)
-    acts.text:ClearAllPoints()
-    acts.text:SetPoint("TOPLEFT", acts, "TOPLEFT", 0, -14)
     col.Add(ButtonRow(self, page, "Start over", "Every setting of the active profile", "Reset Profile",
         function() StaticPopup_Show("GONKASTUI_RESET_ALL") end))
 end
@@ -1278,7 +1335,7 @@ local function BuildTest(self, page, col)
         col.Add(Check(self, page, o[2], function() return t.opt[o[1]] end,
             function(v) t.opt[o[1]] = v; t:Update() end), 0)
     end
-    Note(page, col, "Ends on its own when combat starts. Also: /gui test party, boss, raid, arena, loot, dialogue or off")
+    Note(page, col, "Ends on its own when combat starts. Also: /gui test")
 end
 
 local THEMES = {
@@ -1286,24 +1343,24 @@ local THEMES = {
         { "skin", "Skin", BuildSkin }, { "size", "Size & shadows", BuildSize }, { "text", "Text", BuildText } } },
     { key = "layout", label = "Layout", sub = "Where everything goes", icon = "06_home", tabs = { { "layout", "Layout", BuildLayout } } },
     { key = "explorer", label = "Explorer & camera", sub = "A clean screen", icon = "08_eye", tabs = {
-        { "hides", "What hides", BuildHides }, { "returns", "What brings it back", BuildReturns }, { "camera", "Camera", BuildCamera } } },
+        { "hides", "Explorer Mode", BuildHides }, { "returns", "What brings it back", BuildReturns }, { "camera", "Camera", BuildCamera } } },
     { key = "profiles", label = "Profiles & test", sub = "Save, copy and try", icon = "10_skull_banner", tabs = {
         { "profiles", "Profiles", BuildProfiles }, { "test", "Test", BuildTest } } },
-    { key = "unitframes", label = "Unit frames", sub = "You, your target and your group", module = "UnitFrames", icon = "04_shield", tabs = {
-        { "you", "You & target", BuildYou }, { "group", "Group", BuildGroup }, { "portrait", "Portrait", BuildPortrait } } },
+    { key = "unitframes", label = "Unit frames", sub = "You, your target and your group", module = "UnitFrames", icon = "04_shield", tabs = { { "you", "Unit frames", BuildFrames } } },
     { key = "nameplates", label = "Nameplates", sub = "The bars over everyone's heads", module = "NamePlates", icon = "03_target_dart", tabs = { { "plates", "Nameplates", BuildPlates } } },
-    { key = "actionbars", label = "Action bars", sub = "Your spells, the radial menu and the bags", icon = "02_crossed_hammers", tabs = {
+    { key = "actionbars", label = "Action bars", sub = "Your spells and the radial menu", icon = "02_crossed_hammers", tabs = {
         { "bars", "Buttons", BuildBars, "ActionBars" }, { "dynamic", "Dynamic bar", BuildDynamic, "ActionBars" },
-        { "radial", "Radial menu", BuildRadial, "Radial" },
-        { "menus", "Bags & menu", Modules({
-            { "Bags", "Bags", "One window for everything you carry" },
-            { "GameMenu", "Game menu", "The window that opens with Escape" } }) } } },
-    { key = "minimap", label = "Map & quests", sub = "Minimap, experience and quests", icon = "05_exclamation", tabs = {
-        { "map", "Map & quests", Modules({
+        { "radial", "Radial menu", BuildRadial, "Radial" } } },
+    { key = "minimap", label = "Map, quests & bags", sub = "The pieces around the map and the windows", icon = "05_exclamation", tabs = {
+        { "map", "Map, quests & bags", Modules({
+            "On the screen",
             { "Minimap", "Minimap", "Round, with your skin's frame" },
             { "MicroMenu", "Menu buttons", "The ring of buttons around the minimap" },
             { "StatusBars", "Experience wheel", "Experience, reputation and honor" },
-            { "Tracker", "Quest tracker", "Your quests on the left" } }) } } },
+            { "Tracker", "Quest tracker", "Your quests on the left" },
+            "Windows",
+            { "Bags", "Bags", "One window for everything you carry" },
+            { "GameMenu", "Game menu", "The window that opens with Escape" } }) } } },
     { key = "loot", label = "Loot & dialogue", sub = "What you pick up and who talks to you", icon = "09_horseshoe", tabs = {
         { "loot", "Loot", BuildLoot, "Loot" }, { "dialogue", "Dialogue", BuildDialogue, "Dialogue" } } },
     { key = "alerts", label = "Tooltips & alerts", sub = "Descriptions and warnings", icon = "12_question_mark", tabs = {
@@ -1312,7 +1369,7 @@ local THEMES = {
             { "MirrorTimers", "Breath and fatigue", "The bars that appear under water" },
             { "GroupAlerts", "Group alerts", "Ready checks, invitations and summons" },
             { "PadAlert", "Controller notice", "When your controller connects or disconnects" } }) } } },
-    { key = "chat", label = "Chat", sub = "Tabs, whispers and history", module = "Chat", icon = "11_w_emblem", tabs = { { "chat", "Chat", BuildChat } } },
+    { key = "chat", label = "Chat", sub = "Tabs, whispers and history", module = "Chat", icon = "11_w_emblem", tabs = { { "chat", "Look", BuildChatLook }, { "messages", "Messages", BuildChatMessages } } },
 }
 local ALIAS = {
     skin = { "look", "skin" }, look = { "look", "size" }, tooltips = { "alerts", "alerts" }, dialogue = { "loot", "dialogue" }, test = { "profiles", "test" },
@@ -1449,12 +1506,13 @@ local function DrawExtras(area, skin, layout, Zone)
     DrawLine(area, 822, 462, 382, WORDS, 0.9)
     DrawLine(area, 800, 490, 320, WORDS, 0.9)
     Zone("loot", "dialogue", "What NPCs say", 680, 436, 560, 90)
+    local top = (corners or layout == "plates") and 500 or 296
     for i = 0, 2 do
-        DrawPanel(area, 1312, 508 + i * 58, 210, 32, 0.55)
-        DrawSlots(area, skin, 1290, 500 + i * 58, 48, 0, 1, i)
-        DrawLine(area, 1352, 520 + i * 58, i == 1 and 104 or 146, i == 1 and NAME or WORDS, 0.9)
+        DrawPanel(area, 1312, top + 8 + i * 58, 210, 32, 0.55)
+        DrawSlots(area, skin, 1290, top + i * 58, 48, 0, 1, i)
+        DrawLine(area, 1352, top + 20 + i * 58, i == 1 and 104 or 146, i == 1 and NAME or WORDS, 0.9)
     end
-    Zone("loot", "loot", "Loot", 1278, 488, 256, 188)
+    Zone("loot", "loot", "Loot", 1278, top - 12, 256, 188)
     DrawPanel(area, 1350, 756, 216, 122, 0.8)
     for i, w in ipairs({ 130, 176, 150, 90 }) do DrawLine(area, 1368, 750 + i * 24, w, i == 1 and NAME or WORDS, i == 1 and 0.95 or 0.7) end
     Zone("alerts", "alerts", "Tooltips and alerts", 1338, 744, 240, 146)
@@ -1524,7 +1582,7 @@ local function DrawMap(root, layout, bars, parts)
         local n = "party-" .. i .. "-health"
         if el[n .. "-frame"] then DrawBar(area, skin, el, n, px, py, 1 - i * 0.12, GREEN) end
     end
-    Zone("unitframes", "group", "Group", 34 + px, 675 + py, 196, 350)
+    Zone("unitframes", "you", "Group", 34 + px, 675 + py, 196, 350)
     Part("bars")
     if bars == "stacked" then
         for i = 0, 2 do DrawSlots(area, skin, 650, 912 + i * 54, 50, 53, 12) end

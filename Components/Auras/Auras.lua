@@ -194,6 +194,9 @@ local function CreateContainer(parent, unit, row, groups, growX, perLine, opts)
         local lay = {}
         for k, v in pairs(layout) do lay[k] = v end
         lay.layoutIndex = i
+        if opts.stack and i > 1 then
+            lay.forceNewLine, lay.groupLineSpacing = true, opts.stack
+        end
         local o = g.color and setmetatable({ color = g.color }, { __index = opts }) or opts
         c:AddAuraGroup(g.key, g.filter, {
             initializeFrame = function(button) StyleButton(button, row, g.harmful, o) end,
@@ -228,6 +231,24 @@ local function PlaceAt(c, group, row, centered)
     else
         c:SetPoint("TOPLEFT", group, "TOPLEFT", row.left, -row.top)
     end
+end
+
+local LINE_GAP = 5
+local function PlaceStack(parent, unit, group, near, far, growX, opts)
+    opts.up, opts.stack = true, LINE_GAP
+    local row, groups = near and near.row or far.row, {}
+    for _, line in ipairs({ near or false, far or false }) do
+        if line then groups[#groups + 1] = line end
+    end
+    local c = CreateContainer(parent, unit, row, groups, growX, row.n, opts)
+    M.spots = M.spots or {}
+    for _, line in ipairs(groups) do
+        M.spots[#M.spots + 1] = { container = c, group = group, row = line.row,
+            harmful = line.harmful or false, fromRight = growX == "Left" }
+    end
+    c:ClearAllPoints()
+    c:SetPoint(c.anchor, group, "TOPLEFT", growX == "Left" and row.right or row.left, -(row.top + row.h))
+    return c
 end
 
 local function AddItemEnchants(c, row, opts)
@@ -337,7 +358,7 @@ local function Build(self)
     local NAME_Y = nameL and nameL.y or 790
     local function Spot(r, side, line)
         local w = r.n * r.w + (r.n - 1) * r.spacing
-        local top = NAME_Y - C.AURA_GAP - line * r.h - (line - 1) * 5
+        local top = NAME_Y - C.AURA_GAP - line * r.h - (line - 1) * LINE_GAP
         local out = {}
         for k, v in pairs(r) do out[k] = v end
         out.top = top
@@ -361,17 +382,27 @@ local function Build(self)
                 local dx, dy = uf.CornerPlayerShift()
                 C.Shift(g, dx, dy, "BOTTOMLEFT")
             end
+            if split or corners then
+                local side = corners and "right" or "left"
+                self.containers[#self.containers + 1] = PlaceStack(holder, "player", g,
+                    pb and { key = "GonkastPlayerShort", filter = "HELPFUL", max = pb.n, row = Spot(pb, side, 1),
+                        candidateFilters = { maxDuration = p.shortMaxDuration } },
+                    pd and { key = "GonkastPlayerHarm", filter = "HARMFUL", harmful = true, max = pd.n,
+                        row = Spot(pd, side, pb and 2 or 1) },
+                    "Right", opts)
+                pb, pd = nil, nil
+            end
             if pb then
-                local at = corners and Spot(pb, "right", 1) or Spot(pb, "left", 1)
+                local at = Spot(pb, "left", 1)
                 local c = CreateContainer(holder, "player", at, { {
                     key = "GonkastPlayerShort", filter = "HELPFUL", max = pb.n,
                     candidateFilters = { maxDuration = p.shortMaxDuration },
-                } }, (corners or split) and "Right" or "Left", pb.n, opts)
+                } }, "Left", pb.n, opts)
                 PlaceAt(c, g, at)
                 self.containers[#self.containers + 1] = c
             end
             if pd then
-                local at = corners and Spot(pd, "right", 2) or split and Spot(pd, "left", 2) or Spot(pd, "right", 1)
+                local at = Spot(pd, "right", 1)
                 local c = CreateContainer(holder, "player", at, { {
                     key = "GonkastPlayerHarm", filter = "HARMFUL", harmful = true, max = pd.n,
                 } }, "Right", pd.n, opts)
@@ -393,18 +424,11 @@ local function Build(self)
             local row = {}
             for k, v in pairs(ta) do row[k] = v end
             row.n = n
-            local harm, help = Spot(row, "left", 2), Spot(row, "left", 1)
-            local opts = { tooltip = "ANCHOR_BOTTOMLEFT" }
-            local ch = CreateContainer(holder, "target", harm,
-                { { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = n } }, "Left", n, opts)
-            PlaceAt(ch, g, harm)
-            local cb = CreateContainer(holder, "target", help,
-                { { key = "GonkastTargetHelp", filter = "HELPFUL", max = n } }, "Left", n, opts)
-            PlaceAt(cb, g, help)
-            self.containers[#self.containers + 1] = ch
-            self.containers[#self.containers + 1] = cb
-            self.targetContainer = ch
-            self.targetContainer2 = cb
+            self.targetContainer = PlaceStack(holder, "target", g,
+                { key = "GonkastTargetHelp", filter = "HELPFUL", max = n, row = Spot(row, "left", 1) },
+                { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = n, row = Spot(row, "left", 2) },
+                "Left", { tooltip = "ANCHOR_BOTTOMLEFT" })
+            self.containers[#self.containers + 1] = self.targetContainer
         elseif ta and split then
             local g = C.Group("TargetAurasGroup", "BOTTOM")
             local holder = Holder(g, true)
@@ -413,18 +437,11 @@ local function Build(self)
             local row = {}
             for k, v in pairs(ta) do row[k] = v end
             row.n = n
-            local harm, help = Spot(row, "right", 1), Spot(row, "right", 2)
-            local opts = { tooltip = "ANCHOR_TOPRIGHT" }
-            local ch = CreateContainer(holder, "target", harm,
-                { { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = n } }, "Left", n, opts)
-            PlaceAt(ch, g, harm)
-            local cb = CreateContainer(holder, "target", help,
-                { { key = "GonkastTargetHelp", filter = "HELPFUL", max = n } }, "Left", n, opts)
-            PlaceAt(cb, g, help)
-            self.containers[#self.containers + 1] = ch
-            self.containers[#self.containers + 1] = cb
-            self.targetContainer = ch
-            self.targetContainer2 = cb
+            self.targetContainer = PlaceStack(holder, "target", g,
+                { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = n, row = Spot(row, "right", 1) },
+                { key = "GonkastTargetHelp", filter = "HELPFUL", max = n, row = Spot(row, "right", 2) },
+                "Left", { tooltip = "ANCHOR_TOPRIGHT" })
+            self.containers[#self.containers + 1] = self.targetContainer
         elseif ta then
             local g = C.Group("TargetAurasGroup", "TOP")
             local holder = Holder(g, true)
@@ -715,7 +732,6 @@ M.OnEnable = function(self)
         end
         if event == "PLAYER_TARGET_CHANGED" then
             if self.targetContainer then Try(self.targetContainer.UpdateAllAuras, self.targetContainer) end
-            if self.targetContainer2 then Try(self.targetContainer2.UpdateAllAuras, self.targetContainer2) end
         elseif event == "GROUP_ROSTER_UPDATE" then
             C_Timer.After(0.2, function()
                 for _, m in ipairs(self.partyFade or {}) do M.RefreshPartyMember(m) end

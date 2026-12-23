@@ -23,6 +23,7 @@ local pcall = pcall
 
 local PARTY_DX, PARTY_DY = 1628, -310
 local BOSS_DX, BOSS_DY = 128, -84
+local CORNER_PARTY_UP, CORNER_ARENA_DX = -40, -56
 
 M.PartyOnRight = function() return C.Layout() ~= "corners" end
 
@@ -32,8 +33,9 @@ M.PartyGroup = function(name)
         C.Shift(g, PARTY_DX, PARTY_DY)
         return g
     end
+    C.Rebase("party", 0, CORNER_PARTY_UP)
     local g = C.Group(name, "LEFT")
-    C.Shift(g, 0, M.CORNER_PARTY_DY)
+    C.Shift(g, 0, M.CORNER_PARTY_DY + CORNER_PARTY_UP)
     return g
 end
 
@@ -672,6 +674,12 @@ local function MoveErrors()
     if not ef or ef.__gonkAnchor then return end
     local tc = C.Get("target-cast")
     local y = tc and (tc.y + tc.h + ERRORS_GAP) or 240
+    local bar = C.TopDrop() == 0 and C.Get("target-boss-health")
+    if bar then
+        local up = bar.y + bar.h + ERRORS_GAP
+        C.Rebase("errors", 0, up - y)
+        y = up
+    end
     local g = C.Group("ErrorsGroup", "TOP")
     local a = CreateFrame("Frame", nil, g)
     a:SetSize(1, 1)
@@ -1092,7 +1100,7 @@ M.SetSeal = function(tex, key)
     if tex.onSeal then tex.onSeal(key and true or false) end
     if tex.shadow then
         tex.shadow:SetShown(key and true or false)
-        C.FadeWithShadow(tex, tex:GetAlpha())
+        C.FadeWithShadow(tex, tex.faded or 1)
     end
 end
 
@@ -1148,6 +1156,8 @@ local function BuildParty(self)
             RegisterUnitWatch(b)
             local u = { button = b, unit = "party" .. i, mana = self.partyMana }
             M.PartyPieces(u, pre)
+            if u.name then u.name:SetText("") end
+            if u.pct then u.pct:SetText("") end
             b:HookScript("OnShow", function() UpdatePartyMember(u) end)
             self.party[i] = u
         end
@@ -1243,8 +1253,13 @@ UpdatePartyMember = function(u)
         or (UnitIsGroupAssistant and API.SafeBool(UnitIsGroupAssistant, unit) and "roles/role_assistant") or nil)
 end
 
+local function Step(fn, arg)
+    local ok, err = pcall(fn, arg)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+end
+
 local function UpdateParty(self)
-    for _, u in pairs(self.party) do UpdatePartyMember(u) end
+    for _, u in pairs(self.party) do Step(UpdatePartyMember, u) end
 end
 
 local BOSSES = 5
@@ -1325,6 +1340,13 @@ local function BuildBossBar(self)
     RegisterUnitWatch(b)
 end
 
+local BOSS_LIFT, BOSS_LIFT_BAR, BOSS_TOP = -122, -66, 162
+local function BossLift()
+    local e = C.Get("boss-1-health")
+    local top = e.y + BOSS_DY + (C.Root():GetHeight() - 1080) / 2
+    return math.min(0, math.max(M.HasBossBar() and BOSS_LIFT_BAR or BOSS_LIFT, BOSS_TOP - top))
+end
+
 M.FirstBoss = function() return M.HasBossBar() and 2 or 1 end
 M.BossTight = function()
     local a, b = C.Get("boss-1-health"), C.Get("boss-2-health")
@@ -1333,8 +1355,10 @@ end
 
 local function BuildBosses(self)
     if not C.Get("boss-1-health") then return end
+    local lift = M.PartyOnRight() and BossLift() or 0
+    C.Rebase("bosses", 0, lift)
     local g = C.Group("BossGroup", "RIGHT")
-    if M.PartyOnRight() then C.Shift(g, BOSS_DX, BOSS_DY) else C.Shift(g, 0, M.CORNER_BOSS_DY) end
+    if M.PartyOnRight() then C.Shift(g, BOSS_DX, BOSS_DY + lift) else C.Shift(g, 0, M.CORNER_BOSS_DY) end
     g:SetFrameLevel(40)
     local holder = CreateFrame("Frame", "GonkastUIBosses", g, "SecureHandlerStateTemplate")
     holder:SetAllPoints(g)
@@ -1432,6 +1456,7 @@ end
 
 local RAID_W, RAID_STEP, RAID_GAP, RAID_SMALL = 124, 42, 8, 0.82
 local RAID_GROUPS, RAID_LABEL = 8, 20
+local CORNER_RAID_DY = -180
 M.RAID_SEAL = { TANK = ROLE_SEAL.TANK, HEALER = ROLE_SEAL.HEALER }
 M.RaidLayers = function()
     if C.Get("raid-health") then return true end
@@ -1448,7 +1473,7 @@ M.RaidSpot = function(i, n)
     local s = n > 4 and RAID_SMALL or 1
     local w = (math.min(4, n) * (RAID_W + RAID_GAP) - RAID_GAP) * s
     local h = (4 * RAID_STEP + C.Get("raid-health").h) * s
-    local x, bottom = 48, 790
+    local x, bottom = 48, 790 + CORNER_RAID_DY
     if M.PartyOnRight() then
         x, bottom = math.min(1880 - w, 1758 - w / 2), 690
         if n > 6 and not (C.Moved("raid") or C.Moved("bosses")) then x = 1660 - w end
@@ -1585,6 +1610,7 @@ M.LayoutRaid = LayoutRaid
 
 local function BuildRaid(self)
     if self.db.profile.raid == false or not M.RaidLayers() then return end
+    C.Rebase("raid", 0, M.PartyOnRight() and 0 or CORNER_RAID_DY)
     local g = M.RaidGroup("RaidGroup")
     local holder = CreateFrame("Frame", "GonkastUIRaid", g, "SecureHandlerStateTemplate")
     holder:SetAllPoints(g)
@@ -1633,7 +1659,7 @@ local function RaidRoster(self)
         rosterWait = nil
         LayoutRaid(self)
         for _, u in ipairs(self.raid) do
-            if u.unit and u.button:IsVisible() then UpdatePartyMember(u) end
+            if u.unit and u.button:IsVisible() then Step(UpdatePartyMember, u) end
         end
         if self.db.profile.hideBlizzard and IsInRaid() then MuteRaid() end
     end)
@@ -1707,7 +1733,13 @@ M.ArenaPieces = function(u, group, i)
     return u
 end
 
-M.ArenaGroup = function(name) return C.Group(name, "RIGHT") end
+M.ArenaGroup = function(name)
+    local dx = M.PartyOnRight() and 0 or CORNER_ARENA_DX
+    C.Rebase("arena", dx, 0)
+    local g = C.Group(name, "RIGHT")
+    C.Shift(g, dx, 0)
+    return g
+end
 
 M.ArenaTitle = function(owner)
     local fs = owner:CreateFontString(nil, "OVERLAY")
@@ -2044,10 +2076,6 @@ end
 
 M.Refresh = function(self)
     if not self.player then return end
-    local function Step(fn, arg)
-        local ok, err = pcall(fn, arg)
-        if not ok and geterrorhandler then geterrorhandler()(err) end
-    end
     Step(UpdatePlayerInfo, self.player)
     Step(UpdatePlayerHealth, self.player)
     Step(UpdatePlayerPower, self.player)

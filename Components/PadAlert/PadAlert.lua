@@ -15,6 +15,7 @@ local TEXT = {
 
 local function Build(self)
     local f = CreateFrame("Frame", "GonkastUIPadAlert", C.Group("PadAlertGroup", "BOTTOM", "HIGH"))
+    if C.Layout() == "classic" then BOX.y = 640 end
     C.Place(f, nil, f:GetParent(), BOX)
     f:EnableMouse(false)
     f.icon = f:CreateTexture(nil, "ARTWORK")
@@ -32,6 +33,12 @@ local function Build(self)
         f:SetAlpha(math.min(1, a))
     end)
     self.frame = f
+end
+
+M.Frame = function(self)
+    if not (ns.Pad and _G.C_GamePad) then return end
+    if not self.frame then Build(self) end
+    return self.frame
 end
 
 M.Show = function(self, on)

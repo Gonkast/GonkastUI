@@ -2,15 +2,16 @@ local Addon, ns = ...
 
 local M = ns:NewModule("Dialogue")
 M.label = "Dialogue (NPCs and Birdy)"
-M.defaults = { profile = { npc = true, birdy = true, scale = 0.75 } }
+M.defaults = { profile = { npc = true, birdy = true, scale = 0.75, stories = "often" } }
 
 local C = ns.Canvas
 local API = ns.API
 local SHADE = "Interface\\AddOns\\" .. Addon .. "\\Media\\FX\\dialogue_shade.tga"
-local SLICE, PAD_X, PAD_Y, DIM = 28, 34, 24, 0.91
+local SLICE, PAD_X, PAD_Y, DIM = 48, 46, 37, 0.47
 local MID, WIDTH, HEIGHT, SIZE, SPACING = 960, 640, 96, 19, 3
 local NPC_Y, BIRDY_Y = 500, 300
 local IN, OUT, LENGTH, PACE = 0.35, 0.6, 30, 45
+local CLEAR, STEP = 0.25, 0.05
 local LINGER, CUT = 1, 2000
 local SHOW, CENTERED = 30, 10
 local READ, GLANCE, SHORTEST = 20, 1.5, 2.5
@@ -48,8 +49,15 @@ end
 
 local function Tick(f, dt)
     if f.grab then Drag(f) end
+    if f.typing and f.leaving then
+        f.v = f.v - dt / CLEAR
+        if f.v <= 0 then f:Hide() return end
+        f.text:SetAlphaGradient(math.floor(f.at * f.v), LENGTH)
+        f.shade:SetAlpha(DIM * f.v)
+        return
+    end
     if f.typing then
-        f.at = f.at + dt * f.pace
+        f.at = f.at + math.min(dt, STEP) * f.pace
         if not f.text:SetAlphaGradient(f.at, LENGTH) then f.typing = false end
     end
     if f.left then
@@ -65,7 +73,8 @@ local function Tick(f, dt)
         f:SetAlpha(f.v)
     elseif f.v < 1 then
         f.v = math.min(1, f.v + dt / IN)
-        f:SetAlpha(f.v)
+        f.shade:SetAlpha(DIM * f.v)
+        if not f.text.SetAlphaGradient then f.text:SetAlpha(f.v) end
     end
 end
 
@@ -89,7 +98,8 @@ local function Build(name, group, anchor, piece)
     end)
     local shade = box:CreateTexture(nil, "BACKGROUND")
     shade:SetTexture(SHADE)
-    shade:SetAlpha(DIM)
+    shade:SetAlpha(0)
+    f.shade = shade
     if shade.SetTextureSliceMargins then shade:SetTextureSliceMargins(SLICE, SLICE, SLICE, SLICE) end
     shade:SetPoint("TOPLEFT", box, "TOPLEFT", -PAD_X, PAD_Y)
     shade:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", PAD_X, -PAD_Y)
@@ -126,9 +136,10 @@ local function Say(f, name, text, o)
     f.box:SetSize(math.min(WIDTH, Measure(fs, "GetWrappedWidth") or WIDTH), Measure(fs, "GetStringHeight") or fs:GetHeight())
     f.at, f.pace, f.left, f.leaving = 0, o.pace or PACE, o.stay, nil
     f.typing = fs.SetAlphaGradient ~= nil
-    if f.typing then fs:SetAlphaGradient(0, LENGTH) end
-    f:SetAlpha(f.v)
+    f:SetAlpha(1)
+    f.shade:SetAlpha(DIM * f.v)
     f:Show()
+    if f.typing then fs:SetAlphaGradient(0, LENGTH) end
 end
 
 local running
@@ -219,8 +230,8 @@ local function Bubble() return _G.BirdyBubble end
 
 EVENTS.PLAYER_REGEN_DISABLED = function(self)
     self:Test(false)
-    if self.birdy and self.db.profile.birdy then
-        Bubble():Hide()
+    if self.birdy then
+        if self.db.profile.birdy then Bubble():Hide() end
         self.birdy:Hide()
     end
 end
@@ -248,6 +259,10 @@ local function BirdySays(self)
     })
 end
 
+M.SayBirdy = function(self, text)
+    Say(self.birdy, "Birdy", text, { stay = ReadingTime(text) })
+end
+
 M.ApplyBirdy = function(self)
     local bub = Bubble()
     if not self.birdy then return end
@@ -266,7 +281,8 @@ local function BuildBirdy(self)
     self.birdyFont = bub.text:GetFont()
     self.birdy.box:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     self.birdy.box:SetScript("OnClick", function(_, button)
-        if bub:IsShown() and not self.testing then bub:Click(button) end
+        if self.testing then return end
+        if bub:IsShown() then bub:Click(button) else Leave(self.birdy) end
     end)
     hooksecurefunc(bub, "Show", function() BirdySays(self) end)
     hooksecurefunc(bub, "SetAlpha", function(_, a)
@@ -329,10 +345,12 @@ M.OnEnable = function(self)
     self.npc = Build("GonkastUITalk", "DialogueGroup", "BOTTOM", "talk")
     self.spots = { [self.npc] = NPC_Y }
     if M.HasBirdy() then
+        C.Rebase("birdy", 0, C.TopDrop())
         BuildBirdy(self)
-        self.spots[self.birdy] = BIRDY_Y
+        self.spots[self.birdy] = BIRDY_Y + C.TopDrop()
     end
     self:Fit()
+    if self.birdy and self.StartStories then self:StartStories() end
     local ev = CreateFrame("Frame")
     for e in pairs(EVENTS) do pcall(ev.RegisterEvent, ev, e) end
     ev:SetScript("OnEvent", function(_, event) EVENTS[event](self) end)

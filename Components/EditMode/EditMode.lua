@@ -102,6 +102,10 @@ local PIECES = {
         local d = Mod("Dialogue")
         return { d and d.db.profile.birdy and d.birdy or nil }
     end },
+    { key = "padalert", label = "Controller notice", frames = function()
+        local pad = Mod("PadAlert")
+        return { pad and pad:Frame() or nil }
+    end },
     { key = "errors", label = "Error messages", box = function()
         local a = _G.UIErrorsFrame and _G.UIErrorsFrame.__gonkAnchor
         local g = a and a:GetParent()
@@ -331,6 +335,7 @@ end
 
 local function PlaceOverlays(self)
     local shown = {}
+    if Mod("PadAlert") then Mod("PadAlert"):Frame() end
     for _, def in ipairs(PIECES) do
         local g = C.PieceGroup(def.key)
         local x, y, w, h
@@ -574,7 +579,10 @@ M.ResetAll = function(self)
     if InCombatLockdown() then ns:Print("Edit Mode is not available in combat.") return end
     Restore(self, {})
     local core = Glass()
-    if core then PlaceChat(core.defaults.profile.positionAnchor) end
+    if core then
+        PlaceChat(core.defaults.profile.positionAnchor)
+        Mod("Chat"):Settle()
+    end
     ns:Print("Edit Mode: every piece is back in its place.")
 end
 

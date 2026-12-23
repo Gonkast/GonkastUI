@@ -308,12 +308,13 @@ local function BuildAuras(self, au)
             local n = math.max(2, row.n - 1)
             local step = row.w + row.spacing
             for i = 1, n do
-                local bad = s.container.harmful
-                if s.container.mixed then bad = i <= math.ceil(n / 2) end
+                local bad = s.harmful
+                if bad == nil then bad = s.container.harmful end
+                if s.harmful == nil and s.container.mixed then bad = i <= math.ceil(n / 2) end
                 local b = FakeAura(f, au, row, bad, i)
                 local x
                 if s.centered then x = (row.left + row.right) / 2 - (n * step - row.spacing) / 2 + (i - 1) * step
-                elseif s.container.anchor == "TOPRIGHT" then x = row.right - row.w - (i - 1) * step
+                elseif s.fromRight or s.container.anchor == "TOPRIGHT" then x = row.right - row.w - (i - 1) * step
                 else x = row.left + (i - 1) * step end
                 b:SetPoint("TOPLEFT", s.group, "TOPLEFT", x, -row.top)
             end

@@ -319,8 +319,22 @@ local function Grouped(a, b)
     return Default(a, b)
 end
 
+local function Together(a, b)
+    if a.group ~= b.group then return GROUP_ORDER[a.group] < GROUP_ORDER[b.group] end
+    return Default(a, b)
+end
+
 local function Blocks(items, blocks, query)
     wipe(blocks)
+    if M.db.profile.view == "one" then
+        table.sort(items, Together)
+        if #items > 0 then blocks[1] = { label = "All items" } end
+        for i, it in ipairs(items) do
+            blocks[1][i] = it
+            it.miss = query ~= nil and not Hit(it, query)
+        end
+        return
+    end
     table.sort(items, Grouped)
     local last, block
     for _, it in ipairs(items) do
@@ -1102,7 +1116,7 @@ local function Footer()
     F.action.label:SetText(F.action.sell and "Sell junk" or "Clean up")
     F.action:SetShown(F.action.sell or CanSort ~= nil)
     for _, b in ipairs(F.views) do
-        local on = (b.view == "grid") == IsGrid()
+        local on = b.view == M.db.profile.view
         local c = C.Color(on and "title" or "muted")
         for _, t in ipairs(b.marks) do t:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.65) end
     end
@@ -1372,7 +1386,7 @@ local function Header(F, name, texture, moved, search)
     edit:SetScript("OnEditFocusLost", Hint)
     edit:SetScript("OnEnterPressed", function() edit:ClearFocus() end)
     edit:SetScript("OnEscapePressed", function() edit:SetText(""); edit:ClearFocus() end)
-    F.edit, F.box = edit, box
+    F.edit, F.box, F.close = edit, box, close
 end
 
 local function BuildHeader()
@@ -1600,7 +1614,9 @@ local function BuildBagBar()
 end
 
 local VIEWS = {
-    { view = "grid", label = "Grid view", tip = "Every group at once.", marks = { { 0, 0, 6, 6 }, { 8, 0, 6, 6 }, { 0, 8, 6, 6 }, { 8, 8, 6, 6 } } },
+    { view = "one", label = "All together", tip = "All your bags in one grid, without groups.", marks = {
+        { 0, 0, 4, 4 }, { 5, 0, 4, 4 }, { 10, 0, 4, 4 }, { 0, 5, 4, 4 }, { 5, 5, 4, 4 }, { 10, 5, 4, 4 }, { 0, 10, 4, 4 }, { 5, 10, 4, 4 }, { 10, 10, 4, 4 } } },
+    { view = "grid", label = "By type", tip = "Every group at once.", marks = { { 0, 0, 6, 6 }, { 8, 0, 6, 6 }, { 0, 8, 6, 6 }, { 8, 8, 6, 6 } } },
     { view = "list", label = "List view", tip = "Names, levels and prices.", marks = { { 0, 1, 14, 2 }, { 0, 6, 14, 2 }, { 0, 11, 14, 2 } } },
 }
 
@@ -1626,8 +1642,9 @@ local function BuildViews()
         hl:SetPoint("CENTER")
         hl:SetColorTexture(0.85, 0.90, 1, 0.16)
         b:SetScript("OnClick", function()
-            if (v.view == "grid") == IsGrid() then return end
+            if v.view == M.db.profile.view then return end
             M.db.profile.view = v.view
+            if M.OnView then M.OnView() end
             M.gridH = nil
             offset = 0
             PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
@@ -1678,12 +1695,12 @@ local function BuildFooter()
     F.money:SetPoint("RIGHT", F.strip, "RIGHT", -12, 0)
 end
 
-local function Window(name, w, h)
+local function Window(name, w, h, free)
     local F = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
     F:Hide()
     F:SetSize(w, h)
     F:SetFrameStrata("HIGH")
-    F:SetToplevel(true)
+    F:SetToplevel(not free)
     F:SetFrameLevel(10)
     F:SetClampedToScreen(true)
     F:SetMovable(true)
@@ -1698,7 +1715,7 @@ local function Window(name, w, h)
     shadow:SetPoint("BOTTOMRIGHT", F, "BOTTOMRIGHT", 20, -24)
     shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 36 })
     shadow:SetFrameLevel(F:GetFrameLevel() - 1)
-    ns.EscClose(F)
+    if not free then ns.EscClose(F) end
     if Pad then Pad.Window(F) end
     windows[#windows + 1] = F
     return F
@@ -1915,7 +1932,7 @@ M.kit = {
     EdgeColor = EdgeColor, IsFavorite = IsFavorite, TipBeside = TipBeside, ArtButton = ArtButton, Inset = Inset, Strip = Strip, Medal = Medal,
     Window = Window, Header = Header, Beside = Beside, Banish = Banish, Scroller = Scroller, ApplyScale = ApplyScale,
     Collect = Collect, Blocks = Blocks, Flow = Flow, FillCell = FillCell, Lock = Lock, Cooldown = Cooldown,
-    BagList = BagList, KEYS = KEYS,
+    BagList = BagList, KEYS = KEYS, SLOTS = SLOTS, LinkLevel = LinkLevel,
     Refresh = function() if F and F:IsShown() then Refresh(true) end end,
 }
 

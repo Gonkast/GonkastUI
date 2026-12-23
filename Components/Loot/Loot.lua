@@ -29,7 +29,9 @@ local STRAP_X, STRAP_H = 28, 44
 local FEED_GAP, FEED_CEILING = 12, 40
 local TWIN = 3
 local ROLLS = { x = 382, w = 256, h = 100 }
-local ROLLS_BOTTOM = { split = 695, classic = 695, plates = 505, corners = 380 }
+local CARDS = { x = 336, w = 469, h = 71 }
+local CENTER, TIGHT = 244, 0.6
+local ROLLS_BOTTOM = { split = 695, classic = 695, plates = 505, corners = 390 }
 local ROLLS_ROOM = 380
 local ALERTS = { x = 1302, y = 692, w = 300, h = 90 }
 local ALERTS_GAP = 10
@@ -549,6 +551,7 @@ end
 
 M.EndTest = function(self)
     self.testing = false
+    if self.TestRolls then self:TestRolls(false) end
     for _, r in ipairs(self.live) do r.t = IN + HOLD end
     Strata(self, "HIGH")
 end
@@ -565,6 +568,7 @@ M.Test = function(self, on)
     Strata(self, "FULLSCREEN_DIALOG")
     self:SetFull(false)
     self:OpenRow()
+    if self.TestRolls then self:TestRolls(true) end
     for i = 1, 4 do
         local it = SAMPLES[i == 4 and 5 or i]
         self:Notice("test" .. i, it.icon, it.name, it.count, it.color)
@@ -766,6 +770,11 @@ local function BuildAlerts(self)
     Hold(box, function() box:SetPoint("TOP", a, "BOTTOM", 0, -ALERTS_GAP) end)
 end
 
+M.RollFit = function()
+    local room = (C.Root():GetWidth() or 0) / 2 - CENTER - CARDS.x
+    return math.max(TIGHT, math.min(1, room / CARDS.w))
+end
+
 local function BuildRolls(self)
     local box = _G.GroupLootContainer
     if not box or self.rolls then return end
@@ -773,7 +782,9 @@ local function BuildRolls(self)
     local a = CreateFrame("Frame", "GonkastUILootRolls", g)
     a:EnableMouse(false)
     local low = ROLLS_BOTTOM[C.Layout()] or ROLLS_BOTTOM.split
-    C.Place(a, nil, g, { x = ROLLS.x, y = low - ROLLS.h, w = ROLLS.w, h = ROLLS.h })
+    local size = self.RollWindow and self:RollWindow() == "gonkast" and CARDS or ROLLS
+    local k = size == CARDS and M.RollFit() or 1
+    C.Place(a, nil, g, { x = size.x, y = low - size.h * k, w = size.w * k, h = size.h * k })
     self.rolls = a
     Hold(box, function()
         local top, bottom = C.Root():GetTop(), a:GetBottom()
@@ -787,6 +798,7 @@ M.OnEnable = function(self)
     BuildFeed(self)
     BuildRolls(self)
     BuildAlerts(self)
+    if self.StartRolls then self:StartRolls() end
     self:Fit()
     local f = CreateFrame("Frame")
     for e in pairs(EVENTS) do pcall(f.RegisterEvent, f, e) end

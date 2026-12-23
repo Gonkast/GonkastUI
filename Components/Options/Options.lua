@@ -1156,6 +1156,11 @@ local function BuildLoot(self, page, col)
         plumber and "What you pick up, on the right. Plumber shows its own" or "What you pick up or win shows on the right and fades away"))
     Needs(col.Add(Slider(self, page, "Notices size", 0.5, 1.5, 0.05, function() return p.feedScale end,
         function(v) m:SetSize("feedScale", v) end, Percent)), function() return p.notices end)
+    if m.RollWindow then
+        local own = m.HasNeed() and { "gonkast", "need", "game" } or { "gonkast", "game" }
+        col.Add(Radio(self, page, "Loot rolls", own, { gonkast = "GonkastUI cards", need = "Need", game = "The game's own" },
+            function() return m:RollWindow() end, function(v) if m:IsEnabled() then m:SetRolls(v) else p.rolls = v end end))
+    end
     col.Add(ButtonRow(self, page, "Try it", "Made-up loot, to see both. Escape closes it", "Test loot", function() m:Test() end))
 end
 
@@ -1287,7 +1292,8 @@ local function BuildReturns(self, page, col)
     if not m then return end
     local p = m.db.profile
     Grid(self, page, col, {
-        { "combat", "Entering combat" }, { "target", "A target you can attack" }, { "mouseover", "Mouse over a hidden part" },
+        { "combat", "Entering combat" }, { "target", "A target you can attack" }, C.Layout() == "split" and { "friendly", "Any target, friends too" } or false,
+        { "mouseover", "Mouse over a hidden part" },
         { "dungeons", "In a dungeon or raid" }, { "casting", "Casting a spell" }, { "power", "Power not full" },
     }, function(it)
         return Check(self, page, it[2], function() return p[it[1]] ~= false end, function(v) p[it[1]] = v; m:Reapply() end)
@@ -1448,6 +1454,7 @@ local THEMES = {
             { "Bank", "Bank", "Same look, next to your bags. Needs Bags" },
             { "Merchant", "Merchants", "Everything for sale at a glance. Needs Bags" },
             { "Mail", "Mail", "Your letters and what they bring. Needs Bags" },
+            { "Character", "Character", "Your gear, what else fits, and your attributes. Needs Bags" },
             { "WorldMap", "World map", "The map fills the window and your quests open beside it" },
             { "GameMenu", "Game menu", "The window that opens with Escape" } }) },
         { "quests", "Quest tracker", BuildQuests, "Tracker" } } },

@@ -74,6 +74,7 @@ You can keep every ConsolePort module enabled. The GonkastUI bar stays and Conso
 - **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it. In Retail, right-click a bank tab to change its name, its icon and what it stores, with a Deposit all button.
 - **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. You can also drag an item to your bags. Show filters by class or specialization. The round button repairs everything; right-click it to repair a single item, or Shift-click to pay with guild funds. What you sell shows beside it and one click gets it back.
 - **Mail**: your letters on the left, the one you are reading on the right. Click a small item to take it without opening the letter, right-click a letter to take everything in it. The medallion takes all mail, except letters you have to pay for. In Send, right-click items in your bags to attach them; your characters, friends and recent names are one click away. Steps aside if Postal or TradeSkillMaster is on.
+- **Character**: your gear around your character. Click a piece to see its stats and what else in your bags fits there, with an Equip button; right-click still uses it. Show all lists every attribute. Titles & sets opens the game's own panel. Needs Bags.
 
 Each one can be turned off in `/gui`, Map, quests & bags. Both need the Bags module.
 
@@ -82,7 +83,7 @@ Each one can be turned off in `/gui`, Map, quests & bags. Both need the Bags mod
 - **Row**: what the enemy drops, in a row above your action bar. Click an item to take it, or Take all; Escape closes it. The rest of the interface hides while you loot, except in combat: there, everything is taken at once and the row shows what you got for a moment, then closes by itself; it stays only if something is left (it can be turned off).
 - **Notices**: what you pick up shows on the right and fades away.
 
-The game's Need / Greed windows show left of the center; drag Loot rolls in `/gui edit` to move them. The Need addon follows them. What you win shows once, with the loot notices. Achievements and the game's other alerts show right of the center and move with Achievements and alerts.
+Group loot rolls show left of the center as cards with the time left and Need, Greed or Transmog, and Pass; drag Loot rolls in `/gui edit` to move them. With the Need addon on, Need draws them; if you choose our cards, they show Need's results: how many picked what, who won, and everyone's rolls when you point at the item. Choose between the cards, Need and the game's own windows in Options, Loot, Loot rolls. What you win shows once, with the loot notices. Achievements and the game's other alerts show right of the center and move with Achievements and alerts.
 
 The row and the notices can be turned off, and have their own size, in `/gui`, Loot & dialogue. With the game's Auto loot on, the row only shows what did not fit in your bags. `/gui test loot` shows both with made-up items.
 

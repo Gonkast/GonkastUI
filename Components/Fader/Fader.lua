@@ -8,7 +8,7 @@ M.defaults = { profile = {
     hiddenAlpha = 0,
     hold = 0.5,
     lowHealth = 0.9,
-    combat = true, target = true, mouseover = true, dungeons = true, casting = true, power = true, flying = true,
+    combat = true, target = true, friendly = true, mouseover = true, dungeons = true, casting = true, power = true, flying = true,
     parts = { bars = true, player = true, pet = true, buffs = true, feet = true, birdy = true, tracker = false, chat = false, minimap = false, micro = false },
 } }
 
@@ -47,11 +47,11 @@ local KEEP = {
     GonkastUIMinimapGroup = true, GonkastUIMicroMenuGroup = true, GonkastUIXPWheelGroup = true,
     GonkastUITargetGroup = true, GonkastUICornerTargetGroup = true, GonkastUIBossGroup = true, GonkastUIBossBarGroup = true, GonkastUITargetAurasGroup = true, GonkastUITargetCastGroup = true,
     GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true, GonkastUITargetReserveGroup = true,
-    GonkastUILootGroup = true, GonkastUILootFeedGroup = true,
+    GonkastUILootGroup = true, GonkastUILootFeedGroup = true, GonkastUILootRollsGroup = true,
     GonkastUIDialogueGroup = true, GonkastUIBirdyDialogueGroup = true,
 }
 local LOOTING = {
-    GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true, GonkastUILootGroup = true, GonkastUILootFeedGroup = true,
+    GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true, GonkastUILootGroup = true, GonkastUILootFeedGroup = true, GonkastUILootRollsGroup = true,
     GonkastUIDialogueGroup = true, GonkastUIBirdyDialogueGroup = true,
 }
 local function ChatFrames()
@@ -140,6 +140,7 @@ local function Wanted(self)
     if p.combat ~= false and InCombat() then return true end
     if not (p.flying ~= false and Flying()) then
         if p.dungeons and InDungeon() then return true end
+        if p.friendly ~= false and ns.Canvas.Layout() == "split" and UnitExists("target") then return true end
         if p.target and UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") then return true end
     end
     if Vehicle() or self.dragging or GetCursorInfo() then return true end

@@ -516,6 +516,7 @@ M.OnEnable = function()
     Build()
     K.Banish(BankFrame)
     Bags.OnFavorite = function() Refresh() end
+    Bags.OnView = Queue
     C.OnRestyle(function()
         for _, cell in ipairs(B.cells) do cell.painted = nil end
         Queue()

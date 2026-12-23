@@ -4,6 +4,8 @@ Gonkast's complete interface for World of Warcraft Retail (12.1) and WoW Forever
 
 Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster) and `hunter` (Hunter Survival), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
 
+![The options panel: click a piece of the small screen to change it](.github/options.gif)
+
 ## Commands
 
 | Command | What it does |

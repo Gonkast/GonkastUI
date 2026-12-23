@@ -469,8 +469,8 @@ ns.RegisterSkin("iron", "Textures", {
         cw = 512,
         h = 454,
         hole = {
-            cx = 0.4994,
-            cy = 0.5034,
+            cx = 0.5000,
+            cy = 0.4999,
             r = 0.3981,
         },
         path = "Theme\\iron\\11_minimap_ring",

@@ -8,6 +8,7 @@ M.defaults = { profile = {
     blizzardInInstances = false,
     questie = true,
     nearest = false,
+    background = 0,
 } }
 
 local C = ns.Canvas
@@ -702,6 +703,13 @@ local function UpdateItems(self, slots, shift)
     if not inCombat then self.itemsPending = false end
 end
 
+local SHADE = { path = "Interface\\AddOns\\GonkastUI\\Media\\FX\\dialogue_shade.tga", slice = 48, x = 44, y = 40 }
+
+M.SetBackground = function(self, v)
+    if v then self.db.profile.background = v end
+    if self.shade then self.shade:SetAlpha(self.db.profile.background or 0) end
+end
+
 local function Build(self)
     local g = C.Group("TrackerGroup", "TOPLEFT")
     self.group = g
@@ -897,6 +905,13 @@ local function Build(self)
         C.StyleText(self.more, C.TEXT.small)
         C.Paint(self.more, "muted")
         self.hot = CreateFrame("Frame", "GonkastUITrackerHot", holder)
+        local shade = holder:CreateTexture(nil, "BACKGROUND", nil, -8)
+        shade:SetTexture(SHADE.path)
+        if shade.SetTextureSliceMargins then shade:SetTextureSliceMargins(SHADE.slice, SHADE.slice, SHADE.slice, SHADE.slice) end
+        shade:SetPoint("TOPLEFT", self.hot, "TOPLEFT", -SHADE.x, SHADE.y)
+        shade:SetPoint("BOTTOMRIGHT", self.hot, "BOTTOMRIGHT", SHADE.x, -SHADE.y)
+        self.shade = shade
+        self:SetBackground()
         self.hot:EnableMouseWheel(true)
         self.hot:SetScript("OnMouseWheel", OnWheel)
         BuildItems(self, {

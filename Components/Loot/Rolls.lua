@@ -15,7 +15,7 @@ local DIM = 0.62
 local LOOK, WON, PATIENCE, LINES = 0.3, 4, 15, 14
 local PASS, NEED, GREED, MOG = 0, 1, 2, 4
 local WORDS = { [PASS] = "Pass", [NEED] = "Need", [GREED] = "Greed", [MOG] = "Transmog" }
-local ART = { [PASS] = "notready", [NEED] = "ready", [GREED] = "greed", [MOG] = "transmog" }
+local ART = { [PASS] = "pass", [NEED] = "need", [GREED] = "greed", [MOG] = "transmog" }
 local SAMPLES = {
     { icon = "INV_Sword_39", name = "Blade of the Ashen Vow", quality = 4, level = 63, kind = "Sword", bop = true, need = true, greed = true, time = 58 },
     { icon = "INV_Jewelry_Ring_03", name = "Band of the Last Ember", quality = 3, level = 58, kind = "Finger", need = false, greed = true, time = 41, why = "Your class cannot use this item." },
@@ -330,7 +330,8 @@ local function HexButton(c, kind, slot)
     b:SetPoint("TOPLEFT", c, "TOPLEFT", HEX_X + (slot - 1) * HEX_STEP, -HEX_Y)
     b:SetFrameLevel(c:GetFrameLevel() + 4)
     local art = b:CreateTexture(nil, "ARTWORK")
-    art:SetAllPoints(b)
+    art:SetSize(HEX, HEX)
+    art:SetPoint("CENTER")
     art:SetTexture(ns.Icons.Hex[ART[kind]])
     C.IconShadow(b, art, "BACKGROUND")
     local hl = b:CreateTexture(nil, "HIGHLIGHT")

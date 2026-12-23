@@ -27,7 +27,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | `/gui combo` | Combo / class points: `gems` (default) or `classic` (diamonds). Needs `/reload` |
 | `/gui castfill` | `on`: the cast runs over the health bar (yours and the target's), with no separate bar. `off` (default): normal cast bar. Also in Options > Unit Frames |
 | Alt + mouse wheel | Changes the action bar page ("Paged" mode) with the mouse anywhere, also in combat. Over the bar, the wheel alone is enough |
-| `/gchat` | Chat options (Glass Forever engine inside GonkastUI: tabs, edit box, messages, whispers, history). The chat only starts with Glass and Glassy disabled |
+| `/gchat` | Chat options (Glass Forever engine inside GonkastUI: tabs, edit box, messages, whispers, history). The chat only starts with Glass and Glassy disabled. To keep it on screen at all times: `/gui`, Chat, Messages, *Always visible* |
 | `/gui test` | Made-up units to check the interface: `party`, `boss`, `raid`, `arena`, `loot`, `dialogue` or `off`. |
 | `/gui explorer` | Explorer Mode (hides the HUD while you explore): `on`, `off`, `show` (everything visible until you reload) or `auto`. What is hidden and what brings it back is set on its `/gui` page. `/gui fade` does the same |
 | `/gui allies` | Friendly nameplates: `name` (class-colored name only) or `bar` (full bar); with no argument it toggles |
@@ -131,7 +131,7 @@ With Questie on, the GonkastUI tracker shows every quest Questie tracks, with it
 - Right-click opens Questie's menu: focus, show on map, share, link, untrack, abandon and more.
 - With TomTom, Ctrl-click points its arrow there.
 
-In `/gui`, Map, quests & bags, Quest tracker, you can turn this off or put the nearest quests first.
+In `/gui`, Map, quests & bags, Quest tracker, you can turn this off or put the nearest quests first. The same page has a *Background* slider: a soft shade behind your quests, with or without Questie.
 
 ## Action Combat Mode
 

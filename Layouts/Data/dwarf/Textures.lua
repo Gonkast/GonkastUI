@@ -469,8 +469,8 @@ ns.RegisterSkin("dwarf", "Textures", {
         cw = 512,
         h = 455,
         hole = {
-            cx = 0.5,
-            cy = 0.5011,
+            cx = 0.5002,
+            cy = 0.5006,
             r = 0.3984,
         },
         path = "Theme\\dwarf\\11_minimap_ring",

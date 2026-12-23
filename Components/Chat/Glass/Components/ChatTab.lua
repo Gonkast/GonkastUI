@@ -1310,7 +1310,7 @@ function ChatTabMixin:UpdateSelected(selected)
     return
   end
 
-  local hovered = TabsHovered()
+  local hovered = Core.db.profile.tabBarFade == false or TabsHovered()
   local now = GetTime()
   local dock = _G.GeneralDockManager
   if dock and not dock:IsShown() then

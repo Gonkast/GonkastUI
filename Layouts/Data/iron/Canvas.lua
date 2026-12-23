@@ -932,8 +932,8 @@ ns.RegisterSkin("iron", "Canvas", {
         ["minimap-map"] = {
             h = 185.5152,
             w = 185.5152,
-            x = 1665.114,
-            y = 764.0127,
+            x = 1665.2424,
+            y = 763.2423,
         },
         ["minimap-medallion"] = {
             h = 50,

@@ -933,7 +933,7 @@ ns.RegisterSkin("dwarf", "Canvas", {
             h = 185.6776,
             w = 185.6776,
             x = 1665.1612,
-            y = 763.4177,
+            y = 763.1612,
         },
         ["minimap-medallion"] = {
             h = 50,

@@ -469,8 +469,8 @@ ns.RegisterSkin("rexxar", "Textures", {
         cw = 512,
         h = 454,
         hole = {
-            cx = 0.5,
-            cy = 0.5011,
+            cx = 0.5000,
+            cy = 0.5000,
             r = 0.3872,
         },
         path = "Theme\\rexxar\\11_minimap_ring",

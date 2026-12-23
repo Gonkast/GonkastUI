@@ -469,8 +469,8 @@ ns.RegisterSkin("hunter", "Textures", {
         cw = 512,
         h = 444,
         hole = {
-            cx = 0.5,
-            cy = 0.5006,
+            cx = 0.5000,
+            cy = 0.5004,
             r = 0.3935,
         },
         path = "Theme\\hunter\\11_minimap_ring",

@@ -933,7 +933,7 @@ ns.RegisterSkin("rexxar", "Canvas", {
             h = 180.583,
             w = 180.583,
             x = 1667.7085,
-            y = 765.9647,
+            y = 765.7086,
         },
         ["minimap-medallion"] = {
             h = 49.7664,

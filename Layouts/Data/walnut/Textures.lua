@@ -469,8 +469,8 @@ ns.RegisterSkin("walnut", "Textures", {
         cw = 512,
         h = 455,
         hole = {
-            cx = 0.5011,
-            cy = 0.5056,
+            cx = 0.5000,
+            cy = 0.5001,
             r = 0.4042,
         },
         path = "Theme\\walnut\\11_minimap_ring",

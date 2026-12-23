@@ -1219,8 +1219,17 @@ end
 
 local function BuildChatMessages(self, page, col)
     if not Glass() then Note(page, col, "The chat module is off.") return end
-    GlassSlider(self, page, col, "chatHoldTime", "Time before they fade", 2, 60, 1, function(v) return ("%d s"):format(v) end)
-    GlassToggle(self, page, col, "chatShowOnMouseOver", "Show them with the mouse over")
+    local fades, setFades = GlassSetting("messageFade")
+    local _, setTabs = GlassSetting("tabBarFade")
+    local function fading() return fades() ~= false end
+    col.Add(Toggle(self, page, "Always visible", function() return not fading() end, function(v)
+        setFades(not v)
+        setTabs(not v)
+    end, nil, "Messages and tabs never fade"))
+    local hold, setHold = GlassSetting("chatHoldTime")
+    col.Add(Needs(Slider(self, page, "Time before they fade", 2, 60, 1, hold, setHold, function(v) return ("%d s"):format(v) end), fading))
+    local over, setOver = GlassSetting("chatShowOnMouseOver")
+    col.Add(Needs(Toggle(self, page, "Show them with the mouse over", over, setOver), fading))
     GlassToggle(self, page, col, "shortChannelNames", "Short channel names", "For new messages")
     GlassToggle(self, page, col, "keepHistory", "Keep chat history", "Messages are still there after a reload")
     GlassToggle(self, page, col, "mouseOverTooltips", "Item tooltips with the mouse over")
@@ -1248,6 +1257,8 @@ local function BuildQuests(self, page, col)
     local m = Group("Tracker")
     if not m then Note(page, col, "The quest tracker is off.") return end
     local p = m.db.profile
+    col.Add(Slider(self, page, "Background", 0, 1, 0.05, function() return p.background end,
+        function(v) m:SetBackground(v) end, Percent, nil, "A soft shade behind your quests"))
     if not _G.QuestieLoader then
         Note(page, col, "With the Questie addon, the tracker also gets quest levels, distances and its menu.")
         return

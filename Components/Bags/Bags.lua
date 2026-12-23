@@ -1229,7 +1229,16 @@ local function Place()
 end
 
 local function DropItem()
-    if not (CursorHasItem and CursorHasItem()) then return end
+    if GetCursorInfo and GetCursorInfo() == "merchant" then
+        local special, high = MerchantFrame.extendedCost, MerchantFrame.highPrice
+        if special or high then
+            if special then MerchantFrame_ConfirmExtendedItemCost(special) else MerchantFrame_ConfirmHighCostItem(high) end
+            ClearCursor()
+            return
+        end
+    elseif not (CursorHasItem and CursorHasItem()) then
+        return
+    end
     for _, bag in ipairs(BagList()) do
         local free, family = Call(C_Container.GetContainerNumFreeSlots, bag)
         if bag ~= KEYS and (free or 0) > 0 and (family or 0) == 0 then

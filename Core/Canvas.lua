@@ -320,6 +320,8 @@ C.PIECES = {
     errors = { groups = { "ErrorsGroup" } },
     loot = { groups = { "LootGroup" } },
     lootfeed = { groups = { "LootFeedGroup" } },
+    rolls = { groups = { "LootRollsGroup" } },
+    alerts = { groups = { "GameAlertsGroup" } },
     talk = { groups = { "DialogueGroup" } },
     birdy = { groups = { "BirdyDialogueGroup" } },
     padalert = { groups = { "PadAlertGroup" } },

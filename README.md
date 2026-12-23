@@ -70,8 +70,8 @@ You can keep every ConsolePort module enabled. The GonkastUI bar stays and Conso
 
 ## Bank and merchants
 
-- **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it.
-- **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. What you sell shows below and one click gets it back.
+- **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it, with a Deposit all button. In Retail, right-click a bank tab to change its name, icon and what goes in it.
+- **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. You can also drag an item to your bags. Show filters by class or specialization, and Repair one fixes a single item. What you sell shows below and one click gets it back.
 
 Each one can be turned off in `/gui`, Map, quests & bags. Both need the Bags module.
 
@@ -80,7 +80,9 @@ Each one can be turned off in `/gui`, Map, quests & bags. Both need the Bags mod
 - **Row**: what the enemy drops, in a row above your action bar. Click an item to take it, or Take all; Escape closes it. The rest of the interface hides while you loot, except in combat: there, everything is taken at once and the row shows what you got for a moment, then closes by itself; it stays only if something is left (it can be turned off).
 - **Notices**: what you pick up shows on the right and fades away.
 
-Each one can be turned off, and has its own size, in `/gui`, Loot & dialogue. With the game's Auto loot on, the row only shows what did not fit in your bags. `/gui test loot` shows both with made-up items.
+The game's Need / Greed windows show left of the center; drag Loot rolls in `/gui edit` to move them. The Need addon follows them. The game's "You won" and achievement alerts show right of the center and move with Items won and alerts.
+
+The row and the notices can be turned off, and have their own size, in `/gui`, Loot & dialogue. With the game's Auto loot on, the row only shows what did not fit in your bags. `/gui test loot` shows both with made-up items.
 
 If you use Plumber and its Loot Window is on, GonkastUI leaves the loot to it. Choose one or the other on the same page.
 

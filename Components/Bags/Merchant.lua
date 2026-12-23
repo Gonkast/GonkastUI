@@ -3,20 +3,28 @@ local _, ns = ...
 local M = ns:NewModule("Merchant")
 M.label = "Merchant"
 M.standDowns = { "CompactVendor", "Krowi_ExtendedVendorUI" }
-M.defaults = { profile = { point = false } }
+M.defaults = { profile = { point = false, show = "all" } }
 
 local C = ns.Canvas
 local Pad = ns.Pad
 
 local W, TOP, LIST, BACK, FOOT = 560, 72, 380, 92, 68
 local CARD_W, CARD_H, GAP_X, GAP_Y = 244, 48, 5, 4
+local FEW, BACK_EMPTY, GAP, GAP_SHOW = 2, 56, 10, 28
 local BUY_SIZE, BUY_STEP = 38, 42
 local HIGH = 1500000
 local GREY = { 0.55, 0.55, 0.55 }
 
 local V, K, Call
 local cards, goods, known = {}, {}, {}
-local query
+local query, spec
+
+local FILTERS = {
+    { key = "all", label = "Everything", value = LE_LOOT_FILTER_ALL },
+    { key = "class", label = "For my class", value = LE_LOOT_FILTER_CLASS },
+    { key = "boe", label = "Bind on equip", value = LE_LOOT_FILTER_BOE },
+}
+local ROW_H = 24
 
 local function Have(i)
     local costs = {}
@@ -114,6 +122,10 @@ local function Several(b)
 end
 
 local function SellCursor()
+    if GetCursorInfo and GetCursorInfo() == "merchant" then
+        ClearCursor()
+        return true
+    end
     if not (CursorHasItem and CursorHasItem()) then return false end
     PickupMerchantItem(0)
     return true
@@ -126,6 +138,15 @@ local function CardClick(b)
         if IsModifiedClick("SPLITSTACK") then return Several(b) end
     end
     Buy(b)
+end
+
+local function CardDrag(b)
+    local e = b.item
+    if not e or e.sold or not e.buyable then return end
+    local special = b.extendedCost or b.showNonrefundablePrompt
+    MerchantFrame.extendedCost = special and b or nil
+    MerchantFrame.highPrice = not special and e.price >= HIGH and b or nil
+    PickupMerchantItem(e.index)
 end
 
 local function CardEnter(b)
@@ -164,7 +185,9 @@ local function MakeCard()
     b.cost:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -6, 7)
     b.sub = K.Text(b, 12, "sub")
     b.sub:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 50, 7)
+    b:RegisterForDrag("LeftButton")
     b:SetScript("OnClick", CardClick)
+    b:SetScript("OnDragStart", CardDrag)
     b:SetScript("OnReceiveDrag", SellCursor)
     b:SetScript("OnEnter", CardEnter)
     b:SetScript("OnLeave", CardLeave)
@@ -230,26 +253,49 @@ end
 local function Foot()
     local can = CanMerchantRepair() and true or false
     V.repair:SetShown(can)
+    V.one:SetShown(can)
     if can then
         local cost, needs = GetRepairAllCost()
         V.repair.cost = cost or 0
         V.repair.label:SetText(needs and "Repair all  " .. K.Money(cost, 2) or "Repaired")
         V.repair:SetEnabled(needs and true or false)
         V.repair:SetAlpha(needs and 1 or 0.5)
+        local fixing = InRepairMode and InRepairMode() and true or false
+        if fixing and not needs then
+            HideRepairCursor()
+            fixing = false
+        end
+        V.one.label:SetText(fixing and "Done" or "Repair one")
+        V.one:SetEnabled(needs and true or false)
+        V.one:SetAlpha(needs and 1 or 0.5)
     end
     local out = {}
     for _, id in ipairs(Call(C_MerchantFrame.GetMerchantCurrencies) or {}) do
         local c = C_CurrencyInfo and Call(C_CurrencyInfo.GetCurrencyInfo, id)
-        if c and c.name and c.name ~= "" and #out < 4 then
+        if c and c.name and c.name ~= "" and #out < 3 then
             out[#out + 1] = c.quantity .. " |T" .. c.iconFileID .. ":14:14:0:0:64:64:5:59:5:59|t"
         end
     end
     V.note:SetText(#out > 0 and table.concat(out, "   ") or "Shift-click: buy several")
 end
 
+local function Size()
+    local rows = math.max(FEW, math.ceil(#goods / 2))
+    local list = math.min(LIST, 14 + rows * (CARD_H + GAP_Y))
+    local back = (GetNumBuybackItems() or 0) > 0 and BACK or BACK_EMPTY
+    local gap = V.show:IsShown() and GAP_SHOW or GAP
+    V.panel:SetHeight(list)
+    V.backPanel:SetHeight(back)
+    V.backPanel:SetPoint("TOPLEFT", V, "TOPLEFT", K.PAD, -(TOP + list + gap))
+    V.backPanel:SetPoint("TOPRIGHT", V, "TOPRIGHT", -K.PAD, -(TOP + list + gap))
+    V:SetHeight(TOP + list + gap + back + FOOT)
+    return list - 12
+end
+
 local function Refresh()
     if not (V and V:IsShown()) then return end
     Read()
+    local room = Size()
     local n = 0
     for _, e in ipairs(goods) do
         if not query or e.search:find(query, 1, true) then
@@ -268,8 +314,7 @@ local function Refresh()
         cards[i]:Hide()
     end
     local total = 2 + math.ceil(n / 2) * (CARD_H + GAP_Y)
-    V.content:SetHeight(math.max(LIST - 12, total))
-    V.Fit(LIST - 12, total)
+    V.Fit(room, total)
     V.empty:SetShown(n == 0)
     V.free:SetText(#goods == 1 and "1 item" or #goods .. " items")
     Buyback()
@@ -293,6 +338,75 @@ local function Repair(_, mouse)
     RepairAllItems(guild)
     PlaySound(SOUNDKIT and SOUNDKIT.ITEM_REPAIR or 7994)
     Queue()
+end
+
+local function RepairOne()
+    if InRepairMode() then HideRepairCursor() else ShowRepairCursor() end
+    PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION or 852)
+    Foot()
+end
+
+local function Choices()
+    local out = {}
+    for _, f in ipairs(FILTERS) do if f.value ~= nil then out[#out + 1] = f end end
+    local n = LE_LOOT_FILTER_SPEC1 and GetNumSpecializations and GetNumSpecializations() or 0
+    for i = 1, n do
+        local get = C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo or GetSpecializationInfo
+        local _, name = Call(get, i)
+        if name then tinsert(out, #out, { key = "spec" .. i, label = name, value = LE_LOOT_FILTER_SPEC1 + i - 1, spec = true }) end
+    end
+    return out
+end
+
+local function Filter()
+    local rule = Enum and Enum.GameRule and Enum.GameRule.MerchantFilterDisabled
+    if rule and C_GameRules and Call(C_GameRules.IsGameRuleActive, rule) then
+        V.show:Hide()
+        return
+    end
+    local list, pick = Choices(), spec or M.db.profile.show
+    local now = list[1]
+    for _, f in ipairs(list) do if f.key == pick then now = f end end
+    V.show:SetShown(now ~= nil and SetMerchantFilter ~= nil)
+    if not (now and SetMerchantFilter) then return end
+    V.show.label:SetText("Show:  " .. now.label)
+    Call(SetMerchantFilter, now.value)
+end
+
+local function PickFilter(f)
+    if f.spec then spec = f.key else spec, M.db.profile.show = nil, f.key end
+    V.list:Hide()
+    PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+    V.Top()
+    Filter()
+    Refresh()
+end
+
+local function OpenFilter()
+    if V.list:IsShown() then return V.list:Hide() end
+    local list, pick = Choices(), spec or M.db.profile.show
+    for i, f in ipairs(list) do
+        local r = V.list.rows[i]
+        if not r then
+            r = CreateFrame("Button", nil, V.list)
+            r:SetHeight(ROW_H)
+            r:SetPoint("TOPLEFT", V.list, "TOPLEFT", 6, -6 - (i - 1) * ROW_H)
+            r:SetPoint("RIGHT", V.list, "RIGHT", -6, 0)
+            r.text = K.Text(r, 13)
+            r.text:SetPoint("LEFT", r, "LEFT", 10, 0)
+            local hl = r:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints(r)
+            hl:SetColorTexture(1, 0.9, 0.7, 0.10)
+            V.list.rows[i] = r
+        end
+        r.text:SetText(f.label)
+        C.Paint(r.text, f.key == pick and "title" or "text")
+        r:SetScript("OnClick", function() PickFilter(f) end)
+        r:Show()
+    end
+    for i = #list + 1, #V.list.rows do V.list.rows[i]:Hide() end
+    V.list:SetHeight(#list * ROW_H + 12)
+    V.list:Show()
 end
 
 local function Panel(top, height)
@@ -330,7 +444,7 @@ local function Build()
     head:SetPoint("TOPLEFT", back, "TOPLEFT", 12, -10)
     head:SetText("Buyback")
     V.backHint = K.Text(back, 12, "muted")
-    V.backHint:SetPoint("TOPLEFT", back, "TOPLEFT", 12, -46)
+    V.backHint:SetPoint("TOPLEFT", back, "TOPLEFT", 12, -31)
     V.backHint:SetText("What you sell shows up here. Click to get it back.")
     V.back = {}
     for i = 1, 12 do
@@ -354,7 +468,27 @@ local function Build()
         V.back[i] = b
     end
 
-    local r = K.ArtButton(V, "action_btn_secondary", 210, 26)
+    local show = K.ArtButton(V, "action_btn_secondary", 200, 24)
+    show:SetPoint("TOPRIGHT", panel, "BOTTOMRIGHT", -2, -2)
+    show.label = K.Text(show, 12, "text", "CENTER")
+    show.label:SetPoint("CENTER")
+    show.label:SetWidth(180)
+    show:SetScript("OnClick", OpenFilter)
+    V.show = show
+    local list = K.Inset(V, 16)
+    list:SetWidth(200)
+    list:SetPoint("BOTTOMRIGHT", show, "TOPRIGHT", 0, 2)
+    list:SetFrameLevel(V:GetFrameLevel() + 40)
+    list:EnableMouse(true)
+    local solid = list:CreateTexture(nil, "BACKGROUND", nil, -8)
+    solid:SetPoint("TOPLEFT", 3, -3)
+    solid:SetPoint("BOTTOMRIGHT", -3, 3)
+    solid:SetColorTexture(0.05, 0.045, 0.04, 1)
+    list.rows = {}
+    list:Hide()
+    V.list = list
+
+    local r = K.ArtButton(V, "action_btn_secondary", 190, 26)
     r:SetPoint("LEFT", V, "BOTTOMLEFT", K.PAD + 2, FOOT / 2)
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r.label = K.Text(r, 13, "text", "CENTER")
@@ -369,6 +503,19 @@ local function Build()
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
     V.repair = r
+    local one = K.ArtButton(V, "action_btn_secondary", 104, 26)
+    one:SetPoint("LEFT", r, "RIGHT", 6, 0)
+    one.label = K.Text(one, 13, "text", "CENTER")
+    one.label:SetPoint("CENTER")
+    one:SetScript("OnClick", RepairOne)
+    one:SetScript("OnEnter", function(b)
+        GameTooltip:SetOwner(b, "ANCHOR_TOP")
+        GameTooltip:AddLine("Repair one item", 1, 1, 1)
+        GameTooltip:AddLine("Then click it in your bags or on your character.", 1, 0.82, 0, true)
+        GameTooltip:Show()
+    end)
+    one:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    V.one = one
     V.note = K.Text(V, 12, "sub", "RIGHT")
     V.note:SetPoint("RIGHT", V, "BOTTOMRIGHT", -K.PAD - 4, FOOT / 2)
 
@@ -383,9 +530,13 @@ local function Build()
         K.ApplyScale()
         K.Beside(V, M.db.profile.point)
         V.Top()
+        Filter()
         Refresh()
     end)
     V:SetScript("OnHide", function()
+        V.list:Hide()
+        if InRepairMode and InRepairMode() then HideRepairCursor() end
+        MerchantFrame.extendedCost, MerchantFrame.highPrice = nil, nil
         V.edit:SetText("")
         V.edit:ClearFocus()
         if StackSplitFrame and StackSplitFrame:IsShown() then
@@ -406,7 +557,6 @@ M.OnEnable = function()
     Build()
     K.Banish(MerchantFrame)
     MerchantFrame:HookScript("OnShow", function()
-        if SetMerchantFilter and LE_LOOT_FILTER_ALL then Call(SetMerchantFilter, LE_LOOT_FILTER_ALL) end
         V:Show()
     end)
     MerchantFrame:HookScript("OnHide", function() V:Hide() end)

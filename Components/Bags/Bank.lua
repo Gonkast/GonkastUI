@@ -103,6 +103,45 @@ local function DepositMatching()
     Go()
 end
 
+local function DepositAll(_, mouse)
+    if mouse == "RightButton" then
+        SetCVar("bankAutoDepositReagents", GetCVarBool("bankAutoDepositReagents") and "0" or "1")
+        B.all:GetScript("OnEnter")(B.all)
+        return
+    end
+    if busy then return end
+    PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION or 852)
+    for _, bag in ipairs(K.BagList()) do
+        if bag ~= K.KEYS then
+            for slot = 1, (Container("GetContainerNumSlots", bag) or 0) do
+                if Container("GetContainerItemInfo", bag, slot) and Allowed(bag, slot) and Refundable(bag, slot) then
+                    StaticPopup_Show("ACCOUNT_BANK_DEPOSIT_ALL_NO_REFUND_CONFIRM", nil, nil, { bankType = kind.type })
+                    return
+                end
+            end
+        end
+    end
+    Ask("AutoDepositItemsIntoBank", kind.type)
+end
+
+local menu
+local function Settings(b)
+    menu = menu or BankFrame.BankPanel and BankFrame.BankPanel.TabSettingsMenu
+    if RealBags() or not (menu and b.tab) then return end
+    if menu:IsShown() then
+        local same = menu.selectedTabData and menu.selectedTabData.ID == b.tab.ID
+        menu:Hide()
+        if same then return end
+    end
+    menu:SetParent(UIParent)
+    menu:SetFrameStrata("DIALOG")
+    menu:SetClampedToScreen(true)
+    menu:ClearAllPoints()
+    menu:SetPoint("CENTER", B, "CENTER")
+    menu.selectedTabData = b.tab
+    menu:Show()
+end
+
 local function DropItem()
     if not (CursorHasItem and CursorHasItem()) then return end
     for _, tab in ipairs(Tabs(kind.type)) do
@@ -169,13 +208,17 @@ local function Foot()
         end
     end
     local x = K.PAD + 2 + shown * STEP + 8
+    local every = Ask("DoesBankTypeSupportAutoDeposit", kind.type) and #tabs > 0 or false
+    B.all:SetShown(every)
+    B.clean:SetWidth(every and 92 or 124)
     local gold = Ask("DoesBankTypeSupportMoneyTransfer", kind.type) and true or false
     B.gold:SetShown(gold)
     B.cost:SetShown(not gold and canBuy)
     B.gold:SetPoint("LEFT", B, "BOTTOMLEFT", x, K.FOOT / 2)
     B.cost:SetPoint("LEFT", B, "BOTTOMLEFT", x, K.FOOT / 2)
     if gold then
-        B.gold.text:SetText(K.Money(Ask("FetchDepositedMoney", kind.type) or 0, 1))
+        local v = Ask("FetchDepositedMoney", kind.type) or 0
+        B.gold.text:SetText(K.Money(v, 1))
         B.gold:SetWidth(math.max(40, K.Width(B.gold.text) + 8))
     elseif canBuy then
         B.cost:SetText("Next " .. (real and "slot" or "tab") .. "  " .. K.Money(nextTab.tabCost or 0, 1))
@@ -304,7 +347,8 @@ local function SlotEnter(b)
     local size = Container("GetContainerNumSlots", b.tab.ID) or 0
     if RealBags() and size == 0 then return Tip(b, "Empty bag slot", "Drop a bag here to use it.") end
     local free = Container("GetContainerNumFreeSlots", b.tab.ID) or 0
-    Tip(b, not RealBags() and b.tab.name or "Bank bag", free .. " of " .. size .. " slots free")
+    local own = not RealBags()
+    Tip(b, own and b.tab.name or "Bank bag", free .. " of " .. size .. " slots free", own and "Right-click: name, icon and what goes in it" or nil)
     for _, cell in ipairs(B.cells) do
         if cell:IsShown() and cell.item then
             local inside = false
@@ -319,7 +363,8 @@ local function SlotLeave()
     Refresh(true)
 end
 
-local function SlotClick(b)
+local function SlotClick(b, mouse)
+    if mouse == "RightButton" then return Settings(b) end
     if b.tab and RealBags() and kind.box then Container("PickupContainerItem", kind.box, b.n) end
 end
 
@@ -332,6 +377,7 @@ local function BuildFoot()
         b.edge, b.icon = C.Slot(b, SLOT, "ARTWORK")
         b.edge:SetPoint("CENTER")
         b:RegisterForDrag("LeftButton")
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b:SetScript("OnEnter", SlotEnter)
         b:SetScript("OnLeave", SlotLeave)
         b:SetScript("OnClick", SlotClick)
@@ -377,6 +423,13 @@ local function BuildFoot()
         Container("SortBank", kind.type)
     end)
     B.clean:SetPoint("RIGHT", B, "BOTTOMRIGHT", -K.PAD - 2, K.FOOT / 2)
+    B.all = Action(108, "Deposit all", DepositAll)
+    B.all:SetPoint("RIGHT", B.clean, "LEFT", -6, 0)
+    B.all:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    B.all:SetScript("OnEnter", function(b)
+        Tip(b, "Deposit all", "Stores everything this bank accepts.",
+            "Right-click: reagents " .. (GetCVarBool("bankAutoDepositReagents") and "included" or "not included"))
+    end)
     B.clean:SetScript("OnEnter", function(b) Tip(b, "Clean up", "Stacks up and sorts what's in this bank.") end)
 end
 
@@ -425,7 +478,9 @@ local function Build()
         B.edit:ClearFocus()
         B.tall = nil
         B.Top()
+        if menu then menu:Hide() end
         StaticPopup_Hide("GONKASTUI_BANK_REFUND")
+        StaticPopup_Hide("ACCOUNT_BANK_DEPOSIT_ALL_NO_REFUND_CONFIRM")
         for _, n in ipairs({ "CONFIRM_BUY_BANK_TAB", "BANK_MONEY_DEPOSIT", "BANK_MONEY_WITHDRAW" }) do StaticPopup_Hide(n) end
         if open then
             open = false

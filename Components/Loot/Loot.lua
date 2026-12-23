@@ -14,7 +14,9 @@ local COIN = "Interface\\Icons\\INV_Misc_Coin_02"
 local MID, BASE = 960, 893
 local CELL, STEP, PER, RISE = 56, 62, 10, 4
 local GROW, GROW_SPEED = 0.14, 14
-local ENTER, LEAVE = 0.2, 0.6
+local ENTER, LEAVE = 0.2, 0.3
+local CLEAR, BREATH = 0.5, 0.05
+local GLIDE_SPEED, GOING = 16, 0.2
 local AUTO_WAIT, PARADE = 0.6, 1.1
 local COMBAT_LIFT, SETTLE = 240, 0.5
 local LISTEN = 2
@@ -24,7 +26,13 @@ local FEED_STEP, FEED_MAX = 64, 6
 local FEED_AWAY = { x = -10, y = -220 }
 local FEED_CORNERS = { x = -125, y = 0 }
 local STRAP_X, STRAP_H = 28, 44
-local IN, HOLD, OUT = 0.15, 4, 0.8
+local ROLLS = { x = 382, w = 256, h = 100 }
+local ROLLS_BOTTOM = { split = 695, classic = 695, plates = 505, corners = 380 }
+local ROLLS_ROOM = 380
+local ALERTS = { x = 1302, y = 692, w = 300, h = 90 }
+local ALERTS_GAP = 10
+local IN, HOLD, OUT = 0.22, 4, 0.8
+local STAGGER, SLIDE = 0.07, 26
 
 local function Sample(icon, name, kind, quality, count)
     return { icon = "Interface\\Icons\\" .. icon, name = name, kind = kind, count = count or 1, color = C.QUALITY[quality] or GOLD }
@@ -160,6 +168,14 @@ local function Lively(self, dt)
             b.body:SetScale(s)
             b.body:SetPoint("CENTER", b, "CENTER", 0, RISE * b.up / s)
         end
+        if b.going then
+            b.going = b.going - dt
+            if b.going > 0 then b:SetAlpha(b.going / GOING) else b.going = nil b:Hide() end
+        elseif b:IsShown() and (b.x ~= b.toX or b.y ~= b.toY) then
+            local g = math.min(1, dt * GLIDE_SPEED)
+            b.x, b.y = Near(b.x, b.toX, g), Near(b.y, b.toY, g)
+            b:SetPoint("TOP", self.frame, "TOP", b.x, b.y)
+        end
     end
 end
 
@@ -237,12 +253,38 @@ M.Refresh = function(self)
         for i = 1, GetNumLootItems() do list[#list + 1] = Read(i) end
     end
     if #list == 0 then self.keep:Hide() return end
-    self:Fill(list)
+    self:Fill(list, self.same)
 end
 
-M.Fill = function(self, list)
+local function Match(self, list)
+    local bySlot, order, used = {}, {}, {}
+    for _, b in ipairs(self.cells) do
+        if b:IsShown() and not b.going and b.it.slot then bySlot[b.it.slot] = b end
+    end
+    for i, it in ipairs(list) do
+        local b = bySlot[it.slot]
+        if not b then return end
+        order[i], used[b] = b, true
+    end
+    for _, b in ipairs(self.cells) do
+        if not used[b] then
+            order[#order + 1] = b
+            if b:IsShown() and not b.going then
+                b.going, b.over = GOING, false
+                b:EnableMouse(false)
+            end
+        end
+    end
+    self.cells = order
+    return true
+end
+
+M.Fill = function(self, list, same)
     local live = not (self.testing or self.parade)
     local lines = math.ceil(#list / PER)
+    local tall = 41 + lines * STEP + 40
+    same = same and Match(self, list)
+    local shift = same and tall - self.frame:GetHeight() or 0
     for i, it in ipairs(list) do
         local b = Cell(self, i)
         local line = math.ceil(i / PER)
@@ -255,18 +297,31 @@ M.Fill = function(self, list)
         b.icon:SetDesaturated(it.locked and true or false)
         b.edge:SetVertexColor(it.color[1], it.color[2], it.color[3])
         b.count:SetText(it.count > 1 and it.count or "")
+        b.toX, b.toY = (col - (n - 1) / 2) * STEP, -41 - (line - 1) * STEP
+        if same then b.y = b.y - shift else b.x, b.y = b.toX, b.toY end
+        b.going = nil
+        b:SetAlpha(1)
         b:ClearAllPoints()
-        b:SetPoint("TOP", self.frame, "TOP", (col - (n - 1) / 2) * STEP, -41 - (line - 1) * STEP)
+        b:SetPoint("TOP", self.frame, "TOP", b.x, b.y)
         b:Show()
     end
-    for i = #list + 1, #self.cells do self.cells[i]:Hide() end
+    for i = #list + 1, #self.cells do
+        local b = self.cells[i]
+        if same and b.going then
+            b.y = b.y - shift
+            b:SetPoint("TOP", self.frame, "TOP", b.x, b.y)
+        else
+            b.going = nil
+            b:Hide()
+        end
+    end
     self.all:EnableMouse(live)
     self.all:SetShown(not self.parade)
-    self.frame:SetSize(math.min(#list, PER) * STEP, 41 + lines * STEP + 40)
+    self.frame:SetSize(math.min(#list, PER) * STEP, tall)
     if self.parade then Point(self) return end
     local over
     for i = 1, #list do if self.cells[i]:IsMouseOver() then over = self.cells[i] end end
-    local at = over or (self.at and self.at:IsShown() and self.at) or self.cells[1]
+    local at = over or (self.at and self.at:IsShown() and not self.at.going and self.at) or self.cells[1]
     Point(self, at)
     if over then Tip(over) else GameTooltip:Hide() end
 end
@@ -281,17 +336,24 @@ local function Smooth(t) return t * t * (3 - 2 * t) end
 local function Curtain(self)
     local d, f = self.curtain, self.frame
     if self.parade and not self.open and GetTime() >= self.parade then self.parade = nil end
-    local kept = self.keep:IsShown()
+    local kept, fight = self.keep:IsShown(), InCombatLockdown()
     local open = kept or self.parade ~= nil
-    if d.row ~= (open and 1 or 0) then
-        d.row = Toward(d.row, open and 1 or 0, d.dt)
+    local want = kept and self.db.profile.hide and not fight and 1 or 0
+    local row = open and 1 or 0
+    if d.row ~= row and not (open and d.row == 0 and want == 1 and d.v < CLEAR) then
+        d.row = Toward(d.row, row, d.dt)
         f:SetAlpha(Smooth(d.row))
     end
     if not open and d.row == 0 then f:Hide() end
-    local want = kept and self.db.profile.hide and not InCombatLockdown() and 1 or 0
     if d.v == want then
+        d.rest = 0
         if want == 0 and not f:IsShown() then d:Hide() end
         return
+    end
+    if want == 0 and not open and not fight then
+        if d.row > 0 then return end
+        d.rest = d.rest + d.dt
+        if d.rest < BREATH then return end
     end
     d.v = Toward(d.v, want, d.dt)
     local fader = ns:GetModule("Fader", true)
@@ -335,7 +397,7 @@ local function BuildRow(self)
     ns.EscClose(keep)
     if ns.Pad then ns.Pad.Window(f) end
     self.curtain = CreateFrame("Frame")
-    self.curtain.v, self.curtain.row = 0, 0
+    self.curtain.v, self.curtain.row, self.curtain.rest = 0, 0, 0
     self.curtain:Hide()
     self.curtain:SetScript("OnUpdate", function(d, el)
         d.dt = el
@@ -351,11 +413,19 @@ M.ShowRow = function(self)
     self:OpenRow()
 end
 
-M.OpenRow = function(self)
-    self.parade = nil
+local function Settle(self)
+    if self.frame:IsShown() and self.placed ~= self.lift then self.curtain.row = 0 end
+    self.placed = self.lift
     self:Fit()
+end
+
+M.OpenRow = function(self)
+    self.same = self.parade ~= nil
+    self.parade = nil
+    Settle(self)
     self.keep:Show()
     self:Refresh()
+    self.same = true
     if not self.keep:IsShown() then return end
     self:Reveal()
 end
@@ -371,7 +441,7 @@ M.Parade = function(self)
     for i = 1, GetNumLootItems() do list[#list + 1] = Read(i) end
     if #list == 0 then return end
     self.parade = GetTime() + PARADE
-    self:Fit()
+    Settle(self)
     self:Fill(list)
     self:Reveal()
 end
@@ -413,10 +483,12 @@ local function BuildFeed(self)
             local r = self.live[i]
             r.t = r.t + el
             if self.testing then r.t = math.min(r.t, IN) end
-            r.y = r.y + ((n - i) * FEED_STEP - r.y) * math.min(1, el * 14)
-            r:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, r.y)
+            local to = (n - i) * FEED_STEP
+            r.y = r.t > 0 and r.y and r.y + (to - r.y) * math.min(1, el * 14) or to
             local a = r.t < IN and r.t / IN or 1 - (r.t - IN - HOLD) / OUT
-            r:SetAlpha(math.max(0, math.min(1, a)))
+            local soft = Smooth(math.max(0, math.min(1, a)))
+            r:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", r.t < IN and SLIDE * (1 - soft) or 0, r.y)
+            r:SetAlpha(soft)
             if a <= 0 and r.t > IN then
                 table.remove(self.live, i)
                 r:Hide()
@@ -441,14 +513,13 @@ M.Notice = function(self, key, icon, name, count, color)
         if o.key == key and o.t < IN + HOLD then r = o end
     end
     if r then
-        r.count, r.t = r.count + count, IN
+        r.count, r.t = r.count + count, math.min(r.t, IN)
     else
-        if #self.live >= FEED_MAX then
-            r = table.remove(self.live, 1)
-        else
-            r = table.remove(self.spare) or FeedRow(self)
-        end
-        r.key, r.name, r.count, r.t, r.y = key, name, count, 0, 0
+        local n, last = #self.live, self.live[#self.live]
+        for i = 1, n - FEED_MAX + 1 do self.live[i].t = math.max(self.live[i].t, IN + HOLD) end
+        r = table.remove(self.spare) or FeedRow(self)
+        r.key, r.name, r.count, r.y = key, name, count, nil
+        r.t = last and last.t < STAGGER and math.max(last.t - STAGGER, -STAGGER * FEED_MAX) or 0
         self.live[#self.live + 1] = r
         r:SetAlpha(0)
         r:Show()
@@ -558,7 +629,13 @@ EVENTS.LOOT_OPENED = function(self, auto, fromItem)
     elseif sweep or auto == true or auto == 1 then
         self.turn = (self.turn or 0) + 1
         local turn = self.turn
-        C_Timer.After(AUTO_WAIT, function() if turn == self.turn then self:ShowRow() end end)
+        self.moved = GetTime()
+        local function Look()
+            if turn ~= self.turn then return end
+            local left = AUTO_WAIT - (GetTime() - self.moved)
+            if left > 0.01 and not self.full then C_Timer.After(left, Look) else self:ShowRow() end
+        end
+        C_Timer.After(AUTO_WAIT, Look)
         if sweep then
             self:Parade()
             TakeAll()
@@ -586,8 +663,10 @@ EVENTS.BAG_UPDATE_DELAYED = function(self)
     if self.full and self.open and FreeSlots() > 0 then self:SetFull(false) end
 end
 
-EVENTS.LOOT_SLOT_CLEARED = function(self) self.stale = true end
-EVENTS.LOOT_SLOT_CHANGED = EVENTS.LOOT_SLOT_CLEARED
+EVENTS.LOOT_SLOT_CHANGED = function(self) self.stale = true end
+EVENTS.LOOT_SLOT_CLEARED = function(self)
+    self.stale, self.moved = true, GetTime()
+end
 EVENTS.PLAYER_ENTERING_WORLD = function(self) self:Claim() end
 EVENTS.PARTY_LOOT_METHOD_CHANGED = EVENTS.PLAYER_ENTERING_WORLD
 
@@ -601,9 +680,52 @@ EVENTS.PLAYER_MONEY = function(self)
     end
 end
 
+local function Hold(f, place)
+    local placing
+    local function Place()
+        placing = true
+        f:ClearAllPoints()
+        place(f)
+        placing = nil
+    end
+    Place()
+    hooksecurefunc(f, "SetPoint", function()
+        if not placing then Place() end
+    end)
+end
+
+local function BuildAlerts(self)
+    local box = _G.AlertFrame
+    if not box or self.alerts then return end
+    local g = C.Group("GameAlertsGroup", "RIGHT")
+    local a = CreateFrame("Frame", "GonkastUIGameAlerts", g)
+    a:EnableMouse(false)
+    C.Place(a, nil, g, ALERTS)
+    self.alerts = a
+    Hold(box, function() box:SetPoint("TOP", a, "BOTTOM", 0, -ALERTS_GAP) end)
+end
+
+local function BuildRolls(self)
+    local box = _G.GroupLootContainer
+    if not box or self.rolls then return end
+    local g = C.Group("LootRollsGroup", "LEFT")
+    local a = CreateFrame("Frame", "GonkastUILootRolls", g)
+    a:EnableMouse(false)
+    local low = ROLLS_BOTTOM[C.Layout()] or ROLLS_BOTTOM.split
+    C.Place(a, nil, g, { x = ROLLS.x, y = low - ROLLS.h, w = ROLLS.w, h = ROLLS.h })
+    self.rolls = a
+    Hold(box, function()
+        local top, bottom = C.Root():GetTop(), a:GetBottom()
+        local edge = top and bottom and top - bottom < ROLLS_ROOM and "TOP" or "BOTTOM"
+        box:SetPoint(edge, a, edge, 0, 0)
+    end)
+end
+
 M.OnEnable = function(self)
     BuildRow(self)
     BuildFeed(self)
+    BuildRolls(self)
+    BuildAlerts(self)
     self:Fit()
     local f = CreateFrame("Frame")
     for e in pairs(EVENTS) do pcall(f.RegisterEvent, f, e) end

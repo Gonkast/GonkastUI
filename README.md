@@ -148,7 +148,9 @@ Works with Action Combat Mode (the `CombatMode` addon) with nothing to set up:
 2. Write what happened on the first line, press Select all and then Ctrl+C.
 3. Paste it in a [new issue](https://github.com/Gonkast/GonkastUI/issues). A screenshot helps.
 
-The text has the GonkastUI and game versions, your layout, class and level, the addons you have on and the last GonkastUI errors. Your character and realm names are left out, and nothing is sent on its own.
+The text has the GonkastUI and game versions, your layout, class and level, the addons you have on, how much time and memory GonkastUI uses and its last errors. Your character and realm names are left out, and nothing is sent on its own.
+
+If the game feels slow, open the report right when it happens: the *now* numbers are from the last moments before you opened it.
 
 To go back to the game's own interface, disable GonkastUI in the AddOns list. To turn off a single part, use `/gui off <module>` and `/reload`.
 

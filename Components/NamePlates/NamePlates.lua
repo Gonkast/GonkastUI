@@ -125,10 +125,10 @@ local function Build(nameplate)
     f.classBox = { x = he.x + he.w + cgap - ck * 0.2, y = he.y + he.h / 2 - ck / 2, w = ck, h = ck }
     f.class:Hide()
     f.quest = CreateFrame("Frame", nil, f)
-    f.quest:SetIgnoreParentAlpha(true)
     f.quest.box = { x = he.x - QUEST_SIZE - 1, y = he.y + (he.h - QUEST_SIZE) / 2, w = QUEST_SIZE, h = QUEST_SIZE }
     f.quest.icon = f.quest:CreateTexture(nil, "OVERLAY")
-    f.quest.icon:SetAllPoints(f.quest)
+    f.quest.icon:SetSize(QUEST_SIZE, QUEST_SIZE)
+    f.quest.icon:SetPoint("CENTER", f.quest, "CENTER", 0, 0)
     f.quest.icon:SetTexture(C.STATUS_ICONS.quest)
     C.IconShadow(f.quest, f.quest.icon)
     f.quest:Hide()
@@ -474,9 +474,11 @@ local function UpdateNameOnly(f)
 end
 
 UpdateQuiet = function(f)
+    local quiet = f ~= covered and f.nameOnly and not API.SafeBool(UnitIsPlayer, f.unit)
+    f.quest:SetIgnoreParentAlpha(quiet and true or false)
     if f == covered then
         f:SetAlpha(0)
-    elseif f.nameOnly and not API.SafeBool(UnitIsPlayer, f.unit) then
+    elseif quiet then
         local on = API.SafeBool(UnitIsUnit, f.unit, "target") or API.SafeBool(UnitIsUnit, f.unit, "softinteract")
         f:SetAlpha(on and 1 or 0)
     else

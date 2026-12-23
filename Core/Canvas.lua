@@ -8,7 +8,7 @@ local MEDIA = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
 C.WINDOW_SHADOW = MEDIA .. "FX\\tooltip_shadow.tga"
 C.RAID_ICONS = ns.Icons.RaidTargets
 local ROUND = { disc = 104 / 128, seal = 0.96, spread = 0.9231 }
-local HEX = { disc = 97 / 128, seal = 0.96, spread = 0.3 }
+local HEX = { disc = 97 / 128, seal = 0.96, spread = 0.45 }
 C.IconStyle = function() return "hex" end
 C.CoinFile = function(name)
     if C.IconStyle() ~= "classic" then return ns.Icons.Coins[name] end

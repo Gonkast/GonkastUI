@@ -42,6 +42,8 @@ E.Keep = Keep
 E.Attach = function(store, version)
     local saved = type(store.errors) == "table" and store.errors or nil
     if not saved or saved.version ~= version or type(saved.list) ~= "table" then saved = { version = version, list = {} } end
+    saved.since = saved.since or time()
+    E.since = saved.since
     for _, e in ipairs(saved.list) do e.old = true end
     for _, e in ipairs(E.list) do saved.list[#saved.list + 1] = e end
     while #saved.list > MAX do table.remove(saved.list, 1) end
@@ -56,7 +58,8 @@ E.Get = function()
     for i = #db, 1, -1 do
         local e = db[i]
         local message, stack = Plain(e.message), Plain(e.stack)
-        if message and (Ours(message) or Ours(stack) or message:find("'" .. Addon .. "'", 1, true)) then
+        local past = E.since and type(e.time) == "number" and e.time < E.since
+        if message and not past and (Ours(message) or Ours(stack) or message:find("'" .. Addon .. "'", 1, true)) then
             table.insert(out, 1, { message = message, stack = stack and Short(stack), n = e.counter, old = e.session ~= now })
             if #out == MAX then break end
         end

@@ -90,6 +90,30 @@ local function AddOns()
     return #out, #out > 0 and table.concat(out, ", ") or "none"
 end
 
+local function Speed(out)
+    local fps = Ask(GetFramerate) or 0
+    out[#out + 1] = ("Performance: %d FPS"):format(fps + 0.5)
+    local prof, kinds = C_AddOnProfiler, Enum and Enum.AddOnProfilerMetric
+    if prof and kinds and Ask(prof.IsEnabled) then
+        local function Mine(kind) return kinds[kind] and Ask(prof.GetAddOnMetric, Addon, kinds[kind]) or 0 end
+        local function All(kind) return kinds[kind] and Ask(prof.GetOverallMetric, kinds[kind]) or 0 end
+        local now = Mine("RecentAverageTime")
+        out[#out + 1] = ("  GonkastUI: %.2f ms per frame now (%.1f%% of the frame), %.2f average, %.1f peak"):format(now,
+            now * fps / 10, Mine("SessionAverageTime"), Mine("PeakTime"))
+        out[#out + 1] = ("  Slow frames by GonkastUI: %d over 5 ms, %d over 10 ms, %d over 50 ms"):format(
+            Mine("CountTimeOver5Ms"), Mine("CountTimeOver10Ms"), Mine("CountTimeOver50Ms"))
+        out[#out + 1] = ("  All addons: %.2f ms per frame now, %.2f average"):format(All("RecentAverageTime"), All("SessionAverageTime"))
+        local top = {}
+        for _, r in ipairs(Ask(prof.GetTopKAddOnsForMetric, kinds.RecentAverageTime, 5) or {}) do
+            top[#top + 1] = ("%s %.2f"):format(r.addOnName, r.metricValue)
+        end
+        if #top > 0 then out[#out + 1] = "  Busiest now: " .. table.concat(top, ", ") end
+    end
+    Ask(UpdateAddOnMemoryUsage)
+    local kb = Ask(GetAddOnMemoryUsage, Addon)
+    if kb then out[#out + 1] = ("  Memory: %.1f MB"):format(kb / 1024) end
+end
+
 R.Text = function()
     local p = ns.db.profile
     local cast = ns:GetModule("CastBar", true)
@@ -106,9 +130,11 @@ R.Text = function()
         "Moved: " .. Moved(),
         "Modules off: " .. Off(),
         "",
-        ("Addons (%d): %s"):format(count, addons),
-        "",
     }
+    Speed(out)
+    out[#out + 1] = ""
+    out[#out + 1] = ("Addons (%d): %s"):format(count, addons)
+    out[#out + 1] = ""
     local list = ns.Errors.Get()
     out[#out + 1] = #list > 0 and ("Errors (%d):"):format(#list) or "Errors: none"
     for i = #list, 1, -1 do

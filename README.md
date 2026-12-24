@@ -72,6 +72,7 @@ You can keep every ConsolePort module enabled. The GonkastUI bar stays and Conso
 ## Nameplates
 
 - Your debuffs sit over the enemy's name, its buffs on the left, and crowd control bigger on the right, with the time left in the middle of each icon. They show on every enemy.
+- Enemy casts show under the health bar with their icon, name and time: gold can be interrupted, gray with a shield cannot. *Enemy cast bars* changes it to a thin line or turns it off.
 - Make the whole nameplate smaller or bigger, from 70% to 150%, and choose the space between nameplates.
 - GonkastUI turns on the game's nameplate stacking once, so they overlap less. You can turn it off.
 

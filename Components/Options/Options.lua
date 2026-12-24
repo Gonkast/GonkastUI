@@ -1154,6 +1154,11 @@ local function BuildPlates(self, page, col)
             function() return p.spacing or "normal" end,
             function(v) if np:IsEnabled() then np:SetSpacing(v) else p.spacing = v end end)), function() return np.Stacking() end)
     end
+    if np.SetCastStyle then
+        col.Add(Radio(self, page, "Enemy cast bars", { "bar", "line", "off" }, { bar = "With icon", line = "Thin line", off = "Off" },
+            function() return p.castBar or "bar" end,
+            function(v) if np:IsEnabled() then np:SetCastStyle(v) else p.castBar = v end end))
+    end
     aura("plateDebuffs", "Your debuffs on enemies", "Over the name")
     aura("plateControl", "Crowd control on enemies", "Bigger, on the right")
     aura("plateBuffs", "Enemy buffs", "On the left: the ones you can steal, or that matter")

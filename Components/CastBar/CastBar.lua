@@ -261,7 +261,7 @@ local function FlashInterrupted(c)
     c.duration = nil
     c.flashing = FLASH_TIME
     SetLocked(c, false)
-    if M.OverHealth() and not c.alone then return Stop(c) end
+    if not c.alone and M.OverHealth() then return Stop(c) end
     C.SetFillColor(c.bar, INTERRUPTED_COLOR[1], INTERRUPTED_COLOR[2], INTERRUPTED_COLOR[3])
     c.bar:SetMinMaxValues(0, 1)
     c.bar:SetValue(1)
@@ -294,6 +294,13 @@ local function TimeTick(c, elapsed)
     end
 end
 
+local function Tone(c, ni)
+    local tex = c.bar.art or c.bar:GetStatusBarTexture()
+    if not (tex and tex.SetVertexColorFromBoolean) then return end
+    local u, n = UNINTERRUPTIBLE, c.color
+    pcall(tex.SetVertexColorFromBoolean, tex, ni, CreateColor(C.FillColor(u[1], u[2], u[3])), CreateColor(C.FillColor(n[1], n[2], n[3])))
+end
+
 local function Start(c)
     local unit = c.unit
     local ok = pcall(function()
@@ -310,6 +317,7 @@ local function Start(c)
         local col = ni and UNINTERRUPTIBLE or c.color
         C.SetFillColor(c.bar, col[1], col[2], col[3])
         SetLocked(c, notInterruptible)
+        if c.tone and API.IsSecret(notInterruptible) then Tone(c, notInterruptible) end
         c.flashing = nil
         c:SetAlpha(1)
         c.channel = channel
@@ -382,27 +390,35 @@ local START = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = true
 local STOP = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_FAILED = true,
     UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_EMPOWER_STOP = true }
 
+local function OnCastEvent(c, event)
+    if START[event] then Start(c)
+    elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+        if not c.flashing then FlashInterrupted(c) end
+    elseif STOP[event] and not c.flashing then
+        Start(c)
+    end
+end
+
 local function Watch(c)
     local f = CreateFrame("Frame")
     for ev in pairs(START) do pcall(f.RegisterUnitEvent, f, ev, c.unit) end
     for ev in pairs(STOP) do pcall(f.RegisterUnitEvent, f, ev, c.unit) end
-    f:SetScript("OnEvent", function(_, event)
-        if START[event] then Start(c)
-        elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
-            if not c.flashing then FlashInterrupted(c) end
-        elseif STOP[event] and not c.flashing then
-            Start(c)
-        end
-    end)
+    f:SetScript("OnEvent", function(_, event) OnCastEvent(c, event) end)
     return f
+end
+
+M.Adopt = function(c)
+    c.alone = true
+    c.Start = function() Start(c) end
+    c.Stop = function() Stop(c) end
+    c.Event = function(event) OnCastEvent(c, event) end
+    return c
 end
 
 M.BuildAlone = function(parent, name, unit)
     local c = Build(parent, name, unit)
     if not c then return end
-    c.alone = true
-    c.Start = function() Start(c) end
-    c.Stop = function() Stop(c) end
+    M.Adopt(c)
     if unit then Watch(c) end
     return c
 end

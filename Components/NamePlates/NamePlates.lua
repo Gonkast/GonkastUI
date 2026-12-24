@@ -3,7 +3,7 @@ local _, ns = ...
 local M = ns:NewModule("NamePlates")
 M.label = "Nameplates"
 M.standDowns = { "MyCustomFrames", "Plater", "Platynator", "EllesmereUINameplates", "Kui_Nameplates", "TidyPlates_ThreatPlates" }
-M.defaults = { profile = { friendlyNameOnly = true, plateDebuffs = true, plateControl = true, plateBuffs = true, aurasTargetOnly = false, threat = true, spacing = "normal", size = 1 } }
+M.defaults = { profile = { friendlyNameOnly = true, plateDebuffs = true, plateControl = true, plateBuffs = true, aurasTargetOnly = false, threat = true, spacing = "normal", size = 1, castBar = "bar" } }
 
 local C = ns.Canvas
 local API = ns.API
@@ -345,6 +345,7 @@ local function Fit(f, left, right)
         x0 = math.min(he.x - Margin("side"), left or he.x)
         x1 = math.max(he.x + he.w + Margin("side"), right or 0)
         y0, y1 = he.y - NAME_H - Margin("top"), he.y + he.h + Margin("bottom")
+        if f.castBottom then y1 = math.max(y1, f.castBottom + SPACING.close.bottom) end
     end
     if b.x0 == x0 and b.y0 == y0 and b.x1 == x1 and b.y1 == y1 then return end
     b.x0, b.y0, b.x1, b.y1 = x0, y0, x1, y1
@@ -385,6 +386,10 @@ Sides = function(f)
     Fit(f, left, right)
     if f.auras and f.aurasShown then f.auras.Place(left, right) end
 end
+
+M.Sides = function(f) Sides(f) end
+M.IsCovered = function(f) return f == covered end
+M.plates = plates
 
 local function UpdateRaid(f)
     C.PaintRaidMark(f.raid, f.unit)
@@ -622,6 +627,7 @@ local function UpdateAll(f)
         UpdateQuiet(f)
         UpdateAuras(f)
         UpdateThreat(f)
+        M.SyncCast(f)
         return
     end
     UpdateQuiet(f)
@@ -633,6 +639,7 @@ local function UpdateAll(f)
     UpdateClass(f)
     UpdateAuras(f)
     UpdateThreat(f)
+    M.SyncCast(f)
 end
 
 local function Added(unit)
@@ -663,6 +670,7 @@ local function Removed(unit)
     f.unit, f.isTarget = nil, false
     UpdateAuras(f)
     UpdateThreat(f)
+    M.SyncCast(f)
     f:Hide()
     if f.pad then f.pad:Hide() end
     Crowd()
@@ -811,7 +819,7 @@ M.Cover = function(self, f)
     local old = covered
     covered = f
     for _, p in ipairs({ old or false, f or false }) do
-        if p and p.unit then UpdateQuiet(p) UpdateAuras(p) QuestMark(p) end
+        if p and p.unit then UpdateQuiet(p) UpdateAuras(p) QuestMark(p) M.SyncCast(p) end
     end
     RefreshBadge()
 end
@@ -915,6 +923,7 @@ M.OnEnable = function(self)
     health = C.Get("nameplate-health")
     if not health then return end
 
+    self:StartCasts()
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED",
                          "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FACTION", "UNIT_CLASSIFICATION_CHANGED",

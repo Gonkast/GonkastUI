@@ -10,7 +10,7 @@ Six skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mo
 
 | Command | What it does |
 |---|---|
-| `/gui` or `/gui options` | Opens the options panel: click a piece of the small screen to change it, or search an option by name. It also has a key binding in Options > Keybindings > AddOns, and an entry in the addon compartment by the minimap (click: options, right-click: Edit Mode) |
+| `/gui` or `/gui options` | Opens the options panel: click what you want to change on the small screen, switch it to *Windows* for the bags, the character and the rest, or search an option by name. It also has a key binding in Options > Keybindings > AddOns, and an entry in the addon compartment by the minimap (click: options, right-click: Edit Mode) |
 | `/gui welcome` | The welcome window: choose the layout, the action bar and the cast bar, turn features on or off, and see the controls with your own keys. It opens on its own the first time; also in Options > Layout |
 | `/gui edit` | Edit Mode: drag the HUD pieces and resize them with the mouse wheel. `/gui edit reset` puts them back in place and size. Also in Options > Layout |
 | `/gui report` | Opens a text to copy when something does not work (see Report a problem) |
@@ -83,16 +83,16 @@ All of it is in `/gui`, Nameplates. The buffs and debuffs next to your frame and
 - **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it. In Retail, right-click a bank tab to change its name, its icon and what it stores, with a Deposit all button.
 - **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. You can also drag an item to your bags. Show filters by class or specialization. The round button repairs everything; right-click it to repair a single item, or Shift-click to pay with guild funds. What you sell shows beside it and one click gets it back.
 - **Mail**: your letters on the left, the one you are reading on the right. Click a small item to take it without opening the letter, right-click a letter to take everything in it. The medallion takes all mail, except letters you have to pay for. In Send, right-click items in your bags to attach them; your characters, friends and recent names are one click away. Steps aside if Postal or TradeSkillMaster is on.
-- **Character**: your gear in a circle around your character. Turn the mouse wheel over the character to zoom in on the face, drag to rotate. The ring behind fills with your experience, in your class color. Click a piece to see its stats and what else in your bags fits there, with an Equip button; right-click still uses it. Show all lists every attribute. Hover one of those pieces to see what you gain and lose, or click it to try it on. A green arrow marks a slot with something better in your bags, a small bar shows wear, and a red dot means an empty socket or, at max level, a missing enchant. Titles & sets changes your equipment set or title (so does a click on your name) and opens the game's own panel. Needs Bags. There are three more looks: Classic, a narrow window with your gear in two columns, where clicking a piece opens its details at the side; Honeycomb, a framed hall with your attributes on the left and the chosen piece on the right, and Hexagon ring, with your gear in hexagons around you and a tall card. Choose one in `/gui`, under Map, quests & bags.
+- **Character**: your gear in a circle around your character. Turn the mouse wheel over the character to zoom in on the face, drag to rotate. The ring behind fills with your experience, in your class color. Click a piece to see its stats and what else in your bags fits there, with an Equip button; right-click still uses it. Show all lists every attribute. Hover one of those pieces to see what you gain and lose, or click it to try it on. A green arrow marks a slot with something better in your bags, a small bar shows wear, and a red dot means an empty socket or, at max level, a missing enchant. Titles & sets changes your equipment set or title (so does a click on your name) and opens the game's own panel. Needs Bags. There are three more looks: Classic, a narrow window with your gear in two columns, where clicking a piece opens its details at the side; Honeycomb, a framed hall with your attributes on the left and the chosen piece on the right, and Hexagon ring, with your gear in hexagons around you and a tall card. Choose one in `/gui`, Character.
 
-Each one can be turned off in `/gui`, Map, quests & bags. Both need the Bags module.
+Each one can be turned off in `/gui`: Character on its own page, the rest in Bags & windows. They need the Bags module.
 
 ## Loot
 
 - **Row**: what the enemy drops, in a row above your action bar. Click an item to take it, or Take all; Escape closes it. The rest of the interface hides while you loot, except in combat: there, everything is taken at once and the row shows what you got for a moment, then closes by itself; it stays only if something is left (it can be turned off).
 - **Notices**: what you pick up shows on the right and fades away.
 
-Group loot rolls show left of the center as cards with the time left and Need, Greed or Transmog, and Pass; drag Loot rolls in `/gui edit` to move them. With the Need addon on, Need draws them; if you choose our cards, they show Need's results: how many picked what, who won, and everyone's rolls when you point at the item. Choose between the cards, Need and the game's own windows in Options, Loot, Loot rolls. What you win shows once, with the loot notices. Achievements and the game's other alerts show right of the center and move with Achievements and alerts.
+Group loot rolls show left of the center as cards with the time left and Need, Greed or Transmog, and Pass; drag Loot rolls in `/gui edit` to move them. With the Need addon on, Need draws them; if you choose our cards, they show Need's results: how many picked what, who won, and everyone's rolls when you point at the item. Choose between the cards, Need and the game's own windows in `/gui`, Loot & dialogue, Notices & rolls. What you win shows once, with the loot notices. Achievements and the game's other alerts show right of the center and move with Achievements and alerts.
 
 The row and the notices can be turned off, and have their own size, in `/gui`, Loot & dialogue. With the game's Auto loot on, the row only shows what did not fit in your bags. `/gui test loot` shows both with made-up items.
 
@@ -125,7 +125,7 @@ The map fills the window under a thin strip with the path, the zone name in the 
 - The coordinates of your character and the cursor are at the bottom left.
 - If you use Titanview, its drag bar and lock keep working. Its coordinates and its resize corner give way to these.
 
-Turn it off in `/gui`, Map, quests & bags, to get the game's own map window back.
+Turn it off in `/gui`, Bags & windows, to get the game's own map window back.
 
 ## Map addons (Forever)
 
@@ -140,7 +140,7 @@ With Questie on, the GonkastUI tracker shows every quest Questie tracks, with it
 - Right-click opens Questie's menu: focus, show on map, share, link, untrack, abandon and more.
 - With TomTom, Ctrl-click points its arrow there.
 
-In `/gui`, Map, quests & bags, Quest tracker, you can turn this off or put the nearest quests first. The same page has a *Background* slider: a soft shade behind your quests, with or without Questie.
+In `/gui`, Minimap & quests, Quest tracker, you can turn this off or put the nearest quests first. The same page has a *Background* slider: a soft shade behind your quests, with or without Questie.
 
 ## Action Combat Mode
 
@@ -170,14 +170,14 @@ GonkastUI would not exist without the work of other authors. Thank you all.
 
 ### Addons it is based on
 
-* [AzeriteUI](https://github.com/GoldpawsStuff/AzeriteUI5) by Daniel Troko and Lars Norberg: the module architecture, HUD techniques and visual language GonkastUI is built on, including the combat, elite, rare and boss badges (`Media/Icons/Emblems`), used with their permission. Wouldn't exist without it.
+* [AzeriteUI](https://github.com/GoldpawsStuff/AzeriteUI5) by Daniel Troko and Lars Norberg: the module architecture, HUD techniques and visual language GonkastUI is built on. Wouldn't exist without it.
 * [AzeriteUI JuNNeZ Edition](https://github.com/JuNNeZ/AzeriteUI5-JuNNeZ-Edition) by JuNNeZ: the Midnight-compatible fork GonkastUI was first built on. `Core/Private.lua` is based on its code (MIT, (c) 2026 Lars Norberg and Jonas "JuNNeZ" Andersen).
 
 | Addon | Authors | What GonkastUI takes from it |
 |---|---|---|
 | [Glass](https://github.com/mixxorz/Glass) and Glass Forever | Mitchel Cabuloy (mixxorz) and Nelson Abrantes (Rethz) | The chat engine, adapted. MIT: `Components/Chat/Glass/LICENSE` |
 | [Bartender4](https://github.com/Nevcairiel/Bartender4) | Hendrik "nevcairiel" Leppkes | Action bars: paging by form or vehicle, pet bar, extra button and how to hide Blizzard's bars |
-| MyCustomFrames | Gonkast | The previous addon: secret values, nameplates, cast bars, experience wheel and icons |
+| MyCustomFrames | Gonkast | The previous addon: secret values, nameplates, cast bars and experience wheel |
 
 ### Ideas and techniques
 

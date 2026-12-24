@@ -110,8 +110,8 @@ local function BuildLine(f, cb)
     top:SetAllPoints(c)
     top:SetFrameLevel(bar:GetFrameLevel() + 2)
     local lock = top:CreateTexture(nil, "OVERLAY")
-    if C.ApplyTexture(lock, "roles/role_tank") then
-        lock:SetSize(14, 14)
+    if C.ApplyTexture(lock, "icon/role_tank") then
+        lock:SetSize(18, 18)
         lock:SetPoint("CENTER", bar, "LEFT", 0, 0)
         lock:Hide()
         c.lock = lock

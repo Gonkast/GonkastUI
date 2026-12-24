@@ -452,7 +452,7 @@ end
 
 local function Build()
     V = K.Window("GonkastUIMerchantFrame", W, TOP + LIST + GAP_SHOW + K.STRIP + K.STRIP_Y)
-    K.Header(V, "Merchant", "Interface\\Icons\\INV_Misc_Coin_01", function(pt) M.db.profile.point = pt end, function(q)
+    K.Header(V, "Merchant", ns.Icons.merchant, function(pt) M.db.profile.point = pt end, function(q)
         query = q
         V.Top()
         Refresh()
@@ -518,8 +518,6 @@ local function Build()
 
     local r = K.Medal(V, back, "repair")
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    r.icon:SetSize(34, 34)
-    C.ApplyTexture(r.icon, "micromenu/02_crossed_hammers")
     r.cost = 0
     r:SetScript("OnClick", Repair)
     r:SetScript("OnEnter", RepairTip)

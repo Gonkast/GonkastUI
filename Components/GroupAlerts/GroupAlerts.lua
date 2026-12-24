@@ -9,7 +9,7 @@ local C = ns.Canvas
 local API = ns.API
 
 local RAID_ICONS = C.RAID_ICONS
-local STATUS = C.STATUS_ICONS
+local STATUS = ns.Icons
 local READY_HOLD = 8
 local PARTY = { mark = { 14, -6, 24 }, status = 34, auras = { 26, 2, -6, -4 } }
 local RAID = { mark = { 3, -5, 15 }, status = 19, auras = { 16, 1, -18, -4 } }
@@ -38,7 +38,7 @@ local function Summon(unit)
     if not (S and K and API.SafeBool(S.HasIncomingSummon, unit)) then return end
     local ok, s = pcall(S.IncomingSummonStatus, unit)
     if not (ok and API.IsSafeNumber(s)) then return end
-    return s == K.Pending and "summon" or s == K.Accepted and "summonYes" or s == K.Declined and "summonNo" or nil
+    return s == K.Pending and "summon" or s == K.Accepted and "summon_yes" or s == K.Declined and "summon_no" or nil
 end
 
 local function ShowStatus(u, state)

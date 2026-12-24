@@ -19,20 +19,19 @@ local B = { offset = 0, view = {}, blocks = {} }
 M.parts = B
 local view, blocks = B.view, B.blocks
 
-local PATH = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
-local FX = PATH .. "Icons\\Bags\\"
+local ICONS = ns.Icons
 
 local QUALITY = C.QUALITY
 
 local GROUPS = {
-    { key = "new", label = "New", icon = "Interface\\Icons\\INV_Misc_Gift_02" },
-    { key = "fav", label = "Favorites", icon = FX .. "bag_fav" },
-    { key = "quest", label = "Quest", icon = "Interface\\Icons\\INV_Misc_Book_08" },
-    { key = "equip", label = "Equipment", icon = "Interface\\Icons\\INV_Sword_04" },
-    { key = "use", label = "Consumables", icon = "Interface\\Icons\\INV_Potion_51" },
-    { key = "trade", label = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing" },
-    { key = "misc", label = "Other", icon = "Interface\\Icons\\INV_Misc_Gear_01" },
-    { key = "junk", label = "Junk", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+    { key = "new", label = "New", icon = ICONS.new },
+    { key = "fav", label = "Favorites", icon = ICONS.favorites },
+    { key = "quest", label = "Quest", icon = ICONS.questitems },
+    { key = "equip", label = "Equipment", icon = ICONS.equipment },
+    { key = "use", label = "Consumables", icon = ICONS.consumables },
+    { key = "trade", label = "Professions", icon = ICONS.trade },
+    { key = "misc", label = "Other", icon = ICONS.misc },
+    { key = "junk", label = "Junk", icon = ICONS.junk },
 }
 local CLASS_GROUP = {
     [0] = "use", [2] = "equip", [3] = "trade", [4] = "equip", [5] = "trade", [6] = "equip",
@@ -41,7 +40,7 @@ local CLASS_GROUP = {
 local GROUP_ORDER = {}
 for i, g in ipairs(GROUPS) do GROUP_ORDER[g.key] = i end
 
-local TABS = { { key = "all", label = "All items", icon = "Interface\\Icons\\INV_Misc_Bag_08" }, GROUPS[2], GROUPS[1] }
+local TABS = { { key = "all", label = "All items", icon = ICONS.bags }, GROUPS[2], GROUPS[1] }
 for i = 3, #GROUPS do TABS[#TABS + 1] = GROUPS[i] end
 
 local items = {}
@@ -405,11 +404,9 @@ local function Filter()
 end
 
 local COIN = { { 10000, "Gold" }, { 100, "Silver" }, { 1, "Copper" } }
-local function CoinFile(kind)
-    return C.CoinFile(kind:lower()) or "Interface\\MoneyFrame\\UI-" .. kind .. "Icon"
-end
+local function CoinFile(kind) return ICONS[kind:lower()] end
 local function CoinIcon(kind)
-    return "|T" .. CoinFile(kind) .. (C.CoinFile("gold") and ":14:14:2:0|t" or ":12:12:2:0|t")
+    return "|T" .. CoinFile(kind) .. ":17:17:1:0|t"
 end
 local function Money(v, max)
     v = math.floor(v or 0)
@@ -427,7 +424,7 @@ end
 local function Settled() return settled end
 
 for name, v in pairs({
-    FX = FX, QUALITY = QUALITY, TABS = TABS, items = items, fresh = fresh, KEYS = KEYS, Call = Call,
+    QUALITY = QUALITY, TABS = TABS, items = items, fresh = fresh, KEYS = KEYS, Call = Call,
     ItemInfo = ItemInfo, ItemInstant = ItemInstant, redCache = redCache, SLOTS = SLOTS, LinkLevel = LinkLevel,
     IsFavorite = IsFavorite, BagList = BagList, Slots = Slots, known = known, ReadItem = ReadItem,
     Collect = Collect, tally = tally, Arrivals = Arrivals, Settle = Settle, Scan = Scan, Worth = Worth,

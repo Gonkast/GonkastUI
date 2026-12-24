@@ -213,11 +213,9 @@ local function Build(group, name, unit)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         c.icon = icon
         local lock = layer:CreateTexture(nil, "OVERLAY", nil, 3)
-        if C.ApplyTexture(lock, "roles/role_tank") then
-            local k = C.RoundIcons() and 18 or 15
-            lock:SetSize(k, k)
+        if C.ApplyTexture(lock, "icon/role_tank") then
+            lock:SetSize(20, 20)
             lock:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 3, -3)
-            if k == 15 then lock:SetVertexColor(0.84, 0.88, 0.96) end
             lock:Hide()
             c.lock = lock
         end

@@ -7,7 +7,7 @@ ns.ActionBarKit = Kit
 
 Kit.EXIT_BUTTON = {
     func = function() if VehicleExit then VehicleExit() end end,
-    texture = "Interface\\Vehicles\\UI-Vehicles-Button-Exit-Up",
+    texture = ns.Icons.exit,
     tooltip = LEAVE_VEHICLE,
 }
 

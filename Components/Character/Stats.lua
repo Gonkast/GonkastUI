@@ -9,7 +9,6 @@ local STAT_Y, FULL_Y, STAT_H = 512, 194, 22
 local PRIORITY = { "STRENGTH", "AGILITY", "STAMINA", "INTELLECT", "SPIRIT", "ARMOR", "ATTACK_AP", "RANGED_ATTACK_AP", "SPELLPOWER",
     "CRITCHANCE", "HASTE", "MASTERY", "VERSATILITY", "HITCHANCE", "DODGE", "PARRY", "BLOCK", "DEFENSE" }
 local BRIEF = { ATTACK_AP = "Attack", RANGED_ATTACK_AP = "Ranged", CRITCHANCE = "Critical", SPELLPOWER = "Spells", HITCHANCE = "Hit" }
-local HEX = "Interface\\AddOns\\GonkastUI\\Media\\Icons\\Hex\\"
 local HEAD_H, HEAD_ICON, HEAD_GAP, ROW_MIN, ROW_MAX = 28, 26, 6, 15, 22
 local GROUPS = {
     { name = "Attack", icon = "combat", "MAINHAND_DAMAGE", "OFFHAND_DAMAGE", "RANGED_DAMAGE", "ATTACK_AP", "RANGED_ATTACK_AP", "CRITCHANCE", "HITCHANCE",
@@ -134,7 +133,7 @@ local function GroupHead(V, kit, g)
     local icon = h:CreateTexture(nil, "ARTWORK")
     icon:SetSize(HEAD_ICON, HEAD_ICON)
     icon:SetPoint("LEFT", h, "LEFT", -2, 0)
-    icon:SetTexture(HEX .. GROUPS[g].icon .. ".tga", nil, nil, "TRILINEAR")
+    icon:SetTexture(ns.Icons[GROUPS[g].icon], nil, nil, "TRILINEAR")
     C.IconShadow(h, icon, "BORDER")
     h.text = kit.Text(h, 14, "title")
     h.text:SetPoint("LEFT", icon, "RIGHT", 5, 0)

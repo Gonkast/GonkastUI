@@ -342,7 +342,7 @@ local function DropItem()
 end
 
 local function BuildHeader()
-    Kit.Header(F, "Bags", "Interface\\Icons\\INV_Misc_Bag_08", function(pt) M.db.profile.point = pt end, function(query)
+    Kit.Header(F, "Bags", ns.Icons.bags, function(pt) M.db.profile.point = pt end, function(query)
         M.query = query
         if IsGrid() then M.seek = true else B.offset = 0 end
         Refresh(true)
@@ -380,7 +380,7 @@ local function BuildTabs()
         edge:SetPoint("CENTER", b, "LEFT", TAB / 2, 0)
         EdgeColor(edge)
         icon:SetSize(side, side)
-        icon:SetTexture(t.icon)
+        C.SetIcon(icon, t.icon)
         C.InnerShadow(b, frame, FRAME, "ARTWORK", 3)
         local hl = b:CreateTexture(nil, "HIGHLIGHT")
         hl:SetSize(side, side)
@@ -618,7 +618,6 @@ local function BuildFooter()
     BuildBagBar()
     BuildViews()
     local act = Kit.Medal(F, F.strip, "clean")
-    act.icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
     act:SetScript("OnClick", function(b)
         if b.sell then return SellJunk() end
         if InCombatLockdown() then

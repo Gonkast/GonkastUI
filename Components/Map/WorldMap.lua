@@ -498,13 +498,16 @@ local function BuildGrip()
     local g = CreateFrame("Button", nil, map)
     g:SetFrameStrata("HIGH")
     g:SetFrameLevel(front + 20)
-    g:SetSize(18, 18)
+    g:SetSize(20, 20)
     g:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", -2, 2)
-    for i, state in ipairs({ "Up", "Highlight" }) do
-        local t = g:CreateTexture(nil, i == 1 and "ARTWORK" or "HIGHLIGHT")
+    for _, layer in ipairs({ "ARTWORK", "HIGHLIGHT" }) do
+        local t = g:CreateTexture(nil, layer)
         t:SetAllPoints(g)
-        t:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-" .. state)
-        t:SetVertexColor(1, 0.8, 0.45)
+        t:SetTexture(ns.Icons.grip)
+        if layer == "HIGHLIGHT" then
+            t:SetBlendMode("ADD")
+            t:SetAlpha(0.4)
+        end
     end
     local x0, y0, h0, moved
     local function Stop()

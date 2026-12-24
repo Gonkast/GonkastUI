@@ -6,39 +6,41 @@ ns.Canvas = C
 local SHADOW_OFFSET = 2
 local MEDIA = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
 C.WINDOW_SHADOW = MEDIA .. "FX\\tooltip_shadow.tga"
-C.RAID_ICONS = ns.Icons.RaidTargets
-local ROUND = { disc = 104 / 128, seal = 0.96, spread = 0.9231 }
-local HEX = { disc = 97 / 128, seal = 0.96, spread = 0.45 }
-C.IconStyle = function() return "hex" end
-C.CoinFile = function(name)
-    if C.IconStyle() ~= "classic" then return ns.Icons.Coins[name] end
-end
-C.HexIcons = function() return C.IconStyle() == "hex" end
-C.RoundIcons = function() return C.IconStyle() ~= "classic" end
-C.STATUS_ICONS = setmetatable({}, { __index = function(_, k)
-    return C.HexIcons() and ns.Icons.Hex[k] or C.RoundIcons() and ns.Icons.Round[k] or ns.Icons.Status[k]
+C.RAID_ICONS = ns.Icons.raid_targets
+local HEX = { disc = 97 / 128, seal = 0.96, spread = 0.45, edge = 0.03 }
+local ICON_SHADOW = { path = ns.IconDir .. "shadow", u = 1, v = 1, fx = HEX.spread, fy = HEX.spread }
+local ICON_ART = setmetatable({}, { __index = function(t, key)
+    local name = type(key) == "string" and key:match("^icon/(.+)$")
+    local art = name and ns.Icons[name] and { path = ns.IconDir .. name, w = 1, h = 1, cw = 1, ch = 1, shadow = ICON_SHADOW } or false
+    local micro = type(key) == "string" and key:match("^micro/(.+)$")
+    if micro then
+        local path = "Icons\\MicroMenu\\" .. micro
+        art = { path = path, w = 48, h = 48, cw = 64, ch = 64,
+            shadow = { path = path .. "_shadow", u = 0.6016, v = 0.6016, fx = 1.1, fy = 1.1, baked = true } }
+    end
+    t[key] = art
+    return art
 end })
-local ROUND_SHADOW = { path = "Icons\\Round\\shadow", u = 1, v = 1, fx = ROUND.spread, fy = ROUND.spread }
-local HEX_SHADOW = { path = "Icons\\Hex\\shadow", u = 1, v = 1, fx = HEX.spread, fy = HEX.spread }
-local ROUND_ROLES, HEX_ROLES = {}, {}
-for _, k in ipairs({ "role_tank", "role_healer", "role_dps", "role_leader", "role_assistant" }) do
-    ROUND_ROLES["roles/" .. k] = { path = "Icons\\Round\\" .. k, w = 1, h = 1, cw = 1, ch = 1, shadow = ROUND_SHADOW }
-    HEX_ROLES["roles/" .. k] = { path = "Icons\\Hex\\" .. k, w = 1, h = 1, cw = 1, ch = 1, shadow = HEX_SHADOW }
-end
 C.SealBox = function(e)
-    if not C.RoundIcons() then return e end
-    local look = C.HexIcons() and HEX or ROUND
-    local d = e.h * look.seal / look.disc
+    local d = e.h * HEX.seal / HEX.disc
     return { x = e.x + (e.w - d) / 2, y = e.y + (e.h - d) / 2, w = d, h = d }
 end
-C.IconShadow = function(owner, region, layer, sub, disc)
-    if not C.RoundIcons() then return end
+C.BADGE = 48
+C.BadgeBox = function(e, size)
+    local k = size or C.BADGE
+    return { x = e.x + (e.w - k) / 2, y = e.y + (e.h - k) / 2, w = k, h = k }
+end
+C.IconShadow = function(owner, region, layer, sub)
     local tex = owner:CreateTexture(nil, layer or "BACKGROUND", nil, sub or -8)
-    local s = not disc and C.HexIcons() and HEX_SHADOW or ROUND_SHADOW
-    tex:SetTexture(MEDIA .. s.path)
-    C.PlaceShadow(tex, region, s)
+    tex:SetTexture(ns.Icons.shadow)
+    C.PlaceShadow(tex, region, ICON_SHADOW)
     tex:SetAlpha(C.ShadowAlpha())
     return tex
+end
+C.SetIcon = function(tex, file)
+    tex:SetTexture(file)
+    local cut = type(file) == "string" and file:find(MEDIA, 1, true) and HEX.edge or 0.08
+    tex:SetTexCoord(cut, 1 - cut, cut, 1 - cut)
 end
 C.PaintRaidMark = function(tex, unit)
     if not tex then return false end
@@ -176,7 +178,7 @@ end
 
 C.Texture = function(key, skin)
     local tex = skin and ns.GetConfig("Textures", skin) or Textures()
-    local t = key and (ROUND_ROLES[key] and C.RoundIcons() and (C.HexIcons() and HEX_ROLES or ROUND_ROLES)[key] or tex[key])
+    local t = key and (ICON_ART[key] or tex[key])
     if not t then return end
     return MEDIA .. t.path, 0, t.w / t.cw, 0, t.h / t.ch, t
 end
@@ -709,9 +711,9 @@ end
 C.AURA_GAP = 11
 C.NAME_EDGE = 3
 
-C.Emblem = function(tex, name, box, file)
+C.Emblem = function(tex, name, box)
     if not (tex and box) then return false end
-    tex:SetTexture(file or ns.API.GetMedia("Icons\\Emblems\\" .. name))
+    tex:SetTexture(ns.Icons[name])
     tex:SetTexCoord(0, 1, 0, 1)
     C.Place(tex, nil, nil, box)
     if tex.shadow then tex.shadow:SetAlpha(0) end
@@ -838,6 +840,7 @@ C.FadeWithShadow = function(tex, alpha)
     tex:SetAlpha(alpha)
     local shadow = tex.shadow
     if shadow then shadow:SetAlpha(alpha * (shadow.strength or 1) * C.ShadowAlpha()) end
+    if tex.round then tex.round:SetAlpha(alpha * C.ShadowAlpha()) end
 end
 
 C.InnerShadow = function(owner, region, key, layer, sub)

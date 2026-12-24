@@ -105,7 +105,7 @@ local function BuildParty(self, uf)
             uf.PartyPieces(u, pre)
             u.name:SetText(d.name)
             uf.SetSeal(u.role, uf.ROLE_SEAL[d.role])
-            uf.SetSeal(u.leader, d.leader and "roles/role_leader" or nil)
+            uf.SetSeal(u.leader, d.leader and "icon/role_leader" or nil)
             local ga = ns:GetModule("GroupAlerts", true)
             if ga and ga:IsEnabled() then ga.Sample(u, i) end
             if u.power then
@@ -352,7 +352,7 @@ local function ShowTarget(uf, t, d)
     C.SetFillColor(set.health.bar, t.hostile[1], t.hostile[2], t.hostile[3])
     if t.class then uf.PaintClass(t, "worldboss", set == t.boss) end
     if t.badge then
-        C.ClassEmblem(t.badge, d.boss and "worldboss" or "elite", C.Get("player-faction"))
+        C.ClassEmblem(t.badge, d.boss and "worldboss" or "elite", C.BadgeBox(C.Get("player-faction")))
         if t.badge.shadow then t.badge.shadow:Hide() end
     end
     if t.big then

@@ -404,7 +404,6 @@ local function BuildFoot()
     gold:SetScript("OnLeave", NoTip)
     B.gold = gold
     B.clean = K.Medal(B, strip, "clean")
-    B.clean.icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
     B.clean.label:SetText("Clean up")
     B.clean:SetScript("OnLeave", NoTip)
     B.clean:SetScript("OnClick", function()
@@ -424,7 +423,7 @@ end
 
 local function Build()
     B = K.Window("GonkastUIBankFrame", K.W, TOP + MIN + K.FOOT)
-    K.Header(B, "Bank", "Interface\\Icons\\INV_Misc_Key_14", function(pt) M.db.profile.point = pt end, function(q)
+    K.Header(B, "Bank", ns.Icons.bank, function(pt) M.db.profile.point = pt end, function(q)
         query, seek = q, true
         Refresh(true)
     end)

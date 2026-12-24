@@ -13,7 +13,7 @@ local GOLD = { 1, 0.78, 0.31 }
 local GREEN = { 0.36, 0.92, 0.38 }
 local RED = Kit.RED
 local Text, EdgeColor, Slot = Kit.Text, Kit.EdgeColor, C.Slot
-local FX, QUALITY, items, KEYS, Call, IsFavorite, BagList = B.FX, B.QUALITY, B.items, B.KEYS, B.Call, B.IsFavorite, B.BagList
+local QUALITY, items, KEYS, Call, IsFavorite, BagList = B.QUALITY, B.items, B.KEYS, B.Call, B.IsFavorite, B.BagList
 local Worth, IsGrid, Filter, Money = B.Worth, B.IsGrid, B.Filter, B.Money
 
 local function AtMerchant() return MerchantFrame and MerchantFrame:IsShown() and true or false end
@@ -64,9 +64,11 @@ local function Star(row, over)
     if not (it and it.bag) then return row.star:Hide() end
     row.star:SetShown(over or (it.fav and not row.cell))
     if it.fav then
-        row.star.tex:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+        row.star.tex:SetTexture(ns.Icons.favorites)
+        row.star.tex:SetAlpha(1)
     else
-        row.star.tex:SetVertexColor(0.85, 0.75, 0.6, row.star:IsMouseOver() and 0.9 or 0.4)
+        row.star.tex:SetTexture(ns.Icons.favorite)
+        row.star.tex:SetAlpha(row.star:IsMouseOver() and 0.95 or 0.45)
     end
 end
 
@@ -282,7 +284,7 @@ local function MakeStar(row, w, h, size)
     star:SetSize(w, h)
     star:SetFrameLevel(row:GetFrameLevel() + 4)
     star.tex = star:CreateTexture(nil, "OVERLAY")
-    star.tex:SetTexture(FX .. "bag_star")
+    star.tex:SetTexture(ns.Icons.favorite)
     star.tex:SetSize(size, size)
     star.tex:SetPoint("CENTER")
     star:SetScript("OnClick", StarClick)
@@ -307,9 +309,8 @@ end
 
 local function MakeUp(parent)
     local up = parent:CreateTexture(nil, "OVERLAY")
-    up:SetTexture(FX .. "bag_up")
-    up:SetSize(13, 13)
-    up:SetVertexColor(GREEN[1], GREEN[2], GREEN[3])
+    up:SetTexture(ns.Icons.upgrade)
+    up:SetSize(18, 18)
     return up
 end
 
@@ -317,7 +318,7 @@ local function MakeRow(parent, i)
     local row = CreateFrame("Frame", nil, parent)
     row:SetSize(LIST_W, ROW_H)
     row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(i - 1) * ROW_H)
-    MakeStar(row, 24, ROW_H, 14):SetPoint("LEFT", row, "LEFT", COL.star, 0)
+    MakeStar(row, 24, ROW_H, 18):SetPoint("LEFT", row, "LEFT", COL.star - 3, 0)
 
     if i % 2 == 0 then
         local stripe = row:CreateTexture(nil, "BACKGROUND")
@@ -403,7 +404,7 @@ local function MakeCell(parent, win)
     row.up:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -4)
     row.count = Text(top, 12, "text", "RIGHT")
     row.count:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 5)
-    MakeStar(row, 15, 15, 13):SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4, 4)
+    MakeStar(row, 18, 18, 18):SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4, 4)
     return row
 end
 

@@ -19,7 +19,7 @@ M.EyeArt = function(_, b, size)
     local art = {}
     for _, k in ipairs({ "eye", "eye_left", "eye_right", "eye_up", "eye_down", "eye_closed" }) do
         local t = b:CreateTexture(nil, "ARTWORK", nil, k == "eye_closed" and 3 or 1)
-        t:SetTexture(ns.Icons.Hex[k])
+        t:SetTexture(ns.Icons[k])
         t:SetSize(size, size)
         t:SetPoint("CENTER", b, "CENTER", 0, 0)
         t:SetAlpha(k == "eye" and 1 or 0)
@@ -27,7 +27,7 @@ M.EyeArt = function(_, b, size)
     end
     C.IconShadow(b, art.eye)
     local glow = b:CreateTexture(nil, "OVERLAY")
-    glow:SetTexture(ns.Icons.Hex.eye)
+    glow:SetTexture(ns.Icons.eye)
     glow:SetAllPoints(art.eye)
     glow:SetBlendMode("ADD")
     glow:SetAlpha(0)
@@ -46,7 +46,7 @@ M.EyeArt = function(_, b, size)
         if k == now then return end
         to, turn = k, 0
         art[k]:SetDrawLayer("ARTWORK", 2)
-        if not over then glow:SetTexture(ns.Icons.Hex[k]) end
+        if not over then glow:SetTexture(ns.Icons[k]) end
     end
     local function Blink() lid = lid or 0 end
 
@@ -83,7 +83,7 @@ M.EyeArt = function(_, b, size)
     b:HookScript("OnClick", Blink)
     b:HookScript("OnEnter", function()
         over = true
-        glow:SetTexture(ns.Icons.Hex.eye_closed)
+        glow:SetTexture(ns.Icons.eye_closed)
         glow:SetAlpha(0.25)
         if lid and lid > SHUT + HELD then lid = math.max(0, 1 - (lid - SHUT - HELD) / OPEN) * SHUT end
         Blink()
@@ -91,7 +91,7 @@ M.EyeArt = function(_, b, size)
     b:HookScript("OnLeave", function()
         over = false
         glow:SetAlpha(0)
-        glow:SetTexture(ns.Icons.Hex[to or now])
+        glow:SetTexture(ns.Icons[to or now])
     end)
 end
 
@@ -125,14 +125,14 @@ end
 M.EyeRing = function(_, b, size)
     local d = size * RING
     local track = b:CreateTexture(nil, "BACKGROUND")
-    track:SetTexture(ns.Icons.Hex.ring_track)
+    track:SetTexture(ns.Icons.ring_track)
     track:SetSize(d, d)
     track:SetPoint("CENTER", b, "CENTER", 0, 0)
     track:Hide()
     local cd = CreateFrame("Cooldown", nil, b)
     cd:SetSize(d, d)
     cd:SetPoint("CENTER", b, "CENTER", 0, 0)
-    cd:SetSwipeTexture(ns.Icons.Hex.ring)
+    cd:SetSwipeTexture(ns.Icons.ring)
     cd:SetDrawEdge(false)
     cd:SetDrawBling(false)
     cd:SetHideCountdownNumbers(true)

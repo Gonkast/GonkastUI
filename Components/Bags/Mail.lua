@@ -21,7 +21,7 @@ local WAIT, TRIES = 0.15, 8
 local RECENT = 8
 local PATIENCE = 12
 local SOON = 4
-local LETTER, NOTE = "Interface\\Icons\\INV_Letter_15", "Interface\\Icons\\INV_Misc_Note_01"
+local LETTER, NOTE = ns.Icons.mailbox, ns.Icons.letter
 
 local V, K, Call
 local mails, rows, pals = {}, {}, {}
@@ -249,7 +249,7 @@ local function Slot(parent, size)
 end
 
 local function Paint(b, it)
-    b.icon:SetTexture(it.texture)
+    C.SetIcon(b.icon, it.texture)
     b.n:SetText(it.n > 1 and it.n or "")
     K.EdgeColor(b.edge, it.quality)
 end
@@ -351,7 +351,7 @@ local function FillRow(b, m)
     b.mail = m
     b.on:SetShown(open ~= nil and open.index == m.index)
     b.gem:SetShown(not m.read)
-    b.icon:SetTexture(m.icon or LETTER)
+    C.SetIcon(b.icon, m.icon or LETTER)
     b.icon:SetDesaturated(m.read)
     b.name:SetText(m.from)
     C.Paint(b.name, m.read and "sub" or "title")
@@ -463,7 +463,7 @@ local function Letter()
             s:SetScale(size / BIG)
             s:SetPoint("TOPLEFT", L.panel, "TOPLEFT", (8 + ((k - 1) % per) * (size + 3)) * BIG / size, (-206 - math.floor((k - 1) / per) * (size + 3)) * BIG / size)
             if keep then
-                s.icon:SetTexture(NOTE)
+                C.SetIcon(s.icon, NOTE)
                 s.n:SetText("")
                 K.EdgeColor(s.edge)
             else
@@ -720,7 +720,7 @@ local function Foot()
     V.gold:SetText(K.Money(mine, 2))
     if tab == "send" then
         local cost = GetSendMailPrice() or 0
-        r.icon:SetTexture(NOTE)
+        r.Icon("letter")
         r.label:SetText(sending and "Sending" or "Send")
         r:SetAlpha(1)
         r.face:SetAlpha(Ready() and 1 or 0.45)
@@ -736,7 +736,7 @@ local function Foot()
             some = some or not m.gm and (m.money > 0 or #m.items > 0)
         end
     end
-    r.icon:SetTexture(LETTER)
+    r.Icon("mailbox")
     r.face:SetAlpha((some or job) and 1 or 0.45)
     r.label:SetText(job and "Stop" or "Take all mail")
     V.stripName:SetText(wait > 0 and "Waiting for you" or some and "Items waiting for you" or "Nothing left to take")
@@ -1096,7 +1096,7 @@ local function Coin(p, x, w, letters, icon)
     e.hint:SetPoint("RIGHT", e.box, "RIGHT", -26, 0)
     local t = e.box:CreateTexture(nil, "ARTWORK")
     t:SetTexture(K.CoinFile(icon))
-    t:SetSize(15, 15)
+    t:SetSize(19, 19)
     t:SetPoint("RIGHT", e.box, "RIGHT", -8, 0)
     return e
 end

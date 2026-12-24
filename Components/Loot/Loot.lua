@@ -9,7 +9,7 @@ local C = ns.Canvas
 local API = ns.API
 local FRAME = "skin/slot_frame"
 local GOLD = { 1, 0.82, 0.36 }
-local COIN = "Interface\\Icons\\INV_Misc_Coin_02"
+local COIN = ns.Icons.money_tile
 
 local MID, BASE = 960, 893
 local CELL, STEP, PER, RISE = 56, 62, 10, 4
@@ -38,11 +38,21 @@ local ALERTS_GAP = 10
 local IN, HOLD, OUT = 0.22, 4, 0.8
 local STAGGER, SLIDE = 0.07, 26
 
+local DARK = { 0.05, 0.04, 0.03 }
+local function Face(o, icon, c)
+    C.SetIcon(o.icon, icon)
+    if icon == COIN then
+        o.icon:SetTexCoord(0, 1, 0, 1)
+        c = DARK
+    end
+    o.edge:SetVertexColor(c[1], c[2], c[3])
+end
+
 local function Sample(icon, name, kind, quality, count)
-    return { icon = "Interface\\Icons\\" .. icon, name = name, kind = kind, count = count or 1, color = C.QUALITY[quality] or GOLD }
+    return { icon = icon == COIN and COIN or "Interface\\Icons\\" .. icon, name = name, kind = kind, count = count or 1, color = C.QUALITY[quality] or GOLD }
 end
 local SAMPLES = {
-    Sample("INV_Misc_Coin_02", "2 Gold 14 Silver", "Money"),
+    Sample(COIN, "2 Gold 14 Silver", "Money"),
     Sample("INV_Jewelry_Ring_03", "Band of the Last Ember", "Finger", 4),
     Sample("INV_Axe_09", "Emberfang Axe", "Two-Hand", 3),
     Sample("INV_Misc_Key_04", "Old Gate Key", "Quest item"),
@@ -124,7 +134,7 @@ local function Read(slot)
     local it = { slot = slot, icon = icon, count = count or 1, locked = locked, link = link, currency = currency,
                  name = tostring(name or ""):gsub("\n", " "), color = C.QUALITY[quality or 1] or C.QUALITY[1] }
     if kind == 2 then
-        it.kind, it.color, it.count = _G.MONEY or "Money", GOLD, 1
+        it.kind, it.color, it.count, it.icon = _G.MONEY or "Money", GOLD, 1, COIN
     elseif isQuest or questID then
         it.kind, it.color = _G.ITEM_BIND_QUEST or "Quest item", GOLD
     elseif currency then
@@ -207,8 +217,8 @@ local function Cell(self, i)
     b.body:SetSize(CELL, CELL)
     b.body:SetPoint("CENTER")
     b.edge, b.icon, b.art = C.Slot(b.body, CELL, "ARTWORK")
-    b.edge:SetPoint("CENTER", b.body, "CENTER")
     C.Shadow(b.body, b.art, FRAME)
+    b.edge:SetPoint("CENTER", b.body, "CENTER")
     b.count = b.body:CreateFontString(nil, "OVERLAY")
     C.StyleText(b.count, 14)
     b.count:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", -2, 2)
@@ -306,9 +316,8 @@ M.Fill = function(self, list, same)
         b.it = it
         b:EnableMouse(not self.parade)
         b:SetMouseClickEnabled(live)
-        b.icon:SetTexture(it.icon)
+        Face(b, it.icon, it.color)
         b.icon:SetDesaturated(it.locked and true or false)
-        b.edge:SetVertexColor(it.color[1], it.color[2], it.color[3])
         b.count:SetText(it.count > 1 and it.count or "")
         b.toX, b.toY = (col - (n - 1) / 2) * STEP, -41 - (line - 1) * STEP
         if same then b.y = b.y - shift else b.x, b.y = b.toX, b.toY end
@@ -470,8 +479,8 @@ local function FeedRow(self)
     r.top:SetAllPoints(r)
     r.top:SetFrameLevel(strap:GetFrameLevel() + 1)
     r.edge, r.icon, r.art = C.Slot(r.top, FEED.h, "ARTWORK")
-    r.edge:SetPoint("CENTER", r.top, "LEFT", FEED.h / 2, 0)
     C.Shadow(r.top, r.art, FRAME)
+    r.edge:SetPoint("CENTER", r.top, "LEFT", FEED.h / 2, 0)
     r.text = r.top:CreateFontString(nil, "OVERLAY")
     C.StyleText(r.text, 17)
     r.text:SetWordWrap(false)
@@ -537,8 +546,7 @@ M.Notice = function(self, key, icon, name, count, color)
         r:SetAlpha(0)
         r:Show()
     end
-    r.icon:SetTexture(icon)
-    r.edge:SetVertexColor(color[1], color[2], color[3])
+    Face(r, icon, color)
     r.text:SetText(Words(r))
     r.text:SetTextColor(color[1], color[2], color[3])
     self.feed:Show()

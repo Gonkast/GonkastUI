@@ -431,21 +431,12 @@ local function Seal(parent, e)
     local t = parent:CreateTexture(nil, "ARTWORK", nil, 3)
     C.Place(t, nil, parent, { x = e.x + (e.w - SEAL) / 2, y = e.y + (e.h - SEAL) / 2 + SEAL_DY, w = SEAL, h = SEAL })
     t.shadow = C.IconShadow(parent, t)
-    if t.shadow then return t end
-    local s = parent:CreateTexture(nil, "BACKGROUND", nil, -8)
-    s:SetTexture(API.GetMedia("Icons\\Status\\seal_shadow"))
-    local g = C.ShadowSize()
-    local m, dy = SEAL_HALO + g, g * 0.5
-    s:SetPoint("TOPLEFT", t, "TOPLEFT", -m, m - dy)
-    s:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", m, -m - dy)
-    s:SetAlpha(C.ShadowAlpha())
-    t.shadow = s
     return t
 end
 
 local function SetSeal(tex, kind, key)
     if not tex then return end
-    if key and C.HexIcons() then tex:SetTexture(ns.Icons.Hex.key) else tex:SetTexture(C.STATUS_ICONS["seal_" .. (TINT[kind] and kind or "norm")]) end
+    tex:SetTexture(ns.Icons[key and "key" or "seal_" .. (TINT[kind] and kind or "norm")])
 end
 
 local function FitTitle(fs, text, size)
@@ -738,10 +729,10 @@ local function Build(self)
     local ie = C.Get("tracker-icon")
     h.icon = C.Image(holder, "tracker-icon", "ARTWORK", 1)
     if ie then h.gem = Gem(holder, ie.x + ie.w * 0.18, ie.y + ie.h * 0.18, ie.w * 0.64, ie.h * 0.64) end
-    if ie and C.HexIcons() then
+    if ie then
         local d = ie.h * KEY_SIZE
         h.key = holder:CreateTexture(nil, "ARTWORK", nil, 5)
-        h.key:SetTexture(ns.Icons.Hex.key)
+        h.key:SetTexture(ns.Icons.key)
         C.Place(h.key, nil, holder, { x = ie.x + (ie.w - d) / 2, y = ie.y + (ie.h - d) / 2, w = d, h = d })
         h.key:Hide()
     end
@@ -842,7 +833,7 @@ local function Build(self)
         for i = 1, INSTANCE_LINES do
             local y = BOSS_HEAD_H + (i - 0.5) * BOSS_H
             local r = { skull = bosses:CreateTexture(nil, "ARTWORK", nil, 3) }
-            r.skull:SetTexture(API.GetMedia("Icons\\Emblems\\boss"))
+            r.skull:SetTexture(ns.Icons.boss)
             r.skull:SetSize(BOSS_ICON, BOSS_ICON)
             r.skull:SetPoint("CENTER", bosses, "TOPLEFT", left, -y)
             r.state = bosses:CreateFontString(nil, "OVERLAY")

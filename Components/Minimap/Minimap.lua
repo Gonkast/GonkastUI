@@ -156,24 +156,8 @@ local function SetupEye(self)
     self.eye = b
     if b.Eye then b.Eye:SetParent(ns.Hider) end
     if b.Highlight then b.Highlight:SetParent(ns.Hider) end
-    local key = "skin/08_eye_icon"
-    if C.HexIcons() then
-        self:EyeArt(b, EYE_BOX.w)
-        self:EyeRing(b, EYE_BOX.w)
-    else
-        local tex = b:CreateTexture(nil, "ARTWORK")
-        tex:SetPoint("CENTER", b, "CENTER", 0, 0)
-        tex:SetSize(EYE_BOX.w, EYE_BOX.h)
-        C.ApplyTexture(tex, key)
-        local glow = b:CreateTexture(nil, "OVERLAY")
-        glow:SetAllPoints(tex)
-        C.ApplyTexture(glow, key)
-        glow:SetBlendMode("ADD")
-        glow:SetAlpha(0)
-        b:HookScript("OnEnter", function() glow:SetAlpha(0.35) end)
-        b:HookScript("OnLeave", function() glow:SetAlpha(0) end)
-        C.Shadow(b, tex, key)
-    end
+    self:EyeArt(b, EYE_BOX.w)
+    self:EyeRing(b, EYE_BOX.w)
     hooksecurefunc(b, "SetParent", function() PlaceEye(self) end)
     hooksecurefunc(b, "SetPoint", function() PlaceEye(self) end)
     hooksecurefunc(b, "SetSize", function() PlaceEye(self) end)
@@ -192,18 +176,8 @@ local function SetupMail(self)
     b:EnableMouse(true)
     local back = b:CreateTexture(nil, "ARTWORK")
     back:SetAllPoints(b)
-    if C.HexIcons() then
-        back:SetTexture(ns.Icons.Hex.mail)
-        C.IconShadow(b, back)
-    else
-        local key = "skin/06_circular_medallion"
-        C.ApplyTexture(back, key)
-        C.Shadow(b, back, key)
-        local icon = b:CreateTexture(nil, "OVERLAY")
-        icon:SetAtlas("ui-hud-minimap-mail-up")
-        icon:SetSize(size * 0.56, size * 0.42)
-        icon:SetPoint("CENTER", b, "CENTER", 0, 0)
-    end
+    back:SetTexture(ns.Icons.mail)
+    C.IconShadow(b, back)
     b:SetScript("OnEnter", function(f)
         GameTooltip:SetOwner(f, "ANCHOR_LEFT")
         local who = { GetLatestThreeSenders() }
@@ -223,7 +197,7 @@ end
 local DRAWER = { angle = 38, size = 29, slot = 25, step = 34, row = 32, padX = 10.5, padY = 9.5, dx = 20, dy = 18, icon = 0.62 }
 local NOT_ADDON = { "^MiniMap", "^Minimap", "^GameTime", "^TimeManager", "^QueueStatus", "^LFG", "LandingPage",
     "^Garrison", "^Expansion", "^GonkastUI", "^AddonCompartment", "^LibDBIcon", "^QuestieFrame%d", "[Pp]in" }
-local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+local QUESTION = ns.Icons.unknown
 
 local function Noop() end
 
@@ -553,7 +527,6 @@ M.OnEnable = function(self)
         cast:SetAlpha(0.8)
     end
     C.Image(deco, "minimap-ring", "ARTWORK")
-    if self.SetupArrow then self:SetupArrow() end
     self.medallion = C.Image(deco, "minimap-medallion", "OVERLAY")
     C.Image(deco, "info-frame", "ARTWORK")
     self.zone = C.Text(deco, "minimap-zone")

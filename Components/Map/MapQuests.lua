@@ -322,7 +322,7 @@ local function PutQuest(q, y)
     local c = Level(q.id)
     if c then b.level:SetTextColor(c.r, c.g, c.b) end
     b.name:SetText(q.title)
-    b.seal:SetTexture(C.STATUS_ICONS[Call(C_QuestLog.IsComplete, q.id) and "seal_ready" or "seal_norm"])
+    b.seal:SetTexture(ns.Icons[Call(C_QuestLog.IsComplete, q.id) and "seal_ready" or "seal_norm"])
     local goals = Goals(q.id, q.index, MAX_LINES)
     for i = 1, math.max(#goals, #b.lines) do
         local fs, goal = b.lines[i], goals[i]

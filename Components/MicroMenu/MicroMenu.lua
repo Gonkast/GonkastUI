@@ -7,6 +7,15 @@ M.defaults = { profile = { scale = 1 } }
 
 local C = ns.Canvas
 
+local TINT = {
+    walnut = { 0.95, 0.74, 0.48 },
+    iron = { 0.74, 0.80, 0.90 },
+    dwarf = { 0.88, 0.83, 0.75 },
+    rexxar = { 0.97, 0.88, 0.69 },
+    hunter = { 0.70, 0.84, 0.52 },
+    winter = { 0.72, 0.90, 0.97 },
+}
+
 local SLOTS = {
     { "micro-character",    { "CharacterMicroButton" } },
     { "micro-professions",  { "ProfessionMicroButton", "ProfessionsMicroButton" } },
@@ -19,9 +28,9 @@ local SLOTS = {
     { "micro-collections",  { "CollectionsMicroButton" } },
     { "micro-shop",         { "StoreMicroButton" } },
     { "micro-menu",         { "MainMenuMicroButton" } },
-    { "micro-achievements", { "AchievementMicroButton" }, "micromenu/04_shield" },
-    { "micro-housing",      { "HousingMicroButton" }, "micromenu/06_home" },
-    { "micro-journal",      { "EJMicroButton" }, "micromenu/10_skull_banner" },
+    { "micro-achievements", { "AchievementMicroButton" }, "icon/character" },
+    { "micro-housing",      { "HousingMicroButton" }, "icon/housing" },
+    { "micro-journal",      { "EJMicroButton" }, "icon/journal" },
 }
 
 local Quarantine = ns.Blizzard.Quarantine
@@ -105,11 +114,14 @@ local function MakeButton(holder, slot, tex, size)
     b.slot = slot
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints(b)
-    C.ApplyTexture(b.icon, e.tex)
-    b.icon.shadow = C.Shadow(b, b.icon, e.tex)
+    local key = e.tex:gsub("^icon/", "micro/")
+    local tint = TINT[C.Skin()] or TINT.walnut
+    C.ApplyTexture(b.icon, key)
+    b.icon:SetVertexColor(tint[1], tint[2], tint[3])
+    b.icon.shadow = C.Shadow(b, b.icon, key)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(b)
-    C.ApplyTexture(hl, e.tex)
+    C.ApplyTexture(hl, key)
     hl:SetBlendMode("ADD")
     hl:SetVertexColor(1, 1, 1, 0.3)
     b:SetScript("OnEnter", OnEnter)

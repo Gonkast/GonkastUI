@@ -12,7 +12,6 @@ ART.badge = { w = 162, h = 90, cw = 256, ch = 128, m = 21, u = 0.7969, v = 0.515
 ART.shut = { w = 64, h = 63, cw = 64, ch = 64, m = 15, u = 0.7344, v = 0.7266 }
 
 local FRAME = "skin/aura_frame"
-local HEX = "Interface\\AddOns\\GonkastUI\\Media\\Icons\\Hex\\"
 local PANEL = { art = "panel", x = 20, y = 52, w = 560, h = 728, cut = 112, edge = 55 }
 local SHEET = { art = "card", x = 0, y = 0, w = 344, h = 548, cut = 112, edge = 44 }
 local SCENE = { x = 126, y = 122, w = 348 }
@@ -229,7 +228,7 @@ end
 Look.TabPlace = function(t, i, n, on)
     t:SetSize(TAB_W, TAB_H)
     t.shade:SetSize((t.text:GetStringWidth() or 60) + 44, 38)
-    t.hex:SetTexture(HEX .. (TABS[t.text:GetText()] or "tracking"))
+    t.hex:SetTexture(ns.Icons[TABS[t.text:GetText()] or "tracking"])
     t:ClearAllPoints()
     t:SetPoint("TOP", t:GetParent(), "TOPLEFT", Look.CX + (i - (n + 1) / 2) * TAB_STEP, -TAB_Y)
     local v = on and 1 or 0.72

@@ -405,7 +405,7 @@ local function CombatPulse(p, on)
         local layer = tex:GetParent()
         local flash = layer:CreateTexture(nil, "OVERLAY", nil, 2)
         flash:SetAllPoints(tex)
-        flash:SetTexture(C.HexIcons() and ns.Icons.Hex.combat or ns.Icons.Emblems.combat)
+        flash:SetTexture(ns.Icons.combat)
         flash:SetBlendMode("ADD")
         flash:SetVertexColor(1, 0.55, 0.40)
         flash:SetAlpha(0)
@@ -452,10 +452,9 @@ local function CombatPulse(p, on)
     end
 end
 
-local STATUS_BADGE = 48
 local function StatusEmblem(tex, name)
-    local e, k = C.Get("player-faction"), STATUS_BADGE
-    if not (e and C.Emblem(tex, name, { x = e.x + (e.w - k) / 2, y = e.y + (e.h - k) / 2, w = k, h = k }, C.STATUS_ICONS[name])) then return false end
+    local e = C.Get("player-faction")
+    if not (e and C.Emblem(tex, name, C.BadgeBox(e))) then return false end
     tex.round = tex.round or C.IconShadow(tex:GetParent(), tex)
     if tex.round then tex.round:Show() end
     return true
@@ -467,28 +466,21 @@ local function UpdateFactionBadge(p, inCombat, unit)
     unit = unit or "player"
     if inCombat == nil then inCombat = API.SafeBool(UnitAffectingCombat, unit) and true or false end
     local key
-    local e = C.Get("player-faction")
     local resting = unit == "player" and not inCombat and IsResting and API.SafeBool(IsResting)
-    if inCombat and (C.HexIcons() and StatusEmblem(p.faction, "combat") or C.Emblem(p.faction, "combat", e)) then
+    if inCombat and StatusEmblem(p.faction, "combat") then
         key = true
     elseif resting and StatusEmblem(p.faction, "resting") then
         key = true
     else
         local ok, faction = pcall(UnitFactionGroup, unit)
         if not (ok and API.IsSafeString(faction)) then faction = nil end
-        key = faction == "Alliance" and "badges/icon_badges_alliance" or faction == "Horde" and "badges/icon_badges_horde"
-        if key then
-            C.ApplyTexture(p.faction, key)
-            if M.PvPOn(unit) then p.faction:SetTexture(ns.Icons.Badges[faction:lower() .. "PvP"]) end
-            C.Place(p.faction, "player-faction")
-        end
+        key = faction == "Alliance" and "alliance" or faction == "Horde" and "horde"
+        if key then StatusEmblem(p.faction, M.PvPOn(unit) and key .. "_pvp" or key) end
     end
     p.faction:SetShown(key and true or false)
     CombatPulse(p, inCombat and true or false)
-    if p.faction.shadow then
-        p.faction.shadow:SetShown(key and not inCombat and not resting and true or false)
-        C.FadeWithShadow(p.faction, p.faction:GetAlpha())
-    end
+    if p.faction.shadow then p.faction.shadow:Hide() end
+    C.FadeWithShadow(p.faction, p.faction:GetAlpha())
 end
 
 local function InGroupContent()
@@ -543,11 +535,23 @@ M.AimPortraits = function()
     end
 end
 
+local function InSight()
+    local ok, v = pcall(UnitIsVisible, "target")
+    return not ok or API.IsSecret(v) or v and true or false
+end
+
 PaintPortrait = function(p, unit)
     local m = p.model
     if unit == "target" and not UnitExists("target") then
         if p.corner then return end
         unit = "player"
+    end
+    if unit == "target" then
+        p.sight = InSight()
+        if not p.sight and not p.corner then
+            if p.portraitUnit == "player" and m.__gonkFace then return end
+            unit = "player"
+        end
     end
     HookModelShow(p)
     HookModelLoaded(p)
@@ -580,7 +584,7 @@ PaintPortrait = function(p, unit)
         end
     end
     if use2D then
-    elseif unit == "target" and not UnitIsVisible("target") then
+    elseif unit == "target" and not p.sight then
         pcall(m.SetModel, m, "Interface\\Buttons\\talktomequestionmark.m2")
         m.__gonkFace = false
         m:SetPortraitZoom(0)
@@ -726,7 +730,7 @@ local function ScaleAround(group, box, k)
     end)
 end
 
-local ERRORS_GAP = 10
+local ERRORS_GAP, ALERT_TEXT = 10, 0.8
 
 local function MoveErrors()
     local ef = _G.UIErrorsFrame
@@ -754,8 +758,14 @@ local function MoveErrors()
     hooksecurefunc(ef, "SetPoint", function(f)
         if not f.__gonkPlacing then Place() end
     end)
-    local own = ef:GetScale()
-    C.OnPieceSize("errors", function(k) ef:SetScale(own * k) end)
+    local own = {}
+    for _, name in ipairs({ "UIErrorsFrame", "RaidWarningFrame", "RaidBossEmoteFrame" }) do
+        local f = _G[name]
+        if f and f.SetScale then own[f] = f:GetScale() end
+    end
+    C.OnPieceSize("errors", function(k)
+        for f, base in pairs(own) do f:SetScale(base * k * ALERT_TEXT) end
+    end)
 end
 
 M.ClassLayer = function(b)
@@ -892,7 +902,7 @@ local function UpdateTargetBadge(t)
         StatusEmblem(t.faction, "quest")
         t.faction:Show()
     else
-        C.ClassEmblem(t.faction, cls, e)
+        C.ClassEmblem(t.faction, cls, e and C.BadgeBox(e))
     end
     if t.faction.shadow then t.faction.shadow:Hide() end
 end
@@ -922,7 +932,7 @@ M.PaintClass = function(t, cls, wide)
         if t.class then t.class:Hide() end
         return
     end
-    local k = 71
+    local k = 48
     C.ClassEmblem(t.class, cls, { x = be.x + (be.w - k) / 2, y = be.y + be.h * 0.97 - k / 2, w = k, h = k })
 end
 
@@ -1131,7 +1141,7 @@ local function UpdateAllSmall(self)
     for _, s in pairs(self.small or {}) do UpdateSmall(s) end
 end
 
-local ROLE_SEAL = { TANK = "roles/role_tank", HEALER = "roles/role_healer", DAMAGER = "roles/role_dps" }
+local ROLE_SEAL = { TANK = "icon/role_tank", HEALER = "icon/role_healer", DAMAGER = "icon/role_dps" }
 local OUT_OF_RANGE = 0.5
 local ROLE_UP, LEAD_X, LEAD_Y = 5, 23, 11
 
@@ -1214,7 +1224,7 @@ M.PartyPieces = function(u, pre)
     end
     if le then
         u.leader = top:CreateTexture(nil, "OVERLAY", nil, 2)
-        local up = C.HexIcons() and 6 or 0
+        local up = 6
         C.Place(u.leader, nil, top, C.SealBox({ x = he.x + LEAD_X - up / 2 - le.w / 2, y = he.y + LEAD_Y - up - le.h / 2, w = le.w, h = le.h }))
         u.leader:Hide()
     end
@@ -1329,8 +1339,8 @@ UpdatePartyMember = function(u)
             M.SetSeal(u.role)
         end
     end
-    M.SetSeal(u.leader, API.SafeBool(UnitIsGroupLeader, unit) and "roles/role_leader"
-        or (UnitIsGroupAssistant and API.SafeBool(UnitIsGroupAssistant, unit) and "roles/role_assistant") or nil)
+    M.SetSeal(u.leader, API.SafeBool(UnitIsGroupLeader, unit) and "icon/role_leader"
+        or (UnitIsGroupAssistant and API.SafeBool(UnitIsGroupAssistant, unit) and "icon/role_assistant") or nil)
 end
 
 local function Step(fn, arg)
@@ -2085,6 +2095,12 @@ M.OnEnable = function(self)
         end
         uf:SetScript("OnEvent", OnEvent)
     end
+    C_Timer.NewTicker(1, function()
+        local p = self.player
+        if p and p.model and not p.corner and p.sight ~= nil and UnitExists("target") and InSight() ~= p.sight then
+            UpdatePortrait(p, true)
+        end
+    end)
     local f = CreateFrame("Frame")
     self.events = f
     f:RegisterUnitEvent("UNIT_TARGET", "target")

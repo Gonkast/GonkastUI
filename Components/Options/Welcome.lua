@@ -282,7 +282,7 @@ local function DrawRest(root, layout, parts, marks)
         local x, y = 960 + off * 276, 800 - off * off * 60
         Kit.SkinPiece(area, skin, "skin/06_circular_medallion", (x - 30) * k, (y - 30) * k, 60 * k, 60 * k, 1)
         local mark = area:CreateTexture(nil, "ARTWORK", nil, 3)
-        mark:SetTexture(ns.Icons.RaidTargets)
+        mark:SetTexture(ns.Icons.raid_targets)
         local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
         mark:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
         mark:SetSize(34 * k, 34 * k)

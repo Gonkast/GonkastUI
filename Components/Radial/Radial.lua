@@ -6,7 +6,8 @@ M.defaults = { profile = { style = "arc", hideUnits = true } }
 
 local C = ns.Canvas
 local MASK = "Interface\\AddOns\\" .. addonName .. "\\Media\\Masks\\circle"
-local HORSE, HOME = "micromenu/09_horseshoe", "micromenu/06_home"
+local OWN = 1.02
+local HORSE, HOME = "icon/collections", "icon/housing"
 local MEDAL = "skin/06_circular_medallion"
 local CX, CY = 960, 540
 local SIZE, HOT, REST = 38, 46, 0.85
@@ -28,13 +29,13 @@ local MICRO = {
     { { "SpellbookMicroButton", "PlayerSpellsMicroButton" }, "Spellbook", "micro-spellbook" },
     { { "TalentMicroButton" }, "Talents", "micro-talents" },
     { { "ProfessionMicroButton", "ProfessionsMicroButton" }, "Professions", "micro-professions" },
-    { { "AchievementMicroButton" }, "Achievements", "micro-achievements", "micromenu/04_shield" },
+    { { "AchievementMicroButton" }, "Achievements", "micro-achievements", "icon/character" },
     { { "QuestLogMicroButton" }, "Quest log", "micro-questlog" },
     { { "GuildMicroButton" }, "Guild", "micro-guild" },
     { { "LFDMicroButton" }, "Group finder", "micro-groupfinder" },
     { { "CollectionsMicroButton" }, "Collections", "micro-collections" },
-    { { "EJMicroButton" }, "Adventure guide", "micro-journal", "micromenu/10_skull_banner" },
-    { { "HousingMicroButton" }, "Housing", "micro-housing", "micromenu/06_home" },
+    { { "EJMicroButton" }, "Adventure guide", "micro-journal", "icon/journal" },
+    { { "HousingMicroButton" }, "Housing", "micro-housing", "icon/housing" },
     { { "MainMenuMicroButton" }, "Game menu", "micro-menu" },
 }
 
@@ -82,18 +83,18 @@ end
 
 local function Ready()
     if not DoReadyCheck then return end
-    return { id = "ready", text = "Ready check", texture = C.STATUS_ICONS.ready, use = function() DoReadyCheck() end }
+    return { id = "ready", text = "Ready check", texture = ns.Icons.ready, use = function() DoReadyCheck() end }
 end
 
 local function Roles()
     if not InitiateRolePoll then return end
-    return { id = "roles", text = "Role check", glyph = "micromenu/04_shield", use = function() InitiateRolePoll() end }
+    return { id = "roles", text = "Role check", glyph = "icon/character", use = function() InitiateRolePoll() end }
 end
 
 local function Pull()
     local start = C_PartyInfo and C_PartyInfo.DoCountdown
     if not start then return end
-    return { id = "pull", text = "Pull timer (10 s)", glyph = "micromenu/02_crossed_hammers", use = function() start(10) end }
+    return { id = "pull", text = "Pull timer (10 s)", glyph = "icon/professions", use = function() start(10) end }
 end
 
 local function Mount(id)
@@ -233,6 +234,12 @@ local function NewOption(f)
     o.glow = glow
     local icon = o:CreateTexture(nil, "OVERLAY", nil, 1)
     icon:SetPoint("CENTER", o, "CENTER", 0, 0)
+    o.iconShade = C.IconShadow(o, icon)
+    local shine = o:CreateTexture(nil, "OVERLAY", nil, 2)
+    shine:SetAllPoints(icon)
+    shine:SetBlendMode("ADD")
+    shine:SetAlpha(0)
+    o.shine = shine
     local mask = o:CreateMaskTexture()
     mask:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     mask:SetAllPoints(icon)
@@ -247,7 +254,8 @@ local function Size(o)
     local size = SIZE + (HOT - SIZE) * o.warm
     o:SetSize(size, size)
     o.icon:SetSize(size * o.part, size * o.part)
-    o.glow:SetAlpha(o.item.word and 0 or GLOW * o.warm)
+    o.glow:SetAlpha((o.item.word or o.bare) and 0 or GLOW * o.warm)
+    o.shine:SetAlpha(o.bare and GLOW * o.warm or 0)
 end
 
 local function Lively(o, el)
@@ -279,16 +287,23 @@ local function Fill(o, item)
     local icon, shown = o.icon, false
     o.part = 0.54
     icon:SetTexCoord(0, 1, 0, 1)
+    o.shine:SetTexCoord(0, 1, 0, 1)
     if item.glyph then
         shown = C.ApplyTexture(icon, item.glyph) and true or false
+        C.ApplyTexture(o.shine, item.glyph)
+        o.part = OWN
     elseif item.mark then
         icon:SetTexture(C.RAID_ICONS)
+        o.shine:SetTexture(C.RAID_ICONS)
+        o.part = OWN
         local col, row = (item.mark - 1) % 4, math.floor((item.mark - 1) / 4)
         icon:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
+        o.shine:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
         shown = true
     elseif item.icon or item.texture then
         icon:SetTexture(item.icon or item.texture)
-        o.part = item.icon and 0.64 or 0.54
+        o.shine:SetTexture(item.icon or item.texture)
+        o.part = item.icon and 0.64 or OWN
         shown = true
     end
     local round = item.icon and true or false
@@ -296,9 +311,12 @@ local function Fill(o, item)
         if round then icon:AddMaskTexture(o.mask) else icon:RemoveMaskTexture(o.mask) end
         o.masked = round
     end
+    o.bare = shown and not round
+    local medal = not item.word and not o.bare
     icon:SetShown(shown)
-    o.back:SetShown(not item.word)
-    if o.shadow then o.shadow:SetShown(not item.word) end
+    o.iconShade:SetShown(o.bare)
+    o.back:SetShown(medal)
+    if o.shadow then o.shadow:SetShown(medal) end
     o.text:SetText(item.word and (item.short or item.text) or not shown and (item.label or item.text:sub(1, 2)) or "")
     Paint(o, false)
     o:Show()

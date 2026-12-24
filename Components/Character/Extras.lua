@@ -26,9 +26,8 @@ end
 
 X.Slot = function(s, top, w)
     s.up = top:CreateTexture(nil, "OVERLAY", nil, 3)
-    s.up:SetTexture("Interface\\AddOns\\GonkastUI\\Media\\Icons\\Bags\\bag_up")
-    s.up:SetVertexColor(GREEN[1], GREEN[2], GREEN[3])
-    s.up:SetSize(w * 0.22, w * 0.22)
+    s.up:SetTexture(ns.Icons.upgrade)
+    s.up:SetSize(w * 0.36, w * 0.36)
     s.up:SetPoint("CENTER", s.icon, "TOPRIGHT", -w * 0.1, -w * 0.12)
     s.upBack = Dot(top, w * 0.32, 0, 0, 0, 2)
     s.upBack:SetPoint("CENTER", s.up)

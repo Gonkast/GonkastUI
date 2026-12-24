@@ -52,11 +52,11 @@ local function Face(btn, key, atlas)
     f:SetAllPoints(btn)
     f:SetFrameLevel(btn:GetFrameLevel() + 1)
     local h = btn:GetHeight()
-    if key and C.HexIcons() then
+    if key then
         local t = f:CreateTexture(nil, "ARTWORK")
         t:SetSize(h * HEX, h * HEX)
         t:SetPoint("CENTER", f, "CENTER", 0, 0)
-        t:SetTexture(ns.Icons.Hex[key])
+        t:SetTexture(ns.Icons[key])
         C.IconShadow(f, t)
     elseif atlas then
         local t = f:CreateTexture(nil, "ARTWORK")

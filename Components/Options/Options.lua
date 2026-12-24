@@ -96,11 +96,11 @@ end
 local function Medal(parent, size, icon)
     local m = CreateFrame("Frame", nil, parent)
     m:SetSize(size, size)
-    Piece(m, "skin/06_circular_medallion", size, 1):SetPoint("CENTER")
     local i = m:CreateTexture(nil, "ARTWORK", nil, 3)
-    i:SetSize(size * 0.52, size * 0.52)
+    i:SetSize(size * 1.25, size * 1.25)
     i:SetPoint("CENTER")
-    m.Icon = function(name) C.ApplyTexture(i, "micromenu/" .. name) end
+    m.Icon = function(name) C.ApplyTexture(i, "icon/" .. name) end
+    C.IconShadow(m, i)
     if icon then m.Icon(icon) end
     return m
 end
@@ -175,15 +175,21 @@ local LINE = { 0.55, 0.41, 0.27, 0.28 }
 
 local function Row(self, page, label, desc, reload, h)
     local row = CreateFrame("Frame", nil, page)
-    row:SetHeight(h or 54)
+    row:SetHeight(h or 56)
     row.label, row.words = label, (label .. " " .. (desc or "")):lower()
-    local fs = Text(row, 14)
+    local focus = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    focus:SetPoint("TOPLEFT", row, "TOPLEFT", -8, -1)
+    focus:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 8, 1)
+    focus:SetColorTexture(1, 0.78, 0.35, 0.1)
+    focus:Hide()
+    row.focus = focus
+    local fs = Text(row, 16)
     fs:SetJustifyH("LEFT")
     fs:SetText(label)
     row.text = fs
     if desc and desc ~= "" then
         fs:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -9)
-        local d = Text(row, 12, "sub")
+        local d = Text(row, 13, "muted")
         d:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -4)
         d:SetJustifyH("LEFT")
         d:SetText(desc)
@@ -233,10 +239,15 @@ local function Toggle(self, page, label, get, set, needsReload, desc)
     local mark = Watch(self, row, truth, needsReload)
     local btn = Switch(row)
     btn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-    if row.desc then row.desc:SetPoint("RIGHT", btn, "LEFT", -10, 0) end
+    local state = Text(row, 14)
+    state:SetPoint("RIGHT", btn, "LEFT", -9, 0)
+    row.state = state
+    if row.desc then row.desc:SetPoint("RIGHT", btn, "LEFT", -42, 0) end
     row.Refresh = function()
-        btn.Set(truth())
-        C.Paint(row.text, truth() and "text" or "sub")
+        local on = truth()
+        btn.Set(on)
+        state:SetText(on and "On" or "Off")
+        C.Paint(state, on and "title" or "muted")
     end
     btn:SetScript("OnClick", function()
         set(not truth())
@@ -252,18 +263,19 @@ local TRACK_H = 28
 local FILL_GOLD = { 0.86, 0.62, 0.16 }
 
 local function Slider(self, page, label, min, max, step, get, set, fmt, needsReload, desc)
-    local row = Row(self, page, label, desc, needsReload, 50)
+    local row = Row(self, page, label, desc, needsReload, 54)
     local mark = Watch(self, row, get, needsReload)
     local te = Art().slider_track and Art().slider_track.base
     local tw = te and math.floor(TRACK_H * te.w / te.h + 0.5) or 240
     local track = CreateFrame("Frame", nil, row)
     track:SetSize(tw, TRACK_H)
     track:SetPoint("RIGHT", row, "RIGHT", -54, 0)
+    if row.desc then row.desc:SetPoint("RIGHT", track, "LEFT", -10, 0) end
     local shadow = ArtTex(track, "slider_track", "shadow_outer", "BACKGROUND", -1)
     Fit(shadow, track, "slider_track", "shadow_outer")
     local tex = ArtTex(track, "slider_track", "base", "BACKGROUND", 0)
     tex:SetAllPoints(track)
-    local val = Text(row, 14, "title")
+    local val = Text(row, 15, "title")
     val:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     val:SetJustifyH("RIGHT")
     local ch = te and te.channel or { 0.077, 0.36, 0.923, 0.65 }
@@ -535,7 +547,7 @@ local function Check(self, page, label, get, set)
 end
 
 local function Radio(self, page, label, list, names, get, set, needsReload)
-    local row = Row(self, page, label, nil, needsReload, 62)
+    local row = Row(self, page, label, nil, needsReload, 66)
     row.text:ClearAllPoints()
     row.text:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -9)
     local mark = Watch(self, row, get, needsReload)
@@ -599,20 +611,27 @@ end
 
 local function Head(page, col, label)
     local row = CreateFrame("Frame", nil, page)
-    row:SetHeight(26)
-    local fs = Text(row, 14, "title")
+    row:SetHeight(24)
+    local fs = Text(row, 13, "title")
     fs:SetPoint("LEFT", row, "LEFT", 0, 0)
-    fs:SetText(label)
-    col.y = col.y + 8
+    fs:SetText(label:upper())
+    local line = row:CreateTexture(nil, "ARTWORK")
+    line:SetHeight(1)
+    line:SetPoint("LEFT", fs, "RIGHT", 12, 0)
+    line:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    C.PaintLine(line, 0.6)
+    col.y = col.y + (col.y > 0 and 12 or 4)
     col.Add(row, 2)
 end
 
 local function Note(page, col, text)
-    local fs = Text(page, 12, "sub")
+    local fs = Text(page, 13, "muted")
     fs:SetPoint("TOPLEFT", page, "TOPLEFT", col.x, -(col.y + 10))
     fs:SetWidth(col.w)
     fs:SetJustifyH("LEFT")
     fs:SetText(text)
+    local high = fs:GetStringHeight()
+    col.y = col.y + 10 + math.max(14, ns.API.IsSafeNumber(high) and high or 0)
     return fs
 end
 
@@ -844,10 +863,8 @@ local function SkinHud(area, skin)
     SkinPiece(area, skin, orb.tex, x, y, w, h, 6, true)
     local faction, badge = UnitFactionGroup("player"), el["player-faction"]
     if badge and (faction == "Alliance" or faction == "Horde") then
-        local _, _, _, _, _, info = C.Texture("badges/icon_badges_" .. faction:lower(), skin)
-        local bx, by, bw, bh = At(badge)
-        local ih = info and bw * info.h / info.w or bh
-        SkinPiece(area, skin, "badges/icon_badges_" .. faction:lower(), bx, by + (bh - ih) / 2, bw, ih, 7)
+        local bx, by, bw, bh = At(C.BadgeBox(badge))
+        SkinPiece(area, skin, "icon/" .. faction:lower(), bx, by, bw, bh, 7)
     end
 end
 
@@ -1018,16 +1035,19 @@ end
 
 local function BuildSize(self, page, col)
     local p = ns.db.profile
+    Head(page, col, "Size")
     col.Add(Slider(self, page, "HUD scale", 0.6, 1.2, 0.05, C.HudScale, C.SetHudScale, Percent, nil, "Size of the whole interface"))
-    col.Add(Slider(self, page, "Shadow intensity", 0, 1, 0.05,
-        function() return p.shadowAlpha or 1 end, function(v) p.shadowAlpha = v end, Percent, true, "Behind every piece"))
+    Head(page, col, "Shadows")
+    col.Add(Slider(self, page, "Shadows", 0, 1, 0.05,
+        function() return p.shadowAlpha or 1 end, function(v) p.shadowAlpha = v end, Percent, true, "How dark they are"))
     col.Add(Slider(self, page, "Shadow size", 0, 12, 1,
         function() return C.ShadowSize() end, function(v) p.shadowSize = v end,
         function(v) return math.floor(v + 0.5) .. " px" end, true, "How far it spreads"))
     col.Add(Toggle(self, page, "Inner shadows",
         function() return p.innerShadow ~= false end, function(v) p.innerShadow = v end, true, "Depth inside bars and icons"))
+    Head(page, col, "Effects")
     col.Add(Toggle(self, page, "Combat animations",
-        function() return p.juice ~= false end, function(v) p.juice = v end, nil, "Health slides, ready abilities shine, combo points pop"))
+        function() return p.juice ~= false end, function(v) p.juice = v end, nil, "Bars slide and ready abilities shine"))
     col.Add(ButtonRow(self, page, "Default look", "Shadows and text go back to how they came", "Reset Look",
         function() StaticPopup_Show("GONKASTUI_RESET_LOOK") end))
 end
@@ -1037,7 +1057,7 @@ local function BuildText(self, page, col)
     local function live(key) return function(v) f[key] = v; C.RestyleAll(); if self.RestyleOwn then self:RestyleOwn() end end end
     local function names(tbl)
         local t = {}
-        for k, v in pairs(tbl) do t[k] = (v.name or k):gsub(" %(.*", "") end
+        for k, v in pairs(tbl) do t[k] = (v.name or k):gsub(" %(.*", ""):gsub("^%l", string.upper) end
         return t
     end
     local function get(key) return function() return C.FontSettings()[key] end end
@@ -1058,10 +1078,10 @@ local function BuildLayout(self, page, col)
     }, function() return C.Layout() end, C.ChooseLayout)
     page.cards = cards.cards
     col.y = col.y + h + 14
-    col.Add(ButtonRow(self, page, "Move and resize the pieces", "Best in Classic and Corners. Choosing a layout resets sizes", "Edit Mode",
+    col.Add(ButtonRow(self, page, "Move and resize the pieces", "Choosing a layout resets them", "Edit Mode",
         function() ns:SlashCommand("edit") end, true))
     if self.Welcome then
-        col.Add(ButtonRow(self, page, "Welcome", "Choose layout, bars, casts and features step by step", "Open",
+        col.Add(ButtonRow(self, page, "Welcome", "Set everything up step by step", "Open",
             function() self:Welcome() end))
     end
 end
@@ -1118,7 +1138,7 @@ local function BuildAuras(self, page, col)
     local au = Group("Auras")
     if not au then return end
     local p, plates = au.db.profile, C.Layout() == "plates"
-    col.Add(Module(self, page, "Auras", "Buffs and debuffs", "Yours and your target's"))
+    page.reloads = true
     local function used() return p.enabled ~= false end
     local function Kind(key, label, desc)
         Needs(col.Add(Toggle(self, page, label, function() return p[key] ~= false end,
@@ -1130,6 +1150,7 @@ local function BuildAuras(self, page, col)
     Head(page, col, "On your target")
     Kind("targetBuffs", "Target buffs", "By its frame")
     Kind("targetDebuffs", "Target debuffs", "By its frame")
+    Note(page, col, "These need a reload to change.")
 end
 
 local function BuildPlates(self, page, col)
@@ -1139,16 +1160,12 @@ local function BuildPlates(self, page, col)
     col.Add(Toggle(self, page, "Allies: name only", function() return p.friendlyNameOnly ~= false end,
         function(v) if np:IsEnabled() and np.SetNameOnly then np:SetNameOnly(v) else p.friendlyNameOnly = v end end,
         nil, "No health bar over friendly players"))
-    local function aura(key, label, desc)
-        return col.Add(Toggle(self, page, label, function() return p[key] ~= false end,
-            function(v) p[key] = v; if np:IsEnabled() then np:ApplyAuras() end end, nil, desc))
-    end
     col.Add(Slider(self, page, "Size", 0.7, 1.5, 0.05, function() return p.size or 1 end,
         function(v) if np:IsEnabled() then np:SetSize(v) else p.size = v end end, Percent, nil,
-        "The whole nameplate: bar, name and icons"))
+        "Bar, name and icons"))
     if np.Stacking and np.Stacking() ~= nil then
         col.Add(Toggle(self, page, "Stack enemy nameplates", function() return np.Stacking() end,
-            function(v) np:SetStacking(v) end, nil, "The game moves them apart instead of overlapping"))
+            function(v) np:SetStacking(v) end, nil, "Moves them apart so they don't overlap"))
         Needs(col.Add(Radio(self, page, "Space between them", { "close", "normal", "wide" },
             { close = "Close", normal = "Normal", wide = "Wide" },
             function() return p.spacing or "normal" end,
@@ -1159,18 +1176,28 @@ local function BuildPlates(self, page, col)
             function() return p.castBar or "bar" end,
             function(v) if np:IsEnabled() then np:SetCastStyle(v) else p.castBar = v end end))
     end
-    aura("plateDebuffs", "Your debuffs on enemies", "Over the name")
-    aura("plateControl", "Crowd control on enemies", "Bigger, on the right")
-    aura("plateBuffs", "Enemy buffs", "On the left: the ones you can steal, or that matter")
-    Needs(aura("aurasTargetOnly", "Only on your target", "Off: on every enemy nameplate"),
-        function() return p.plateDebuffs or p.plateControl or p.plateBuffs end)
-    if C.Layout() == "plates" then Note(page, col, "Your target's own icons: Unit frames, Buffs.") end
     col.Add(Toggle(self, page, "Threat warning", function() return p.threat ~= false end,
         function(v)
             for _, m in pairs({ np, uf }) do
                 if m:IsEnabled() and m.SetThreat then m:SetThreat(v) else m.db.profile.threat = v end
             end
         end, nil, "Red: it's on you, or you lost it as a tank"))
+end
+
+local function BuildPlateIcons(self, page, col)
+    local np = Group("NamePlates")
+    if not np then return end
+    local p = np.db.profile
+    local function aura(key, label, desc)
+        return col.Add(Toggle(self, page, label, function() return p[key] ~= false end,
+            function(v) p[key] = v; if np:IsEnabled() then np:ApplyAuras() end end, nil, desc))
+    end
+    aura("plateDebuffs", "Your debuffs on enemies", "Over the name")
+    aura("plateControl", "Crowd control on enemies", "Bigger, on the right")
+    aura("plateBuffs", "Enemy buffs", "On the left: the important ones")
+    Needs(aura("aurasTargetOnly", "Only on your target", "Off shows them on every enemy"),
+        function() return p.plateDebuffs or p.plateControl or p.plateBuffs end)
+    if C.Layout() == "plates" then Note(page, col, "Your target's own icons: Unit frames, Buffs.") end
 end
 
 local function BuildBars(self, page, col)
@@ -1188,7 +1215,7 @@ local function BuildBars(self, page, col)
     if ab then
         local b = ab.db.profile
         Needs(col.Add(Toggle(self, page, "Honeycomb", function() return b.comb ~= false end,
-            function(v) b.comb = v end, true, "Hexagonal buttons; only in the Nameplates layout and not with Stacked")),
+            function(v) b.comb = v end, true, "Only in the Nameplates layout, without Stacked")),
             function() return C.Layout() == "plates" and C.BarMode() ~= "stacked" end)
     end
     local blocker, _
@@ -1206,8 +1233,10 @@ local function BuildDynamic(self, page, col)
     Needs(col.Add(Toggle(self, page, "Diamonds next to the bar", function() return p.modGems ~= false end,
         function(v) p.modGems = v; ab:ApplyModGems() end, nil, "Show which keys you are holding")), used)
     Needs(col.Add(Toggle(self, page, "Mouse buttons 4 and 5", function() return p.mouseHold ~= false end,
-        function(v) p.mouseHold = v; ab:ApplyMouseHold() end, nil, "They change bars. Off: Alt does it")), used)
-    Note(page, col, "Only for the Dynamic bar: choose it in Buttons.\nHold Shift, Ctrl or mouse 4 or 5. Controller: LT, LB, RT or RB.")
+        function(v) p.mouseHold = v; ab:ApplyMouseHold() end, nil, "Hold one to change bars. Off: use Alt")), used)
+    Note(page, col, "Only for the Dynamic bar: choose it in Buttons.")
+    Note(page, col, "Keys: Shift, Ctrl, mouse 4 or mouse 5.")
+    Note(page, col, "Controller: LT, LB, RT or RB.")
 end
 
 local function BuildRadial(self, page, col)
@@ -1234,12 +1263,19 @@ local function BuildLoot(self, page, col)
     Needs(col.Add(Toggle(self, page, "Hide the rest while looting", function() return p.hide end,
         function(v) p.hide = v end, nil, "Never in combat")), row)
     col.Add(Toggle(self, page, "Auto loot", function() return GetCVarBool("autoLootDefault") end,
-        function(v) SetCVar("autoLootDefault", v and "1" or "0") end, nil, "The game's own setting. With it on, only leftovers show"))
+        function(v) SetCVar("autoLootDefault", v and "1" or "0") end, nil, "The row shows only what is left"))
     Needs(col.Add(Toggle(self, page, "Take everything in combat", function() return p.combat end,
-        function(v) p.combat = v end, nil, "The row shows only what could not be taken")), row)
+        function(v) p.combat = v end, nil, "The row shows what could not be taken")), row)
+    col.Add(ButtonRow(self, page, "Try it", "Made-up loot, to see both. Escape closes it", "Test loot", function() m:Test() end))
+end
+
+local function BuildNotices(self, page, col)
+    local m = Group("Loot")
+    if not m then return end
+    local p, plumber = m.db.profile, m.HasPlumber()
     col.Add(Toggle(self, page, "Loot notices", function() return p.notices end,
         function(v) p.notices = v end, nil,
-        plumber and "What you pick up, on the right. Plumber shows its own" or "What you pick up or win shows on the right and fades away"))
+        plumber and "On the right. Plumber shows its own" or "What you pick up or win, on the right"))
     Needs(col.Add(Slider(self, page, "Notices size", 0.5, 1.5, 0.05, function() return p.feedScale end,
         function(v) m:SetSize("feedScale", v) end, Percent)), function() return p.notices end)
     if m.RollWindow then
@@ -1329,13 +1365,16 @@ local function BuildChatMessages(self, page, col)
     Note(page, col, "They open in their own window. Also: /gchat.")
 end
 
-local function Modules(list, more)
+local function Modules(list)
     return function(self, page, col)
         page.reloads = true
         for _, it in ipairs(list) do
-            if type(it) == "string" then Head(page, col, it) else col.Add(Module(self, page, it[1], it[2], it[3])) end
+            if type(it) == "string" then Head(page, col, it) else
+                local row = Module(self, page, it[1], it[2], it[3])
+                if row and it[4] then Needs(row, function() return ns:GetModule(it[4], true).db.profile.enabled ~= false end) end
+                col.Add(row)
+            end
         end
-        if more then more(self, page, col) end
         Note(page, col, "These need a reload to change.")
     end
 end
@@ -1345,7 +1384,7 @@ local function BuildQuests(self, page, col)
     if not m then Note(page, col, "The quest tracker is off.") return end
     local p = m.db.profile
     col.Add(Slider(self, page, "Background", 0, 1, 0.05, function() return p.background end,
-        function(v) m:SetBackground(v) end, Percent, nil, "A soft shade behind your quests"))
+        function(v) m:SetBackground(v) end, Percent, nil, "A soft shade behind them"))
     if not _G.QuestieLoader then
         Note(page, col, "With the Questie addon, the tracker also gets quest levels, distances and its menu.")
         return
@@ -1353,18 +1392,19 @@ local function BuildQuests(self, page, col)
     Head(page, col, "Questie")
     col.Add(Toggle(self, page, "Use Questie in the tracker", function() return p.questie end,
         function(v) p.questie = v; MarkReload(self, "Tracker") end, nil,
-        "Levels, distances, its map and its menu. Hides Questie's own tracker"))
+        "Levels, distances and its menu"))
     col.Add(Needs(Toggle(self, page, "Nearest quests first", function() return p.nearest end,
         function(v) p.nearest = v; m:Refresh() end, nil, "They change place as you move"), function() return p.questie end))
     Note(page, col, "The first one needs a reload to change.")
 end
 
-local function CharacterLook(self, page, col)
+local function BuildCharacter(self, page, col)
     local m = Group("Character")
     if not m then return end
     local p = m.db.profile
-    col.Add(Radio(self, page, "Character window", { "circle", "classic", "hall", "ring" }, { circle = "Circle", classic = "Classic", hall = "Honeycomb", ring = "Hexagon ring" },
-        function() return p.style end, function(v) p.style = v end, true))
+    col.Add(Radio(self, page, "Style", { "circle", "classic", "hall", "ring" }, { circle = "Circle", classic = "Classic", hall = "Honeycomb", ring = "Hexagon ring" },
+        function() return p.style end, function(v) p.style = v end, true)).words = "character window style circle classic honeycomb hexagon ring"
+    Note(page, col, "Your gear, what else fits, and your attributes. It needs Bags.")
 end
 
 local function BuildHides(self, page, col)
@@ -1397,6 +1437,7 @@ local function BuildReturns(self, page, col)
     local m = Group("Fader")
     if not m then return end
     local p = m.db.profile
+    Head(page, col, "The screen comes back with")
     Grid(self, page, col, {
         { "combat", "Entering combat" }, { "target", "A target you can attack" }, C.Layout() == "split" and { "friendly", "Any target, friends too" } or false,
         { "mouseover", "Mouse over a hidden part" },
@@ -1510,9 +1551,7 @@ local function BuildHelp(self, page, col)
         end))
     end
     Note(page, col, "Also: /gui report. Nothing is sent on its own.")
-    col.y = col.y + 24
     Note(page, col, "To turn off one part: /gui off <module>. To see the names: /gui status.")
-    col.y = col.y + 24
     Note(page, col, "For the game's own interface, disable GonkastUI in the AddOns list.")
 end
 
@@ -1596,48 +1635,52 @@ local function BuildParts(self, page, col)
 end
 
 local THEMES = {
-    { key = "look", label = "Look", sub = "Skin, shadows and text", icon = "07_bookmark", tabs = {
+    { key = "look", label = "Look", sub = "Skin, shadows and text", icon = "guild", tabs = {
         { "skin", "Skin", BuildSkin }, { "size", "Size & shadows", BuildSize }, { "text", "Text", BuildText } } },
-    { key = "layout", label = "Layout", sub = "Where everything goes", icon = "06_home", tabs = { { "layout", "Layout", BuildLayout } } },
-    { key = "parts", label = "Parts on or off", sub = "Keep what you want", icon = "02_crossed_hammers", tabs = { { "parts", "Parts", BuildParts } } },
-    { key = "explorer", label = "Explorer & camera", sub = "A clean screen", icon = "08_eye", tabs = {
+    { key = "layout", label = "Layout", sub = "Where everything goes", icon = "housing", tabs = { { "layout", "Layout", BuildLayout } } },
+    { key = "parts", label = "Parts on or off", sub = "Keep what you want", icon = "professions", tabs = { { "parts", "Parts", BuildParts } } },
+    { key = "explorer", label = "Explorer & camera", sub = "A clean screen", icon = "groupfinder", tabs = {
         { "hides", "Explorer Mode", BuildHides }, { "returns", "What brings it back", BuildReturns }, { "camera", "Camera", BuildCamera } } },
-    { key = "profiles", label = "Profiles & test", sub = "Save, copy and try", icon = "10_skull_banner", tabs = {
+    { key = "profiles", label = "Profiles & test", sub = "Save, copy and try", icon = "journal", tabs = {
         { "profiles", "Profiles", BuildProfiles }, { "test", "Test", BuildTest }, { "help", "Help", BuildHelp } } },
-    { key = "unitframes", label = "Unit frames", sub = "You, your target and your group", module = "UnitFrames", icon = "04_shield", tabs = {
+    { key = "unitframes", label = "Unit frames", sub = "You, your target and your group", module = "UnitFrames", icon = "character", tabs = {
         { "you", "Unit frames", BuildFrames }, { "buffs", "Buffs", BuildAuras, "Auras" } } },
-    { key = "nameplates", label = "Nameplates", sub = "The bars over everyone's heads", module = "NamePlates", icon = "03_target_dart", tabs = { { "plates", "Nameplates", BuildPlates } } },
-    { key = "actionbars", label = "Action bars", sub = "Your spells and the radial menu", icon = "02_crossed_hammers", tabs = {
+    { key = "nameplates", label = "Nameplates", sub = "The bars over everyone's heads", module = "NamePlates", icon = "spells", tabs = {
+        { "plates", "Bars", BuildPlates }, { "icons", "Buffs & debuffs", BuildPlateIcons } } },
+    { key = "actionbars", label = "Action bars", sub = "Your spells and the radial menu", icon = "professions", tabs = {
         { "bars", "Buttons", BuildBars, "ActionBars" }, { "dynamic", "Dynamic bar", BuildDynamic, "ActionBars" },
         { "radial", "Radial menu", BuildRadial, "Radial" } } },
-    { key = "minimap", label = "Map, quests & bags", sub = "The pieces around the map and the windows", icon = "05_exclamation", tabs = {
-        { "map", "Map & menus", Modules({
+    { key = "minimap", label = "Minimap & quests", sub = "Map, buttons and quests", icon = "questlog", tabs = {
+        { "map", "Minimap", Modules({
             { "Minimap", "Minimap", "Round, with your skin's frame" },
             { "MicroMenu", "Menu buttons", "The ring of buttons around the minimap" },
             { "StatusBars", "Experience wheel", "Experience, reputation and honor" },
-            { "Tracker", "Quest tracker", "Your quests on the left" },
-            { "WorldMap", "World map", "The map fills the window and your quests open beside it" },
-            { "GameMenu", "Game menu", "The window that opens with Escape" } }) },
-        { "windows", "Windows", Modules({
-            { "Bags", "Bags", "One window for everything you carry" },
-            { "Bank", "Bank", "Same look, next to your bags. Needs Bags" },
-            { "Merchant", "Merchants", "Everything for sale at a glance. Needs Bags" },
-            { "Mail", "Mail", "Your letters and what they bring. Needs Bags" },
-            { "Character", "Character", "Your gear, what else fits, and your attributes. Needs Bags" } }, CharacterLook) },
+            { "Tracker", "Quest tracker", "Your quests on the left" } }) },
         { "quests", "Quest tracker", BuildQuests, "Tracker" } } },
-    { key = "loot", label = "Loot & dialogue", sub = "What you pick up and who talks to you", icon = "09_horseshoe", tabs = {
-        { "loot", "Loot", BuildLoot, "Loot" }, { "dialogue", "Dialogue", BuildDialogue, "Dialogue" } } },
-    { key = "alerts", label = "Tooltips & alerts", sub = "Descriptions and warnings", icon = "12_question_mark", tabs = {
+    { key = "character", label = "Character", sub = "Your gear and your attributes", module = "Character", icon = "equipment", tabs = { { "character", "Character", BuildCharacter } } },
+    { key = "windows", label = "Bags & windows", sub = "The windows you open while you play", icon = "bags", tabs = {
+        { "windows", "Windows", Modules({
+            "Bags",
+            { "Bags", "Bags", "One window for everything you carry" },
+            { "Bank", "Bank", "Next to your bags. Needs Bags", "Bags" },
+            { "Merchant", "Merchants", "Everything for sale at a glance. Needs Bags", "Bags" },
+            { "Mail", "Mail", "Your letters and what they bring. Needs Bags", "Bags" },
+            "Other windows",
+            { "WorldMap", "World map", "Bigger, with your quests beside it" },
+            { "GameMenu", "Game menu", "The window that opens with Escape" } }) } } },
+    { key = "loot", label = "Loot & dialogue", sub = "What you pick up and who talks to you", icon = "money", tabs = {
+        { "loot", "Loot window", BuildLoot, "Loot" }, { "notices", "Notices & rolls", BuildNotices, "Loot" }, { "dialogue", "Dialogue", BuildDialogue, "Dialogue" } } },
+    { key = "alerts", label = "Tooltips & alerts", sub = "Descriptions and warnings", icon = "menu", tabs = {
         { "alerts", "Tooltips & alerts", Modules({
             { "Tooltip", "Tooltips", "Same frame as the rest of the HUD" },
             { "MirrorTimers", "Breath and fatigue", "The bars that appear under water" },
             { "GroupAlerts", "Group alerts", "Ready checks, invitations and summons" },
             { "PadAlert", "Controller notice", "When your controller connects or disconnects" } }) } } },
-    { key = "chat", label = "Chat", sub = "Tabs, whispers and history", module = "Chat", icon = "11_w_emblem", tabs = { { "chat", "Look", BuildChatLook }, { "messages", "Messages", BuildChatMessages } } },
+    { key = "chat", label = "Chat", sub = "Tabs, whispers and history", module = "Chat", icon = "shop", tabs = { { "chat", "Look", BuildChatLook }, { "messages", "Messages", BuildChatMessages } } },
 }
 local ALIAS = {
     skin = { "look", "skin" }, modules = { "parts", "parts" }, look = { "look", "size" }, tooltips = { "alerts", "alerts" }, dialogue = { "loot", "dialogue" }, test = { "profiles", "test" },
-    character = { "minimap", "windows" }, bags = { "minimap", "windows" },
+    bags = { "windows", "windows" },
 }
 local LINKS = {
     { "Skin", "Walnut, iron, dwarf, Rexxar, hunter or winter", "look", "skin", "theme style" },
@@ -1767,21 +1810,6 @@ local function DrawExtras(area, skin, layout, Zone)
         DrawSlots(area, skin, 1644, 44, 42, 48, 5)
         Zone("unitframes", "buffs", "Buffs", 1632, 32, 260, 66)
     end
-    DrawPanel(area, 690, 446, 540, 70, 0.4)
-    DrawLine(area, 716, 462, 90, NAME, 0.95)
-    DrawLine(area, 822, 462, 382, WORDS, 0.9)
-    DrawLine(area, 800, 490, 320, WORDS, 0.9)
-    Zone("loot", "dialogue", "What NPCs say", 680, 436, 560, 90)
-    local top = (corners or layout == "plates") and 500 or 296
-    for i = 0, 2 do
-        DrawPanel(area, 1312, top + 8 + i * 58, 210, 32, 0.55)
-        DrawSlots(area, skin, 1290, top + i * 58, 48, 0, 1, i)
-        DrawLine(area, 1352, top + 20 + i * 58, i == 1 and 104 or 146, i == 1 and NAME or WORDS, 0.9)
-    end
-    Zone("loot", "loot", "Loot", 1278, top - 12, 256, 188)
-    DrawPanel(area, 1350, 756, 216, 122, 0.8)
-    for i, w in ipairs({ 130, 176, 150, 90 }) do DrawLine(area, 1368, 750 + i * 24, w, i == 1 and NAME or WORDS, i == 1 and 0.95 or 0.7) end
-    Zone("alerts", "alerts", "Tooltips and alerts", 1338, 744, 240, 146)
     local x, y = corners and 256 or 48, corners and 590 or 822
     DrawPanel(area, x, y, 340, 170, 0.35)
     for i, w in ipairs({ 250, 300, 190, 270, 220 }) do
@@ -1789,6 +1817,34 @@ local function DrawExtras(area, skin, layout, Zone)
         DrawLine(area, x + 80, y - 8 + i * 28, w - 64, WORDS, 0.7)
     end
     Zone("chat", "chat", "Chat", x - 12, y - 12, 364, 194)
+end
+
+local WINDOWS = {
+    { "Character", "character", "character", "equipment", "Character" }, { "Bags", "windows", "windows", "bags", "Bags" },
+    { "Bank", "windows", "windows", "bank", "Bank" }, { "Merchants", "windows", "windows", "merchant", "Merchant" },
+    { "Mail", "windows", "windows", "mailbox", "Mail" }, { "World map", "windows", "windows", "questlog", "WorldMap" },
+    { "Game menu", "windows", "windows", "menu", "GameMenu" }, { "Loot", "loot", "loot", "money", "Loot" },
+    { "Dialogue", "loot", "dialogue", "letter", "Dialogue" }, { "Tooltips", "alerts", "alerts", "tracking", "Tooltip" },
+}
+
+local function DrawWindows(area)
+    local k, zones, w, h, x0, y0 = MAP_W / SCREEN, {}, 78, 98, 13, 17
+    local shade = area:CreateTexture(nil, "BACKGROUND", nil, 2)
+    shade:SetAllPoints(area)
+    shade:SetColorTexture(0.05, 0.04, 0.03, 0.62)
+    for i, it in ipairs(WINDOWS) do
+        local x, y = x0 + (i - 1) % 5 * (w + 4), y0 + math.floor((i - 1) / 5) * (h + 12)
+        local icon = area:CreateTexture(nil, "ARTWORK", nil, 1)
+        icon:SetSize(50, 50)
+        icon:SetPoint("CENTER", area, "TOPLEFT", x + w / 2, -(y + 38))
+        C.ApplyTexture(icon, "icon/" .. it[4])
+        C.IconShadow(area, icon, "BACKGROUND", 3)
+        local name = Text(area, 13)
+        name:SetPoint("CENTER", area, "TOPLEFT", x + w / 2, -(y + 80))
+        name:SetText(it[1])
+        zones[i] = { it[2], it[3], it[1], x / k, y / k, w / k, h / k, it[5] }
+    end
+    return zones
 end
 
 local function DrawMap(root, layout, bars, parts)
@@ -1922,7 +1978,8 @@ end
 M.RefreshMap = function(self)
     if not self.map then return end
     local layout, bars = C.Layout(), C.BarMode()
-    local id = layout .. ":" .. bars
+    local windows = self.view == "windows"
+    local id = windows and "windows" or layout .. ":" .. bars
     self.maps = self.maps or {}
     local m = self.maps[id]
     if not m then
@@ -1930,7 +1987,7 @@ M.RefreshMap = function(self)
         m:SetAllPoints(self.map)
         local k = MAP_W / SCREEN
         m.zones = {}
-        for i, z in ipairs(DrawMap(m, layout, bars)) do
+        for i, z in ipairs(windows and DrawWindows(m) or DrawMap(m, layout, bars)) do
             local b = CreateFrame("Button", nil, m)
             b:SetFrameLevel(m:GetFrameLevel() + 3)
             b:SetPoint("TOPLEFT", m, "TOPLEFT", z[4] * k, -z[5] * k)
@@ -1938,11 +1995,11 @@ M.RefreshMap = function(self)
             b.fill = b:CreateTexture(nil, "BACKGROUND")
             b.fill:SetAllPoints(b)
             b.Edge = Brackets(b)
-            b.theme, b.tab = z[1], z[2]
+            b.theme, b.tab, b.part = z[1], z[2], z[8]
             local hl = b:CreateTexture(nil, "HIGHLIGHT")
             hl:SetAllPoints(b)
             hl:SetColorTexture(1, 0.9, 0.6, 0.18)
-            b:SetScript("OnClick", function() self:ClearSearch(); self:ShowSection(z[1], z[2]); Click() end)
+            b:SetScript("OnClick", function() self:ClearSearch(); self:ShowSection(z[1], z[2], z[8]); Click() end)
             b:SetScript("OnEnter", function() self.mapHint:SetText(z[3]); C.Paint(self.mapHint, "title") end)
             b:SetScript("OnLeave", function() self.mapHint:SetText(self.MAP_HINT); C.Paint(self.mapHint, "sub") end)
             m.zones[i] = b
@@ -1957,6 +2014,7 @@ M.RefreshMap = function(self)
     for _, b in ipairs(m.zones) do
         local on = b.theme == self.theme and (b.tab == self.tab or not b.tab or (not exact and (first == nil or first == b.tab)))
         if on then first = b.tab end
+        if self.focus and b.part and b.part ~= self.focus then on = false end
         b.fill:SetColorTexture(1, 0.78, 0.35, on and 0.2 or 0)
         b.Edge(on)
     end
@@ -1974,7 +2032,17 @@ local function Strap(parent, w, h)
     return b
 end
 
-M.MAP_HINT = "Click a piece of your screen to change it"
+M.MAP_HINT = "Click what you want to change"
+
+local VIEWS = { { "screen", "On your screen" }, { "windows", "Windows" } }
+M.SetView = function(self, view)
+    self.view = view
+    for _, b in ipairs(self.views) do
+        b.line:SetShown(b.view == view)
+        C.Paint(b.text, b.view == view and "title" or "muted")
+    end
+    self:RefreshMap()
+end
 
 local function BuildMap(self, f)
     local box = Inset(f)
@@ -1995,11 +2063,30 @@ local function BuildMap(self, f)
     bg:SetTexture(ns.API.GetMedia("FX\\options_map"))
     self.map = map
     self.mapHint = Text(f, 13, "sub")
-    self.mapHint:SetPoint("TOP", box, "BOTTOM", 0, -9)
+    self.mapHint:SetPoint("TOP", box, "BOTTOM", 0, -38)
     self.mapHint:SetText(self.MAP_HINT)
 
+    self.view, self.views = "screen", {}
+    for i, v in ipairs(VIEWS) do
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(150, 26)
+        b:SetPoint("TOP", box, "BOTTOM", i == 1 and -82 or 82, -7)
+        b.text = Text(b, 15, i == 1 and "title" or "muted")
+        b.text:SetPoint("CENTER", b, "CENTER", 0, 1)
+        b.text:SetText(v[2])
+        b.line = b:CreateTexture(nil, "OVERLAY")
+        b.line:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+        b.line:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+        b.line:SetHeight(2)
+        b.line:SetColorTexture(1, 0.78, 0.35, 1)
+        b.line:SetShown(i == 1)
+        b.view = v[1]
+        b:SetScript("OnClick", function() self:SetView(v[1]); Click() end)
+        self.views[i] = b
+    end
+
     local head = Text(f, 14, "title")
-    head:SetPoint("TOP", box, "BOTTOM", 0, -44)
+    head:SetPoint("TOP", box, "BOTTOM", 0, -64)
     head:SetText("For the whole HUD")
     for _, side in ipairs({ -1, 1 }) do
         local gem = Piece(f, "skin/05_diamond_badge", 13)
@@ -2010,15 +2097,15 @@ local function BuildMap(self, f)
         C.PaintLine(line, 0.6)
     end
     self.nav = {}
-    local bw, bh = MAP_W + 8, 52
+    local bw, bh = MAP_W + 8, 48
     for i = 1, 5 do
         local t = THEMES[i]
         local b = Strap(f, bw, bh)
-        b:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -72 - (i - 1) * (bh + 5))
+        b:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -88 - (i - 1) * (bh + 5))
         local icon = b:CreateTexture(nil, "OVERLAY")
-        icon:SetSize(26, 26)
+        icon:SetSize(36, 36)
         icon:SetPoint("CENTER", b, "LEFT", 78, 0)
-        C.ApplyTexture(icon, "micromenu/" .. t.icon)
+        C.ApplyTexture(icon, "icon/" .. t.icon)
         local name = Text(b, 15)
         name:SetPoint("LEFT", b, "LEFT", 104, 0)
         name:SetText(t.label)
@@ -2035,7 +2122,7 @@ local function BuildMap(self, f)
 end
 
 local TOP = 102
-local OWN_NAME = { Radial = true, Loot = true, Dialogue = true }
+local OWN_NAME = { Radial = "Radial menu", Loot = "Loot", Dialogue = "Dialogue", Auras = "Buffs", Tracker = "Quest tracker" }
 local function BuildPages(self, box)
     SoftShadow(box)
     local rim = CreateFrame("Frame", nil, box, "BackdropTemplate")
@@ -2061,8 +2148,9 @@ local function BuildPages(self, box)
         sw:SetShown(m ~= nil); state:SetShown(m ~= nil); later:SetShown(m ~= nil)
         local on = not m or m.db.profile.enabled ~= false
         sw.Set(on)
-        state:SetText(on and "On" or "Off")
-        C.Paint(state, on and "title" or "sub")
+        local own = OWN_NAME[self.moduleName]
+        state:SetText((own and own .. ": " or "") .. (on and "On" or "Off"))
+        C.Paint(state, on and "title" or "muted")
         local page = self.pages[self.section]
         if page then page:SetAlpha(on and 1 or 0.45) end
     end
@@ -2124,11 +2212,11 @@ local function BuildPages(self, box)
             end
             local name = d[4] or t.module
             if name and not self.moduleRows[name] then
-                local row = Module(self, hidden, name, OWN_NAME[name] and d[2] or t.label, "Turns this part of the interface on or off")
+                local row = Module(self, hidden, name, OWN_NAME[name] or t.label, "Turns this part of the interface on or off")
                 if row then
                     self.moduleRows[name] = row
                     row.home = { hidden, 0, 0, CW }
-                    self.entries[#self.entries + 1] = { row = row, path = t.label .. (OWN_NAME[name] and " > " .. d[2] or "") }
+                    self.entries[#self.entries + 1] = { row = row, path = t.label .. (OWN_NAME[name] and " > " .. OWN_NAME[name] or "") }
                 end
             end
         end
@@ -2192,7 +2280,7 @@ M.Search = function(self, query)
         end
     end
     self.boxTitle:SetText("Search")
-    self.medal.Icon("12_question_mark")
+    self.medal.Icon("menu")
     self.boxSub:SetText(#hits == 0 and "Nothing found. Try another word." or #hits == 1 and "1 option"
         or #hits > #self.found and ("The first " .. #self.found .. " of " .. #hits .. " options") or (#hits .. " options"))
     self:Refresh()
@@ -2287,7 +2375,9 @@ M.Build = function(self)
         self.db.profile.point = { a, b, x, y }
     end)
     local title = Text(head, 22, "title")
-    local crest = Medal(head, 46)
+    local crest = CreateFrame("Frame", nil, head)
+    crest:SetSize(46, 46)
+    Piece(crest, "skin/06_circular_medallion", 46, 1):SetPoint("CENTER")
     local own = crest:CreateTexture(nil, "ARTWORK", nil, 3)
     own:SetSize(32, 32)
     own:SetPoint("CENTER")
@@ -2335,7 +2425,10 @@ M.Build = function(self)
     self:ShowSection("unitframes", "you")
 end
 
-M.ShowSection = function(self, key, tab)
+local SCREEN_ONLY = { unitframes = true, nameplates = true, actionbars = true, minimap = true, chat = true }
+local WINDOW_ONLY = { character = true, windows = true, loot = true, alerts = true }
+
+M.ShowSection = function(self, key, tab, part)
     if ALIAS[key] and not tab then key, tab = ALIAS[key][1], ALIAS[key][2] end
     local t = Theme(key)
     if not t then return end
@@ -2361,7 +2454,12 @@ M.ShowSection = function(self, key, tab)
     self.medal.Icon(t.icon)
     self.boxSub:SetText(t.sub)
     self.moduleName = pick[4] or t.module
+    self.focus = part
+    for _, row in ipairs(self.controls) do
+        if row.focus then row.focus:SetShown(part ~= nil and key == "windows" and row.key == part) end
+    end
     self:Refresh()
+    if SCREEN_ONLY[key] then self:SetView("screen") elseif WINDOW_ONLY[key] then self:SetView("windows") end
 end
 
 M.Refresh = function(self)

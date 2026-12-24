@@ -514,7 +514,7 @@ end
 
 local GAP, CLOSE, SETTLE = 64, 10, 0.4
 local INSET, RADIAL, BEHIND = "nameplateBottomInset", "nameplateTargetRadialPosition", "nameplateTargetBehindMaxDistance"
-local TEXT_SCALE = "0.55"
+local TEXT_SCALE, TEXT_SMALL = "0.55", "0.35"
 local DAMAGE_TEXT = "floatingCombatTextCombatDamage_v2"
 local TEXT_RISE = { WorldTextScreenY_v2 = "0.07", WorldTextCritScreenY_v2 = "0.085" }
 local TOP_INSET = { nameplateTopInset = "0.12", nameplateOtherTopInset = "0.12", nameplateLargeTopInset = "0.12" }
@@ -546,6 +546,11 @@ end
 local function TextCVar()
     if ReadCVar("WorldTextScale_v2") then return "WorldTextScale_v2" end
     if ReadCVar("WorldTextScale") then return "WorldTextScale" end
+end
+
+local function ScaleText(self)
+    local name = TextCVar()
+    if name then WriteCVar(name, self.combatTextFailed and TEXT_SCALE or TEXT_SMALL) end
 end
 
 local function Bounds(self, np)
@@ -582,8 +587,7 @@ local function Separate(self, el)
         if want then WriteCVar(INSET, want) end
         WriteCVar(RADIAL, "0")
         WriteCVar(BEHIND, "0")
-        local text = TextCVar()
-        if text then WriteCVar(text, TEXT_SCALE) end
+        ScaleText(self)
         for name, val in pairs(TEXT_RISE) do WriteCVar(name, val) end
         for name, val in pairs(TOP_INSET) do
             local cur = tonumber(ReadCVar(name))
@@ -647,6 +651,7 @@ local function PlainText(self)
     local function Apply()
         if InCombatLockdown() then return end
         if self.combatTextFailed then self:ReturnDamageText() else WriteCVar(DAMAGE_TEXT, "0") end
+        ScaleText(self)
     end
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("PLAYER_LOGOUT")

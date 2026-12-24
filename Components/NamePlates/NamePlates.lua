@@ -95,6 +95,7 @@ PlaceRaid = function(f)
 end
 
 local QUEST_SIZE = 30
+local FACTION_SIZE = 27
 local SIZE, VIVID, NAME_FONT, HEALTH_FONT = 1.15, 1.4, 14, 13
 local NAME_W, VEIL_W, VEIL_H, VEIL = 230, 170, 34, 0.6
 local size = 1
@@ -141,18 +142,19 @@ local function Build(nameplate)
     f.nameOnlyText:SetPoint("CENTER", f, "CENTER", dx, -dy)
     f.nameOnlyText:Hide()
     f.faction = C.Image(f, "nameplate-faction", "ARTWORK")
+    if f.faction then C.Place(f.faction, nil, f, C.BadgeBox(C.Get("nameplate-faction"), FACTION_SIZE)) end
     f.marker = C.Image(f, "nameplate-marker", "ARTWORK")
     local he = C.Get("nameplate-health-frame")
-    local ck, cgap = 52, 7
+    local ck, cgap = 36, 23
     f.class = f:CreateTexture(nil, "ARTWORK", nil, 2)
-    f.classBox = { x = he.x + he.w + cgap - ck * 0.2, y = he.y + he.h / 2 - ck / 2, w = ck, h = ck }
+    f.classBox = { x = he.x + he.w + cgap - ck / 2, y = he.y + he.h / 2 - ck / 2, w = ck, h = ck }
     f.class:Hide()
     f.quest = CreateFrame("Frame", nil, f)
     f.quest.box = { x = he.x - QUEST_SIZE - 1, y = he.y + (he.h - QUEST_SIZE) / 2, w = QUEST_SIZE, h = QUEST_SIZE }
     f.quest.icon = f.quest:CreateTexture(nil, "OVERLAY")
     f.quest.icon:SetSize(QUEST_SIZE, QUEST_SIZE)
     f.quest.icon:SetPoint("CENTER", f.quest, "CENTER", 0, 0)
-    f.quest.icon:SetTexture(C.STATUS_ICONS.quest)
+    f.quest.icon:SetTexture(ns.Icons.quest)
     C.IconShadow(f.quest, f.quest.icon)
     f.quest:Hide()
     f.raid = f:CreateTexture(nil, "OVERLAY")
@@ -302,7 +304,7 @@ UpdateFaction = function(f)
     if f.quest.kind then return SetShownWithShadow(f.faction, false) end
     local ok, faction = pcall(UnitFactionGroup, f.unit)
     faction = ok and API.IsSafeString(faction) and faction
-    local key = faction == "Alliance" and "badges/icon_badges_alliance" or faction == "Horde" and "badges/icon_badges_horde"
+    local key = faction == "Alliance" and "icon/alliance" or faction == "Horde" and "icon/horde"
     if key then C.ApplyTexture(f.faction, key) end
     SetShownWithShadow(f.faction, key and true or false)
     Sides(f)
@@ -380,7 +382,7 @@ Sides = function(f)
     if f.quest:IsShown() then left = f.quest.box.x
     elseif f.faction and f.faction:IsShown() then
         local e = C.Get("nameplate-faction")
-        left = e and e.x
+        left = e and e.x + (e.w - FACTION_SIZE) / 2
     end
     if f.raid:IsShown() or f.class:IsShown() then right = f.classBox.x + (f.classBox.w + BADGE) / 2 end
     Fit(f, left, right)
@@ -568,6 +570,7 @@ local function UpdateTarget()
 end
 
 local FRIENDLY_NPC = { 0.45, 0.85, 0.35 }
+local ALLY_FIGHT = 0.55
 local nameOnlyOn = true
 
 local function IsNameOnly(f)
@@ -612,7 +615,9 @@ UpdateQuiet = function(f)
         local on = API.SafeBool(UnitIsUnit, f.unit, "target") or API.SafeBool(UnitIsUnit, f.unit, "softinteract")
         f:SetAlpha(on and 1 or 0)
     else
-        f:SetAlpha((hasTarget and not f.isTarget) and OTHER_ALPHA or 1)
+        local a = (hasTarget and not f.isTarget) and OTHER_ALPHA or 1
+        if fighting and f.nameOnly and not f.isTarget then a = math.min(a, ALLY_FIGHT) end
+        f:SetAlpha(a)
     end
     f.quiet = quiet and f:GetAlpha() == 0
     Sides(f)
@@ -992,6 +997,7 @@ M.OnEnable = function(self)
             if unit ~= "player" then return end
         elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
             fighting = event == "PLAYER_REGEN_DISABLED"
+            for _, f in pairs(plates) do if f.nameOnly then UpdateQuiet(f) end end
         else
             fighting = UnitAffectingCombat("player") and true or false
             ReadRoles()

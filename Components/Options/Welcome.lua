@@ -140,7 +140,7 @@ local CONTROLS = {
             "Set it in the game's Options > Keybindings > AddOns."
     end },
     { "all", "Move the pieces", function()
-        return "/gui edit", "Drag each piece where you want it. Right-click puts it back.", "/gui edit reset puts them all back."
+        return "/gui edit", "Drag each piece where you want it, resize it with the mouse wheel. Right-click puts it back.", "/gui edit reset puts them all back."
     end },
     { "all", "Options", function()
         return Bound("GONKASTUI_OPTIONS") or "/gui", "Everything you chose here, and much more.", "/gui welcome opens this window again."

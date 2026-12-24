@@ -9,6 +9,7 @@ local MAX_LINES = 50
 local MAX_WHISPER_TABS = 20
 
 local pendingWhispers = {}
+local reloaded = false
 
 local SEPARATOR = "Previous session, ended %s"
 local SEPARATOR_COLOR = 0.5
@@ -104,6 +105,15 @@ local function SafeSave()
   pcall(Save)
 end
 
+local function Lasting(lines)
+  if reloaded then return lines end
+  local kept = {}
+  for _, line in ipairs(lines) do
+    if not (type(line[1]) == "string" and line[1]:find("|K", 1, true)) then table.insert(kept, line) end
+  end
+  return kept
+end
+
 local function AlreadyShown(smf, lines)
   local current = {}
   for _, message in ipairs(smf.state.messages) do
@@ -177,7 +187,7 @@ local function Restore()
   for _, smf in pairs(GetFrames()) do
     local chatFrame = smf.chatFrame
     local lines = chatFrame and history[chatFrame:GetName()]
-    lines = lines and CleanUp(lines)
+    lines = lines and CleanUp(Lasting(lines))
     if lines and #lines > 0 and smf.state and not smf.state.didBackfill and not AlreadyShown(smf, lines) then
       Fill(smf, lines)
     end
@@ -188,7 +198,7 @@ local function Restore()
   wipe(pendingWhispers)
   for _, tab in ipairs(whisperTabs) do
     if type(tab.target) == "string" and tab.target ~= "" then
-      local lines = tab.lines and CleanUp(tab.lines)
+      local lines = tab.lines and CleanUp(Lasting(tab.lines))
       if lines and #lines > 0 then
         local smf = FindWhisperTab(tab.target)
         if smf then
@@ -221,6 +231,13 @@ function History:OnEnable()
   Core.db.RegisterCallback(self, "OnDatabaseShutdown", SafeSave)
 
   Core.db.global.historyDebug = nil
+
+  local world = CreateFrame("Frame")
+  world:RegisterEvent("PLAYER_ENTERING_WORLD")
+  world:SetScript("OnEvent", function (self, _, _, isReload)
+    self:UnregisterAllEvents()
+    reloaded = isReload == true
+  end)
 
   C_Timer.After(2, Restore)
 

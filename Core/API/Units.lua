@@ -50,12 +50,28 @@ API.FakeShield = function(x, health, heal, shield)
     x.clip:Show()
 end
 
+API.Juice = function()
+    local p = ns.db and ns.db.profile
+    return p and p.juice ~= false or false
+end
+
+local EASED = Enum and Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.ExponentialEaseOut
+local live = false
+API.EASED = EASED
+API.Live = function(fn, ...)
+    live = EASED and API.Juice() or false
+    local ok, err = pcall(fn, ...)
+    live = false
+    if not ok then geterrorhandler()(err) end
+end
+
 API.SetHealthBar = function(bar, unit)
     local okM, max = pcall(UnitHealthMax, unit)
     local okH, cur = pcall(UnitHealth, unit)
     if okM and okH then
+        pcall(ns.Canvas.Trail, bar, cur, max, live)
         pcall(bar.SetMinMaxValues, bar, 0, max)
-        pcall(bar.SetValue, bar, cur)
+        if live then pcall(bar.SetValue, bar, cur, EASED) else pcall(bar.SetValue, bar, cur) end
     end
     if bar.extra then API.SetShield(bar.extra, unit) end
 end

@@ -28,9 +28,13 @@ local mails, rows, pals = {}, {}, {}
 local query, open, tab, job, sending, sent, waiting
 local Refresh, Queue, Show
 
+local function Good(ok, ...)
+    if ok then return ... end
+end
+
 local function All(fn, ...)
     if type(fn) ~= "function" then return end
-    return select(2, pcall(fn, ...))
+    return Good(pcall(fn, ...))
 end
 
 local Say = ns.WindowKit.Say
@@ -134,6 +138,8 @@ StaticPopupDialogs["GONKASTUI_MAIL_DELETE"] = {
 
 local function TakeMail(m)
     if job then return end
+    m = Same(m)
+    if not m then return Queue() end
     if m.cod > 0 then
         if m.cod > (GetMoney() or 0) then return Say("You can't afford that.") end
         return StaticPopup_Show("GONKASTUI_MAIL_PAY", K.Money(m.cod, 3), m.from, m)
@@ -147,6 +153,8 @@ end
 
 local function TakeItem(m, it)
     if job then return end
+    m = Same(m)
+    if not m then return Queue() end
     if m.cod > 0 then return TakeMail(m) end
     TakeInboxItem(m.index, it.slot)
     Click()
@@ -478,8 +486,9 @@ local function Letter()
 end
 
 local function Drop()
-    local m = open
-    if not m or job then return end
+    if not open or job then return end
+    local m = Same(open)
+    if not m then return Queue() end
     Click()
     if not InboxItemCanDelete(m.index) then
         open = nil
@@ -981,8 +990,10 @@ local function BuildLetter()
     L.cash.text:SetPoint("LEFT")
     L.cash:SetScript("OnClick", function()
         if not open or job then return end
-        if open.cod > 0 then return TakeMail(open) end
-        TakeInboxMoney(open.index)
+        local m = Same(open)
+        if not m then return Queue() end
+        if m.cod > 0 then return TakeMail(m) end
+        TakeInboxMoney(m.index)
         Click()
     end)
     L.cash:SetScript("OnEnter", function(self)

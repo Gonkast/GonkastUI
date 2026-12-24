@@ -69,6 +69,14 @@ If your mouse has no side buttons, use Alt for bar 4 instead (Options, Action Ba
 
 You can keep every ConsolePort module enabled. The GonkastUI bar stays and ConsolePort's own bar is hidden; to use ConsolePort's bar instead, turn off the Action bars module in Options.
 
+## Nameplates
+
+- Your debuffs sit over the enemy's name, its buffs on the left, and crowd control bigger on the right, with the time left in the middle of each icon. They show on every enemy.
+- Make the whole nameplate smaller or bigger, from 70% to 150%, and choose the space between nameplates.
+- GonkastUI turns on the game's nameplate stacking once, so they overlap less. You can turn it off.
+
+All of it is in `/gui`, Nameplates. The buffs and debuffs next to your frame and your target's have their own switches in `/gui`, Unit frames, Buffs.
+
 ## Bank, merchants and mail
 
 - **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it. In Retail, right-click a bank tab to change its name, its icon and what it stores, with a Deposit all button.

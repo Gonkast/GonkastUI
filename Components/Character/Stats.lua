@@ -1,6 +1,7 @@
 local _, ns = ...
 
 local API = ns.API
+local C = ns.Canvas
 local P = ns.CharacterPanel
 
 local SHORT, FULL = 8, 32
@@ -8,7 +9,20 @@ local STAT_Y, FULL_Y, STAT_H = 512, 194, 22
 local PRIORITY = { "STRENGTH", "AGILITY", "STAMINA", "INTELLECT", "SPIRIT", "ARMOR", "ATTACK_AP", "RANGED_ATTACK_AP", "SPELLPOWER",
     "CRITCHANCE", "HASTE", "MASTERY", "VERSATILITY", "HITCHANCE", "DODGE", "PARRY", "BLOCK", "DEFENSE" }
 local BRIEF = { ATTACK_AP = "Attack", RANGED_ATTACK_AP = "Ranged", CRITCHANCE = "Critical", SPELLPOWER = "Spells", HITCHANCE = "Hit" }
-local stats, hall = {}, nil
+local HEX = "Interface\\AddOns\\GonkastUI\\Media\\Icons\\Hex\\"
+local HEAD_H, HEAD_ICON, HEAD_GAP, ROW_MIN, ROW_MAX = 28, 26, 6, 15, 22
+local GROUPS = {
+    { name = "Attack", icon = "combat", "MAINHAND_DAMAGE", "OFFHAND_DAMAGE", "RANGED_DAMAGE", "ATTACK_AP", "RANGED_ATTACK_AP", "CRITCHANCE", "HITCHANCE",
+        "HASTE", "MASTERY", "VERSATILITY", "EXPERTISE", "ARMORPEN" },
+    { name = "Spells", icon = "role_healer", "SPELLPOWER", "SPELLHEALING", "SPELLPENETRATION", "MANAREGEN" },
+    { name = "Defense", icon = "role_tank", "DEFENSE", "ARMOR", "DODGE", "PARRY", "BLOCK", "STAGGER", "AVOIDANCE", "LIFESTEAL" },
+    { name = "General", icon = "tracking" },
+}
+local GROUP_OF, ORDER = {}, {}
+for g, group in ipairs(GROUPS) do
+    for i, key in ipairs(group) do GROUP_OF[key], ORDER[key] = g, g * 100 + i end
+end
+local stats, heads, hall = {}, {}, nil
 
 local function StatFrame(V, kit, i)
     local f = stats[i]
@@ -57,19 +71,13 @@ local function Wanted(stat, spec, role)
 end
 
 local function Spot(i, w, gap, full)
-    local rest = full and hall and hall.STATS.more and i - hall.STATS.most
-    if rest and rest >= 0 then
-        local s = hall.STATS
-        return (rest % 2) * ((hall.INNER_W + gap) / 2), s.restY + math.floor(rest / 2) * s.restH, true
-    end
-    full = full and not rest
     if not hall then
-        return (i % 2) * (w + gap), (full and FULL_Y or STAT_Y) + math.floor(i / 2) * STAT_H
+        return (i % 2) * (w + gap), -(full and FULL_Y or STAT_Y) - math.floor(i / 2) * STAT_H
     end
     local s = hall.STATS
-    if s.cols then return (i % 2) * (w + gap), (full and s.fullY or s.y) + math.floor(i / 2) * (full and s.fullH or s.h) end
-    if not full then return 0, s.y + i * s.h end
-    return math.floor(i / s.fullRows) * s.side, s.fullY + (i % s.fullRows) * s.fullH
+    if s.cols then return (i % 2) * (w + gap), -(full and s.fullY or s.y) - math.floor(i / 2) * (full and s.fullH or s.h) end
+    if not full then return 0, -s.y - i * s.h end
+    return math.floor(i / s.fullRows) * s.side, -s.fullY - (i % s.fullRows) * s.fullH
 end
 
 local function StatList(Call, full)
@@ -94,41 +102,134 @@ local function StatList(Call, full)
     return list
 end
 
-P.PaintStats = function(V, kit, full, style)
-    hall = style
-    local n, most = 0, full and (hall and (hall.STATS.more and hall.STATS.most + hall.STATS.restMost or hall.STATS.fullRows * 2) or FULL) or (hall and hall.STATS.most or SHORT)
-    local gap = hall and hall.STATS.gap or 28
-    local w = hall and not hall.STATS.cols and hall.INNER_W or ((hall and (hall.STATS.w or hall.INNER_W) or P.INNER_W) - gap) / 2
-    local list = StatList(kit.Call, full)
-    for _, stat in ipairs(list) do
-        if n < most then
-            local f = StatFrame(V, kit, n + 1)
-            f.onEnterFunc, f.UpdateTooltip, f.tooltip, f.tooltip2, f.tooltip3, f.numericValue = nil, nil, nil, nil, nil, nil
-            f:SetScript("OnUpdate", nil)
-            local ok = pcall(PAPERDOLL_STATINFO[stat.stat].updateFunc, f, "player")
-            f:SetScript("OnUpdate", nil)
-            local same
-            if ok and stat.hideAt then
-                local safe, eq = pcall(function() return f.numericValue == stat.hideAt end)
-                same = safe and eq
-            end
-            if ok and not same then
-                local text = f.Label:GetText()
-                if API.IsSafeString(text) then f.Label:SetText((text:gsub(":%s*$", ""))) end
-                if (not full or hall and hall.STATS.more) and BRIEF[stat.stat] then f.Label:SetText(BRIEF[stat.stat]) end
-                local x, y, away = Spot(n, w, gap, full)
-                local wide = away and (hall.INNER_W - gap) / 2 or w
-                f:SetSize(wide, 20)
-                f.Label:SetWidth(wide - 44)
-                f:ClearAllPoints()
-                f:SetPoint("TOPLEFT", away and V.rest or V.attrs, "TOPLEFT", x, -y)
-                if f.line then f.line:SetShown(not full) end
-                f:Show()
-                n = n + 1
-            else
-                f:Hide()
+local function Fill(f, stat, brief)
+    f.onEnterFunc, f.UpdateTooltip, f.tooltip, f.tooltip2, f.tooltip3, f.numericValue = nil, nil, nil, nil, nil, nil
+    f:SetScript("OnUpdate", nil)
+    local ok = pcall(PAPERDOLL_STATINFO[stat.stat].updateFunc, f, "player")
+    f:SetScript("OnUpdate", nil)
+    if ok and stat.hideAt then
+        local safe, eq = pcall(function() return f.numericValue == stat.hideAt end)
+        ok = not (safe and eq)
+    end
+    f:SetShown(ok)
+    if not ok then return false end
+    local text = f.Label:GetText()
+    if API.IsSafeString(text) then f.Label:SetText((text:gsub(":%s*$", ""))) end
+    if brief and BRIEF[stat.stat] then f.Label:SetText(BRIEF[stat.stat]) end
+    return true
+end
+
+local function Size(f, w, h)
+    local value = f.Value:GetStringWidth()
+    f:SetSize(w, h)
+    f.Label:SetWidth(w - (API.IsSafeNumber(value) and math.max(30, value) or 44) - 8 - (f.inset or 0) * 2)
+    f:ClearAllPoints()
+end
+
+local function GroupHead(V, kit, g)
+    local h = heads[g]
+    if h then return h end
+    h = CreateFrame("Frame", nil, V.rest)
+    h:SetSize(hall.INNER_W, HEAD_H)
+    local icon = h:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(HEAD_ICON, HEAD_ICON)
+    icon:SetPoint("LEFT", h, "LEFT", -2, 0)
+    icon:SetTexture(HEX .. GROUPS[g].icon .. ".tga", nil, nil, "TRILINEAR")
+    C.IconShadow(h, icon, "BORDER")
+    h.text = kit.Text(h, 14, "title")
+    h.text:SetPoint("LEFT", icon, "RIGHT", 5, 0)
+    h.text:SetText(GROUPS[g].name)
+    local line = h:CreateTexture(nil, "ARTWORK")
+    line:SetHeight(1)
+    line:SetPoint("LEFT", h.text, "RIGHT", 10, 0)
+    line:SetPoint("RIGHT", h, "RIGHT", 0, 0)
+    line:SetColorTexture(1, 1, 1, 1)
+    line:SetGradient("HORIZONTAL", CreateColor(0.85, 0.62, 0.32, 0.7), CreateColor(0.85, 0.62, 0.32, 0))
+    heads[g] = h
+    return h
+end
+
+local function Band(f)
+    if f.band then return end
+    f.inset = 8
+    f.Label:ClearAllPoints()
+    f.Label:SetPoint("LEFT", f, "LEFT", f.inset, 0)
+    f.Label:SetAlpha(0.82)
+    f.Value:ClearAllPoints()
+    f.Value:SetPoint("RIGHT", f, "RIGHT", -f.inset, 0)
+    f.band = f:CreateTexture(nil, "BACKGROUND")
+    f.band:SetAllPoints(f)
+    f.band:SetColorTexture(0, 0, 0, 1)
+end
+
+local function Empty(f)
+    local text = f.Value:GetText()
+    return API.IsSafeString(text) and (text == "0" or text:find("^0[%.,]?0*%%$") ~= nil)
+end
+
+local function Groups(V, kit, rest, n)
+    local place = {}
+    for i, stat in ipairs(rest) do place[stat.stat] = ORDER[stat.stat] or 1000 + i end
+    table.sort(rest, function(a, b) return place[a.stat] < place[b.stat] end)
+    local shown, used = {}, 0
+    for g, group in ipairs(GROUPS) do shown[g] = { name = group.name } end
+    for _, stat in ipairs(rest) do
+        if used < hall.STATS.restMost then
+            local f = StatFrame(V, kit, n + used + 1)
+            if Fill(f, stat) and not Empty(f) then
+                local rows = shown[GROUP_OF[stat.stat] or #GROUPS]
+                rows[#rows + 1] = f
+                used = used + 1
             end
         end
     end
+    local filled = 0
+    for _, rows in ipairs(shown) do filled = filled + (#rows > 0 and 1 or 0) end
+    local s = hall.STATS
+    local room = s.restEnd - s.restY - filled * HEAD_H - math.max(0, filled - 1) * HEAD_GAP
+    local step = math.max(ROW_MIN, math.min(ROW_MAX, math.floor(room / math.max(1, used))))
+    local y = s.restY
+    for g, rows in ipairs(shown) do
+        if #rows > 0 then
+            local h = GroupHead(V, kit, g)
+            h:SetPoint("TOPLEFT", V.rest, "TOPLEFT", 0, -y)
+            h:Show()
+            y = y + HEAD_H
+            for i, f in ipairs(rows) do
+                Band(f)
+                Size(f, hall.INNER_W, step)
+                f:SetPoint("TOPLEFT", V.rest, "TOPLEFT", 0, -y)
+                f.band:SetAlpha(i % 2 == 1 and 0.26 or 0.1)
+                y = y + step
+            end
+            y = y + HEAD_GAP
+        end
+    end
+    return n + used
+end
+
+P.PaintStats = function(V, kit, full, style)
+    hall = style
+    local s = hall and hall.STATS
+    local grouped = full and s and s.more
+    local n, most = 0, full and not grouped and (s and s.fullRows * 2 or FULL) or s and s.most or SHORT
+    local gap = s and s.gap or 28
+    local w = s and not s.cols and hall.INNER_W or ((s and (s.w or hall.INNER_W) or P.INNER_W) - gap) / 2
+    local rest = {}
+    for _, h in pairs(heads) do h:Hide() end
+    for _, stat in ipairs(StatList(kit.Call, full)) do
+        if n < most then
+            local f = StatFrame(V, kit, n + 1)
+            if Fill(f, stat, not full or grouped) then
+                Size(f, w, 20)
+                f:SetPoint("TOPLEFT", V.attrs, "TOPLEFT", Spot(n, w, gap, full and not grouped))
+                if f.line then f.line:SetShown(not full) end
+                n = n + 1
+            end
+        elseif grouped then
+            rest[#rest + 1] = stat
+        end
+    end
+    if grouped then n = Groups(V, kit, rest, n) end
     for i = n + 1, #stats do stats[i]:Hide() end
 end

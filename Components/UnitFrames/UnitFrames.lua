@@ -144,15 +144,41 @@ local function GemLayer(g, piece, layer, draw, sub)
     return t
 end
 
+local COMBO_MOST = 7
+local function ComboSpot(i, n)
+    local e = C.Get("player-combo-" .. math.min(i, 5))
+    local a, top, z = C.Get("player-combo-1"), C.Get("player-combo-3"), C.Get("player-combo-5")
+    if n <= 5 or not (a and top and z) then return e end
+    local dx, dy = (z.x - a.x) / 2, (a.y + z.y) / 2 - top.y
+    if dy <= 0 then return e end
+    local r = (dx * dx + dy * dy) / (2 * dy)
+    local at = math.asin(math.min(1, dx / r)) * (2 * (i - 1) / (n - 1) - 1)
+    return { x = (a.x + z.x) / 2 + r * math.sin(at), y = top.y + r * (1 - math.cos(at)), w = top.w, h = top.h, tex = top.tex }
+end
+
+local function PlaceGem(g, b, e, size)
+    C.Place(g, nil, b, { x = e.x + e.w / 2 - size / 2, y = e.y + e.h / 2 - size / 2, w = size, h = size })
+end
+
+local function SpaceCombo(p, max)
+    local n = math.max(5, math.min(max, COMBO_MOST))
+    if p.comboRoom == n then return end
+    p.comboRoom = n
+    for i, t in ipairs(p.combo) do
+        local e, b = ComboSpot(i, n), t:GetParent()
+        C.Place(t, nil, b, e)
+        if p.gems then PlaceGem(p.gems[i], b, e, p.gemSize) end
+    end
+end
+
 local function BuildGems(p, b)
     local A = ns.GetConfig("CombatArt").combo_filled
     local size = A.w * GEM_SIZE / (A.vis[4] - A.vis[2])
-    p.gems = {}
+    p.gems, p.gemSize = {}, size
     for i, t in ipairs(p.combo) do
-        local e = C.Get("player-combo-" .. i)
         local g = CreateFrame("Frame", nil, b)
         g:SetFrameLevel(b:GetFrameLevel() + 6)
-        C.Place(g, nil, b, { x = e.x + e.w / 2 - size / 2, y = e.y + e.h / 2 - size / 2, w = size, h = size })
+        PlaceGem(g, b, ComboSpot(i, 5), size)
         C.GemShadow(g, size)
         g.empty = GemLayer(g, "combo_empty", "base", "ARTWORK", 0)
         g.full = GemLayer(g, "combo_filled", "base", "ARTWORK", 1)
@@ -309,8 +335,10 @@ local function BuildPlayer(self)
     if not plates then M.PortraitClick(pf, he, ringLayer) end
 
     p.combo = {}
-    for i = 1, 5 do
-        local t = C.Image(b, "player-combo-" .. i, "OVERLAY")
+    for i = 1, COMBO_MOST do
+        local name = "player-combo-" .. i
+        if i > 5 then C.Override(name, C.Get("player-combo-5")) end
+        local t = C.Image(b, name, "OVERLAY")
         if t then p.combo[i] = t end
     end
     if self.db.profile.comboStyle ~= "classic" and ns.GetConfig("CombatArt") then BuildGems(p, b) end
@@ -340,6 +368,7 @@ local function UpdatePlayerHealth(p)
         if bar and M.testHealth then
             bar.bar:SetMinMaxValues(0, 1)
             bar.bar:SetValue(M.testHealth)
+            C.Trail(bar.bar, M.testHealth, 1)
             if bar.text then bar.text:SetFormattedText("%d%%", M.testHealth * 100) end
             if bar.bar.extra then API.FakeShield(bar.bar.extra, M.testHealth, M.testShield and 0.15 or 0, M.testShield and 0.25 or 0) end
         elseif bar then
@@ -533,7 +562,7 @@ PaintPortrait = function(p, unit)
         C_Timer.After(0.6, function()
             if not (p.portrait2D and m:IsShown() and UnitExists("target") and p.portraitUnit == "target") then return end
             local ok, id = pcall(m.GetModelFileID, m)
-            if ok and (id == nil or id == 0) then
+            if ok and not API.IsSecret(id) and (id == nil or id == 0) then
                 m:Hide()
                 p.portrait2D:Show()
                 pcall(SetPortraitTexture, p.portrait2D, "target", true)
@@ -636,13 +665,29 @@ local function ComboCount()
     return (okC and API.IsSafeNumber(c)) and c or 0, (okM and API.IsSafeNumber(m)) and m or 0
 end
 
+local function PopCombo(p, cur, max)
+    local was = p.comboWas
+    p.comboWas = cur
+    if not was or cur <= was or not API.Juice() then return end
+    local all = cur == max and max > 1
+    for i = all and 1 or was + 1, cur do
+        local new, delay = i > was, all and i * 0.03 or 0
+        local r = p.gems and p.gems[i] or p.combo[i]
+        if r then
+            C.Pop(r, new and 1.55 or 1.22, new and 0.28 or 0.22, delay)
+            if r.glow then C.Flare(r.glow, 0.45, all and 0.6 or 0.4, delay) end
+        end
+    end
+end
+
 local function UpdateCombo(p)
     if p.gems then
         local cur, max = ComboCount()
+        SpaceCombo(p, max)
         local _, class = UnitClass("player")
         local col = GEM_COLOR[CLASS_POWER[class] or ""] or GEM_COLOR.ComboPoints
         for i, g in ipairs(p.gems) do
-            g:SetShown(i <= math.min(max, 5))
+            g:SetShown(i <= max)
             local on = i <= cur
             g.empty:SetShown(not on)
             g.full:SetShown(on)
@@ -651,11 +696,13 @@ local function UpdateCombo(p)
             g.gem:SetVertexColor(col[1], col[2], col[3])
             g.glow:SetVertexColor(col[1], col[2], col[3])
         end
+        PopCombo(p, cur, max)
         return
     end
     local cur, max = ComboCount()
+    SpaceCombo(p, max)
     for i, t in ipairs(p.combo) do
-        local shown = i <= math.min(max, 5)
+        local shown = i <= max
         t:SetShown(shown)
         if t.shadow then t.shadow:SetShown(shown) end
         if shown then
@@ -664,6 +711,7 @@ local function UpdateCombo(p)
             t:SetDesaturated(not on)
         end
     end
+    PopCombo(p, cur, max)
 end
 
 local function ScaleAround(group, box, k)
@@ -1593,7 +1641,8 @@ local function RaidButton(b)
     u.watch:SetScript("OnEvent", function(_, event)
         if not b:IsVisible() then return end
         if event == "UNIT_THREAT_SITUATION_UPDATE" then UpdatePartyThreat(u)
-        elseif HEALTH_EVENTS[event] or event == "UNIT_FLAGS" then UpdatePartyHealth(u)
+        elseif HEALTH_EVENTS[event] then API.Live(UpdatePartyHealth, u)
+        elseif event == "UNIT_FLAGS" then UpdatePartyHealth(u)
         else UpdatePartyMember(u) end
     end)
     b:HookScript("OnAttributeChanged", function(_, name, value)
@@ -1964,7 +2013,8 @@ local function BuildArena(self)
         for ev in pairs(HEALTH_EVENTS) do pcall(w.RegisterUnitEvent, w, ev, u.unit) end
         w:SetScript("OnEvent", function(_, event)
             if not u.button:IsShown() then return end
-            if HEALTH_EVENTS[event] or event == "UNIT_FLAGS" then UpdateArenaHealth(u)
+            if HEALTH_EVENTS[event] then API.Live(UpdateArenaHealth, u)
+            elseif event == "UNIT_FLAGS" then UpdateArenaHealth(u)
             elseif event == "ARENA_CROWD_CONTROL_SPELL_UPDATE" then UpdateArenaTrinket(u)
             elseif event == "UNIT_NAME_UPDATE" then UpdateArena(self)
             else UpdateArenaPower(u) end
@@ -2007,7 +2057,10 @@ M.OnEnable = function(self)
     BuildBossBar(self)
     for _, d in ipairs(SMALL) do BuildSmall(self, d) end
 
-    local function OnEvent(_, event, unit) OnUnitEvent(self, event, unit) end
+    local function OnEvent(_, event, unit)
+        if HEALTH_EVENTS[event] then return API.Live(OnUnitEvent, self, event, unit) end
+        OnUnitEvent(self, event, unit)
+    end
     for _, unit in ipairs({ "player", "target", "party1", "party2", "party3", "party4", "focus", "pet",
                             "boss1", "boss2", "boss3", "boss4", "boss5" }) do
         local uf = CreateFrame("Frame")

@@ -76,6 +76,7 @@ local WRAP_SLACK = 1.3
 local function SizeCopy(text, copy)
   local width = text:GetWidth()
   local need = (copy.GetUnboundedStringWidth and copy:GetUnboundedStringWidth()) or copy:GetStringWidth()
+  if Secret(width) or Secret(need) then return end
   if need and need > 0 and need <= width * WRAP_SLACK + 4 then width = need + 1 end
   if copy.glassWidth ~= width then
     copy.glassWidth = width
@@ -87,7 +88,8 @@ local function SyncCopy(holder)
   local text, copy = Text(holder), holder.glassCopy
   if not (text and copy) then return end
   local shown = text:GetText()
-  if Secret(shown) or copy:GetText() ~= shown then copy:SetText(shown) end
+  local current = copy:GetText()
+  if Secret(shown) or Secret(current) or current ~= shown then copy:SetText(shown) end
   local justify = text:GetJustifyH()
   if copy:GetJustifyH() ~= justify then copy:SetJustifyH(justify) end
   SizeCopy(text, copy)
@@ -99,7 +101,7 @@ local function SyncCopy(holder)
     r, g, b = text:GetTextColor()
   end
   local cr, cg, cb = copy:GetTextColor()
-  if cr ~= r or cg ~= g or cb ~= b then copy:SetTextColor(r, g, b) end
+  if Secret(r) or Secret(cr) or cr ~= r or cg ~= g or cb ~= b then copy:SetTextColor(r, g, b) end
   if text:GetAlpha() > 0 then text:SetAlpha(0) end
 end
 
@@ -379,7 +381,10 @@ local function Style(bubble)
   if not holder.glassBubbleParts then
     Build(holder)
     bubble:HookScript("OnShow", function () if styled[holder] then Watch(holder, true) end end)
-    bubble:HookScript("OnHide", function () Watch(holder, false) end)
+    bubble:HookScript("OnHide", function ()
+      holder.glassText = nil
+      Watch(holder, false)
+    end)
   end
   Watch(holder, bubble:IsShown())
   for _, region in ipairs(holder.glassBubbleHidden) do region:SetAlpha(0) end

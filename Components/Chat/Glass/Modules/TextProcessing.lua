@@ -412,6 +412,7 @@ end
 
 local LEVEL_EVENTS = {
   PLAYER_ENTERING_WORLD = RememberGroup,
+  PLAYER_REGEN_ENABLED = WatchWho,
   GROUP_ROSTER_UPDATE = RememberGroup,
   PLAYER_LEVEL_UP = function (level)
     RememberGroup()

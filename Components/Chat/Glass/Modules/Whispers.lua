@@ -175,7 +175,7 @@ local function FindBNetFriend(tag)
   local count = _G.BNGetNumFriends and _G.BNGetNumFriends() or 0
   for i = 1, count do
     local info = C_BattleNet.GetFriendAccountInfo(i)
-    if info and info.battleTag == tag then return info end
+    if info and Readable(info.battleTag) and info.battleTag == tag then return info end
   end
 end
 
@@ -2327,7 +2327,7 @@ local function ClassOf(target, key)
     if UnitExists(unit) and UnitIsPlayer(unit) then
       local unitName, realm = UnitName(unit)
       if Readable(unitName) and unitName then
-        local full = (realm and realm ~= "" and Readable(realm)) and (unitName.."-"..realm) or unitName
+        local full = (Readable(realm) and realm and realm ~= "") and (unitName.."-"..realm) or unitName
         if full:lower() == wanted or full:gsub("%-", " ", 1):lower() == wanted or unitName:lower() == wanted then
           local _, class = UnitClass(unit)
           if Readable(class) then return class end

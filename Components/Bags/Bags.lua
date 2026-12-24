@@ -1,962 +1,28 @@
-local Addon, ns = ...
+local _, ns = ...
 
-local M = ns:NewModule("Bags")
-M.label = "Bags"
-M.standDowns = { "Sorted" }
-M.defaults = { profile = {
-    scale = 1,
-    point = false,
-    view = "grid",
-    sort = "group",
-    reverse = false,
-    collapsed = {},
-    favorites = {},
-}, char = { arrived = {}, last = 0 } }
-
+local M = ns:GetModule("Bags")
+local B = M.parts
 local C = ns.Canvas
 local Pad = ns.Pad
-
 local Kit = ns.WindowKit
 local W, PAD, FOOT = 560, Kit.PAD, 108
 local LIST_TOP, LIST_H = 128, 492
 local GRID_TOP, GRID_MIN, GRID_MAX = 72, 388, 660
-local ROWS, ROW_H = 16, 30
-local HEADS = 26
-local LIST_W = W - 2 * PAD - 12 - 14
+local ROWS, HEADS, BAG = 16, 26, 32
 local TAB, TAB_ON = 42, 142
-local SLOT, BAG = 28, 32
-local COL = { name = 44, star = 346, level = 408, value = LIST_W - 8 }
 local CELL, GAP, COLS, GRID_W = Kit.CELL, Kit.GAP, Kit.COLS, Kit.GRID_W
 local TITLE, LINE_GAP, GROUP_GAP = Kit.TITLE, 13, 18
-
-local PATH = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
-local FX = PATH .. "Icons\\Bags\\"
-local FRAME = "skin/slot_frame"
-local WHITE = "Interface\\Buttons\\WHITE8X8"
-local GOLD = { 1, 0.78, 0.31 }
-
-local QUALITY = C.QUALITY
-local Text, EdgeColor = Kit.Text, Kit.EdgeColor
-
-local GREEN = { 0.36, 0.92, 0.38 }
 local RED = Kit.RED
-
-local GROUPS = {
-    { key = "new", label = "New", icon = "Interface\\Icons\\INV_Misc_Gift_02" },
-    { key = "fav", label = "Favorites", icon = FX .. "bag_fav" },
-    { key = "quest", label = "Quest", icon = "Interface\\Icons\\INV_Misc_Book_08" },
-    { key = "equip", label = "Equipment", icon = "Interface\\Icons\\INV_Sword_04" },
-    { key = "use", label = "Consumables", icon = "Interface\\Icons\\INV_Potion_51" },
-    { key = "trade", label = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing" },
-    { key = "misc", label = "Other", icon = "Interface\\Icons\\INV_Misc_Gear_01" },
-    { key = "junk", label = "Junk", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
-}
-local CLASS_GROUP = {
-    [0] = "use", [2] = "equip", [3] = "trade", [4] = "equip", [5] = "trade", [6] = "equip",
-    [7] = "trade", [8] = "use", [9] = "trade", [11] = "equip", [12] = "quest", [16] = "use", [19] = "trade",
-}
-local GROUP_ORDER = {}
-for i, g in ipairs(GROUPS) do GROUP_ORDER[g.key] = i end
-
-local TABS = { { key = "all", label = "All items", icon = "Interface\\Icons\\INV_Misc_Bag_08" }, GROUPS[2], GROUPS[1] }
-for i = 3, #GROUPS do TABS[#TABS + 1] = GROUPS[i] end
-
+local Text, EdgeColor, Slot = Kit.Text, Kit.EdgeColor, C.Slot
+local view, blocks = B.view, B.blocks
+local QUALITY, TABS, items, fresh, KEYS, Call, ItemInfo = B.QUALITY, B.TABS, B.items, B.fresh, B.KEYS, B.Call, B.ItemInfo
+local ItemInstant, redCache, SLOTS, LinkLevel, IsFavorite, BagList, Slots = B.ItemInstant, B.redCache, B.SLOTS, B.LinkLevel, B.IsFavorite, B.BagList, B.Slots
+local known, ReadItem, Collect, tally, Arrivals, Settle, Scan = B.known, B.ReadItem, B.Collect, B.tally, B.Arrivals, B.Settle, B.Scan
+local IsGrid, Blocks, Filter, CoinFile, Money, Settled, LIST_W = B.IsGrid, B.Blocks, B.Filter, B.CoinFile, B.Money, B.Settled, B.LIST_W
+local ROW_H, COL, FRAME, WHITE, GOLD, AtMerchant, TipBeside = B.ROW_H, B.COL, B.FRAME, B.WHITE, B.GOLD, B.AtMerchant, B.TipBeside
+local Scroll, Stock, Detach, MakeRow, MakeCell, Each, Cooldown = B.Scroll, B.Stock, B.Detach, B.MakeRow, B.MakeCell, B.Each, B.Cooldown
+local Lock, Width, FillRow, FillCell = B.Lock, B.Width, B.FillRow, B.FillCell
 local F
-local items = {}
-local view, blocks = {}, {}
-local fresh = {}
-local offset = 0
-local KEYS = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or KEYRING_CONTAINER
-
-local function Call(fn, ...)
-    if type(fn) ~= "function" then return end
-    local ok, a, b, c, d, e = pcall(fn, ...)
-    if ok then return a, b, c, d, e end
-end
-
-local function ItemInfo(link) return ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(link) end
-local function ItemInstant(id) return ((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant)(id) end
-
-local Slot = C.Slot
-
-local API = ns.API
-
-local function IsRed(c)
-    if type(c) ~= "table" then return false end
-    local x, y, z = c.r, c.g, c.b
-    if not (API.IsSafeNumber(x) and API.IsSafeNumber(y) and API.IsSafeNumber(z)) then return false end
-    return x > 0.9 and y < 0.25 and z < 0.25
-end
-
-local function ReadRed(it)
-    local data = C_TooltipInfo.GetBagItem(it.bag, it.slot)
-    if not (data and data.lines) then return nil end
-    for i, line in ipairs(data.lines) do
-        local text = line.leftText
-        if type(text) == "string" then
-            if text == RETRIEVING_ITEM_INFO then return nil end
-            if it.class == 9 and i > 1 and text:find("^\n") then break end
-            if not text:find("%d+ / %d+") and (IsRed(line.leftColor) or (line.rightText and IsRed(line.rightColor))) then
-                return true
-            end
-        end
-    end
-    return false
-end
-
-local redCache = {}
-local RED_CLASS = { [0] = true, [2] = true, [4] = true, [9] = true }
-local function CannotUse(it)
-    if not (it.link and it.known and RED_CLASS[it.class or -1] and it.quality > 0 and it.bag ~= KEYS and C_TooltipInfo) then return false end
-    local v = redCache[it.link]
-    if v == nil then
-        local ok, red = pcall(ReadRed, it)
-        if ok then v = red end
-        redCache[it.link] = v
-    end
-    return v == true
-end
-
-local SLOTS = {
-    INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 },
-    INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 },
-    INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 }, INVTYPE_CLOAK = { 15 },
-    INVTYPE_WEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 }, INVTYPE_2HWEAPON = { 16 },
-    INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
-    INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
-}
-local BOTH_HANDS = { 16, 17 }
-
-local function LinkLevel(link)
-    return Call((C_Item and C_Item.GetDetailedItemLevelInfo) or GetDetailedItemLevelInfo, link)
-end
-
-local worn = {}
-local function WornLevel(slot)
-    local w = worn[slot]
-    if not w then
-        local link = GetInventoryItemLink("player", slot)
-        w = { link = link }
-        if link then w.level = LinkLevel(link) elseif not GetInventoryItemID("player", slot) then w.level = 0 end
-        worn[slot] = w
-    end
-    return w.level, w.link
-end
-
-local function HasRanged()
-    local fn = C_PaperDollInfo and C_PaperDollInfo.IsRangedSlotShown
-    if fn then return Call(fn) and true or false end
-    return _G.CharacterRangedSlot ~= nil
-end
-
-local function IsUpgrade(it)
-    local slots = SLOTS[it.equip or ""]
-    if not (slots and it.level and it.level > 1 and it.quality > 0) or it.red then return false end
-    if slots[1] == 18 and not HasRanged() then slots = SLOTS.INVTYPE_2HWEAPON end
-    if it.equip == "INVTYPE_WEAPON" and Call(CanDualWield) then slots = BOTH_HANDS end
-    local main, mainLink = WornLevel(16)
-    local mainLoc = mainLink and select(4, Call(ItemInstant, mainLink))
-    local twoHand = mainLoc == "INVTYPE_2HWEAPON"
-    if it.equip == "INVTYPE_2HWEAPON" then
-        local off = WornLevel(17)
-        return main ~= nil and off ~= nil and it.level > math.max(main, off)
-    end
-    for _, slot in ipairs(slots) do
-        local level = WornLevel(slot)
-        if slot == 17 and twoHand then level = main end
-        if level and it.level > level then return true end
-    end
-    return false
-end
-
-local function IsFavorite(id) return id ~= nil and M.db.profile.favorites[id] == true end
-
-local function BagList()
-    local list = {}
-    for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do list[#list + 1] = bag end
-    if type(KEYS) == "number" and (Call(C_Container.GetContainerNumSlots, KEYS) or 0) > 0 then list[#list + 1] = KEYS end
-    return list
-end
-
-local function Slots()
-    local used, total = 0, 0
-    for _, bag in ipairs(BagList()) do
-        if bag ~= KEYS then
-            local n = Call(C_Container.GetContainerNumSlots, bag) or 0
-            local free = Call(C_Container.GetContainerNumFreeSlots, bag) or 0
-            used, total = used + n - free, total + n
-        end
-    end
-    return used, total
-end
-
-local known = {}
-local function ReadItem(bag, slot, ci)
-    local link, count = ci.hyperlink, ci.stackCount or 1
-    local it = {
-        bag = bag, slot = slot, id = ci.itemID, link = link, icon = ci.iconFileID,
-        count = count, least = count, locked = ci.isLocked and true or false, quality = ci.quality or 1, where = { { bag, slot } },
-    }
-    local k = link and known[link]
-    if k then
-        for key, v in pairs(k) do it[key] = v end
-        it.quality = ci.quality or k.quality
-        if ci.hasNoValue then it.price = 0 end
-        it.fav = IsFavorite(it.id)
-        it.red = CannotUse(it)
-        it.up = IsUpgrade(it)
-        return it
-    end
-    local ok, name, _, quality, level, _, kind, sub, stack, _, _, price = pcall(ItemInfo, link or ci.itemID)
-    if ok and name then
-        it.name, it.kind, it.sub = name, kind, sub
-        it.quality = ci.quality or quality or 1
-        it.level, it.price, it.maxStack, it.known = level, price, stack, true
-    end
-    local okI, _, kindI, subI, equip, _, classID = pcall(ItemInstant, ci.itemID)
-    if okI then it.class, it.kind, it.sub, it.equip = classID, it.kind or kindI, it.sub or subI, equip end
-    it.name = it.name or ci.itemName or (link and link:match("%[(.-)%]")) or ("Item " .. ci.itemID)
-    it.group = it.quality == 0 and "junk" or CLASS_GROUP[it.class or -1] or "misc"
-    if it.class == 2 or it.class == 4 then
-        it.level = link and LinkLevel(link) or it.level
-    else
-        it.level = nil
-    end
-    it.spot = SLOTS[it.equip or ""] and _G[it.equip] or nil
-    it.search = (it.name .. " " .. (it.kind or "") .. " " .. (it.sub or "") .. " " .. (it.spot or "")):lower()
-    if link and it.known then
-        known[link] = { name = it.name, kind = it.kind, sub = it.sub, quality = it.quality, level = it.level, price = it.price,
-            maxStack = it.maxStack, known = true, class = it.class, equip = it.equip, group = it.group, spot = it.spot, search = it.search }
-    end
-    if ci.hasNoValue then it.price = 0 end
-    it.fav = IsFavorite(it.id)
-    it.red = CannotUse(it)
-    it.up = IsUpgrade(it)
-    return it
-end
-
-local function Collect(bags, items)
-    wipe(items)
-    wipe(worn)
-    local byLink = {}
-    for _, bag in ipairs(bags) do
-        for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
-            local ci = Call(C_Container.GetContainerItemInfo, bag, slot)
-            if ci and ci.itemID then
-                local new = C_NewItems and Call(C_NewItems.IsNewItem, bag, slot) and true or false
-                local it = ci.hyperlink and byLink[ci.hyperlink]
-                if it then
-                    local count = ci.stackCount or 1
-                    it.count = it.count + count
-                    it.where[#it.where + 1] = { bag, slot }
-                    if count < it.least then it.bag, it.slot, it.least, it.locked = bag, slot, count, ci.isLocked and true or false end
-                else
-                    it = ReadItem(bag, slot, ci)
-                    items[#items + 1] = it
-                    if it.link and (it.maxStack or 1) > 1 then byLink[it.link] = it end
-                end
-                it.new = it.new or new
-            end
-        end
-    end
-end
-
-local had, tally, settled = {}, {}, false
-local function Tally(bag)
-    local t = {}
-    for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
-        local ci = Call(C_Container.GetContainerItemInfo, bag, slot)
-        if ci and ci.itemID then t[ci.itemID] = (t[ci.itemID] or 0) + (ci.stackCount or 1) end
-    end
-    tally[bag] = t
-    return t
-end
-
-local function Arrivals()
-    local c = M.db.char
-    if not c then return end
-    local now = {}
-    for _, bag in ipairs(BagList()) do
-        for id, n in pairs(tally[bag] or Tally(bag)) do now[id] = (now[id] or 0) + n end
-    end
-    if settled then
-        local stamp = c.last + 1
-        for id, n in pairs(now) do
-            if n > (had[id] or 0) then c.arrived[id], c.last = stamp, stamp end
-        end
-        for id in pairs(c.arrived) do
-            if not now[id] then c.arrived[id] = nil end
-        end
-    end
-    had = now
-end
-
-local settling = 0
-local function Settle()
-    settled, settling = false, settling + 1
-    wipe(tally)
-    local turn = settling
-    C_Timer.After(3, function()
-        if turn ~= settling then return end
-        wipe(tally)
-        Arrivals()
-        settled = true
-    end)
-end
-
-local function Scan()
-    Collect(BagList(), items)
-    local arrived = M.db.char and M.db.char.arrived or {}
-    for _, it in ipairs(items) do
-        local key = it.link or it.id
-        if it.new then fresh[key] = true end
-        it.fresh = fresh[key] == true
-        it.arrived = arrived[it.id]
-    end
-end
-
-local function Default(a, b)
-    if a.quality ~= b.quality then return a.quality > b.quality end
-    if (a.level or 0) ~= (b.level or 0) then return (a.level or 0) > (b.level or 0) end
-    if a.name ~= b.name then return a.name < b.name end
-    if a.bag ~= b.bag then return a.bag < b.bag end
-    return a.slot < b.slot
-end
-
-local function Worth(it) return (it.price or 0) * it.count end
-local SORT = {
-    name = function(it) return it.name end,
-    level = function(it) return -(it.level or 0) end,
-    value = function(it) return -Worth(it) end,
-}
-
-local function GroupOf(it)
-    if it.fresh and it.group ~= "junk" then return "new" end
-    return it.fav and "fav" or it.group
-end
-
-local function Hit(it, query)
-    query = query or M.query
-    return not query or it.search:find(query, 1, true) ~= nil
-end
-
-local function IsGrid() return M.db.profile.view ~= "list" end
-
-local function Grouped(a, b)
-    local x, y = GroupOf(a), GroupOf(b)
-    if x ~= y then return GROUP_ORDER[x] < GROUP_ORDER[y] end
-    return Default(a, b)
-end
-
-local function Together(a, b)
-    local x, y = a.arrived or 0, b.arrived or 0
-    if x ~= y then return x > y end
-    if a.group ~= b.group then return GROUP_ORDER[a.group] < GROUP_ORDER[b.group] end
-    return Default(a, b)
-end
-
-local function Blocks(items, blocks, query)
-    wipe(blocks)
-    if M.db.profile.view == "one" then
-        table.sort(items, Together)
-        if #items > 0 then blocks[1] = { label = "All items" } end
-        for i, it in ipairs(items) do
-            blocks[1][i] = it
-            it.miss = query ~= nil and not Hit(it, query)
-        end
-        return
-    end
-    table.sort(items, Grouped)
-    local last, block
-    for _, it in ipairs(items) do
-        local group = GroupOf(it)
-        if group ~= last then
-            last = group
-            block = { label = GROUPS[GROUP_ORDER[group]].label }
-            blocks[#blocks + 1] = block
-        end
-        block[#block + 1] = it
-        it.miss = query ~= nil and not Hit(it, query)
-    end
-end
-
-local function FilterList()
-    local p = M.db.profile
-    local tab = M.tab or "all"
-    wipe(view)
-    local list = {}
-    for _, it in ipairs(items) do
-        it.miss = false
-        local ok = tab == "all" or (tab == "new" and it.fresh) or (tab == "fav" and it.fav) or tab == it.group
-        if ok and Hit(it) then list[#list + 1] = it end
-    end
-    if tab ~= "all" then
-        local key = SORT[p.sort]
-        table.sort(list, function(a, b)
-            if a.fav ~= b.fav then return a.fav end
-            if key then
-                local x, y = key(a), key(b)
-                if x ~= y then
-                    if p.reverse then return x > y end
-                    return x < y
-                end
-            end
-            return Default(a, b)
-        end)
-        for _, it in ipairs(list) do view[#view + 1] = it end
-        return
-    end
-    table.sort(list, Grouped)
-    local last, head
-    for _, it in ipairs(list) do
-        local group = GroupOf(it)
-        if group ~= last then
-            last = group
-            head = { head = group, label = GROUPS[GROUP_ORDER[group]].label, n = 0 }
-            view[#view + 1] = head
-        end
-        head.n = head.n + 1
-        if not p.collapsed[group] or M.query then view[#view + 1] = it end
-    end
-end
-
-local function Filter()
-    if IsGrid() then Blocks(items, blocks, M.query) else FilterList() end
-end
-
-local COIN = { { 10000, "Gold" }, { 100, "Silver" }, { 1, "Copper" } }
-local function CoinFile(kind)
-    return C.CoinFile(kind:lower()) or "Interface\\MoneyFrame\\UI-" .. kind .. "Icon"
-end
-local function CoinIcon(kind)
-    return "|T" .. CoinFile(kind) .. (C.CoinFile("gold") and ":14:14:2:0|t" or ":12:12:2:0|t")
-end
-local function Money(v, max)
-    v = math.floor(v or 0)
-    local out = {}
-    for _, c in ipairs(COIN) do
-        local q = math.floor(v / c[1])
-        v = v % c[1]
-        if q > 0 and #out < (max or 2) then
-            out[#out + 1] = (c[1] == 10000 and BreakUpLargeNumbers and BreakUpLargeNumbers(q) or q) .. CoinIcon(c[2])
-        end
-    end
-    return #out > 0 and table.concat(out, "  ") or "0" .. CoinIcon(COIN[3][2])
-end
-
-local Refresh, Layout
-
-local function AtMerchant() return MerchantFrame and MerchantFrame:IsShown() and true or false end
-
-local function Owner(o)
-    local row = o.row or o:GetParent()
-    return row and row.win or F
-end
-
-local function TipBeside(btn, win)
-    local F = win or Owner(btn)
-    GameTooltip:SetOwner(btn, "ANCHOR_NONE")
-    GameTooltip:ClearAllPoints()
-    local k = btn:GetEffectiveScale() / GameTooltip:GetEffectiveScale()
-    if (F:GetLeft() or 0) * F:GetEffectiveScale() > 340 * UIParent:GetEffectiveScale() then
-        GameTooltip:SetPoint("TOPRIGHT", btn, "TOPLEFT", ((F:GetLeft() or 0) - (btn:GetLeft() or 0)) * k - 8, 6)
-    else
-        GameTooltip:SetPoint("TOPLEFT", btn, "TOPRIGHT", ((F:GetRight() or 0) - (btn:GetRight() or 0)) * k + 8, 6)
-    end
-end
-
-local function RowTooltip(btn)
-    local it = btn.row and btn.row.item
-    if not (it and it.bag) then return end
-    TipBeside(btn)
-    if it.bag == KEYS and KeyRingButtonIDToInvSlotID then
-        pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", KeyRingButtonIDToInvSlotID(it.slot))
-    else
-        pcall(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
-    end
-    if #it.where > 1 then
-        GameTooltip:AddLine(it.count .. " in " .. #it.where .. " stacks", 1, 1, 1)
-        GameTooltip:Show()
-    end
-    if (IsModifiedClick("COMPAREITEMS") or (GetCVarBool and GetCVarBool("alwaysCompareItems"))) and GameTooltip_ShowCompareItem then
-        pcall(GameTooltip_ShowCompareItem, GameTooltip)
-    end
-    if it.fav and AtMerchant() then
-        GameTooltip:AddLine("Favorite: protected from selling", GOLD[1], GOLD[2], GOLD[3])
-        GameTooltip:Show()
-    elseif AtMerchant() and MerchantFrame.selectedTab == 1 and it.bag ~= KEYS and not (CursorHasItem and CursorHasItem()) then
-        Call(C_Container.ShowContainerSellCursor, it.bag, it.slot)
-    end
-end
-
-local function Star(row, over)
-    local it = row.item
-    if not (it and it.bag) then return row.star:Hide() end
-    row.star:SetShown(over or (it.fav and not row.cell))
-    if it.fav then
-        row.star.tex:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
-    else
-        row.star.tex:SetVertexColor(0.85, 0.75, 0.6, row.star:IsMouseOver() and 0.9 or 0.4)
-    end
-end
-
-local function RowLeave(btn)
-    local row = btn.row or btn:GetParent()
-    if row.hover then
-        local over = row:IsMouseOver()
-        row.hover:SetShown(over)
-        Star(row, over)
-    end
-    GameTooltip:Hide()
-    if ResetCursor then ResetCursor() end
-end
-
-local function PadFollow(btn)
-    if Owner(btn) ~= F or IsGrid() or not (Pad and Pad.Connected()) then return end
-    C_Timer.After(0, function()
-        if IsGrid() or not Pad.IsNode(btn) then return end
-        local at, last = 0, 0
-        for i, row in ipairs(F.rows) do
-            if row == (btn.row or btn:GetParent()) then at = i end
-            if row:IsShown() then last = i end
-        end
-        local was = offset
-        if at >= last - 1 then offset = offset + 5 elseif at <= 2 then offset = offset - 5 else return end
-        Layout()
-        local to = F.rows[at - (offset - was)]
-        if offset ~= was and to and to.item then Pad.Move(to.item.head and to.head or to.button) end
-    end)
-end
-
-local function Over(row) return row:IsMouseOver() or (row.button and Pad and Pad.Connected() and Pad.IsNode(row.button)) or false end
-
-local function RowEnter(btn)
-    local row = btn.row
-    if not row then return end
-    row.painted = nil
-    PadFollow(btn)
-    local it = row.item
-    row.hover:Show()
-    Star(row, true)
-    if it and it.new then
-        it.new = false
-        row.gem:Hide()
-        for _, w in ipairs(it.where) do Call(C_NewItems.RemoveNewItem, w[1], w[2]) end
-    end
-    RowTooltip(btn)
-end
-
-local function StarEnter(star)
-    local row = star:GetParent()
-    row.painted = nil
-    row.hover:Show()
-    Star(row, true)
-    TipBeside(star)
-    GameTooltip:AddLine(row.item and row.item.fav and "Remove from favorites" or "Add to favorites", 1, 1, 1)
-    GameTooltip:AddLine("Favorites have their own group and can't be sold by accident.", 1, 0.82, 0, true)
-    GameTooltip:Show()
-end
-
-local function StarClick(star)
-    local it = star:GetParent().item
-    if not (it and it.id) then return end
-    local on = not IsFavorite(it.id)
-    M.db.profile.favorites[it.id] = on or nil
-    it.fav = on
-    for _, other in ipairs(items) do if other.id == it.id then other.fav = on end end
-    PlaySound(SOUNDKIT and (on and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF) or 856)
-    GameTooltip:Hide()
-    Refresh(true)
-    if M.OnFavorite then M.OnFavorite() end
-end
-
-local function Guard(row)
-    local it, b = row.item, row.button
-    if row.win then
-        if b and not b.guarded then
-            b.guarded = true
-            b:RegisterForClicks("LeftButtonUp")
-        end
-        return
-    end
-    local on = it ~= nil and (it.fav == true and AtMerchant() or M.Deposit ~= nil)
-    if not b or (b.guarded or false) == on then return end
-    b.guarded = on
-    if on then b:RegisterForClicks("LeftButtonUp") else b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-end
-
-local function GuardNotice(btn, mouse)
-    if mouse ~= "RightButton" or not btn.guarded then return end
-    local win = btn.row and btn.row.win
-    if win then
-        if btn:IsMouseOver() and btn.row.item then win.Use(btn.row.item) end
-    elseif M.Deposit then
-        if btn:IsMouseOver() and btn.row and btn.row.item then M.Deposit(btn.row.item) end
-    elseif UIErrorsFrame then
-        UIErrorsFrame:AddMessage("Favorite: remove the star to sell it.", GOLD[1], GOLD[2], GOLD[3])
-    end
-end
-
-local function Scroll(self, delta)
-    local win = Owner(self)
-    if win ~= F then return win.Wheel(delta) end
-    offset = offset - delta * (IsGrid() and CELL + GAP or 2)
-    Layout()
-end
-
-local function ToggleGroup(btn)
-    local e = btn:GetParent().item
-    if not (e and e.head) then return end
-    local c = M.db.profile.collapsed
-    c[e.head] = not c[e.head] or nil
-    Filter()
-    Layout()
-end
-
-local function MakeGem(parent, w, h)
-    local t = parent:CreateTexture(nil, "OVERLAY", nil, 3)
-    t:SetTexture(C.SkinFile("fx\\gem"))
-    t:SetTexCoord(0, 26 / 32, 0, 1)
-    t:SetSize(w, h)
-    t:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
-    return t
-end
-
-local function MakeButton(holder, name, slot)
-    local b = CreateFrame("Button", name, holder, "ContainerFrameItemButtonTemplate")
-    b:SetID(slot)
-    for _, v in pairs(b) do
-        if type(v) == "table" and v ~= holder and type(v.Hide) == "function" and type(v.ClearAllPoints) == "function" then
-            v:Hide()
-            v:ClearAllPoints()
-        end
-    end
-    for _, r in ipairs({ b:GetRegions() }) do r:SetAlpha(0) end
-    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture" }) do
-        local t = b[get] and b[get](b)
-        if t then t:SetAlpha(0) end
-    end
-    b:Hide()
-    b:SetScript("OnUpdate", nil)
-    b:SetScript("OnEnter", RowEnter)
-    b:SetScript("OnLeave", RowLeave)
-    b.UpdateTooltip = RowTooltip
-    b:EnableMouseWheel(true)
-    b:SetScript("OnMouseWheel", Scroll)
-    b:HookScript("OnMouseUp", GuardNotice)
-    return b
-end
-
-local holders = { list = {}, grid = {}, bank = {} }
-
-local function Holder(view, bag, parent)
-    local h = holders[view][bag]
-    if h and not (h.late and not InCombatLockdown()) then return h end
-    if h then h:Hide() end
-    parent = parent or (view == "grid" and F.content or F.list)
-    h = CreateFrame("Frame", nil, parent)
-    h:SetAllPoints(parent)
-    h:SetID(bag)
-    h.late, h.slots = InCombatLockdown(), {}
-    holders[view][bag] = h
-    return h
-end
-
-local function ItemButton(view, bag, slot, parent)
-    local h = Holder(view, bag, parent)
-    local b = h.slots[slot]
-    if b and not (b.late and not InCombatLockdown()) then return b end
-    if b then
-        b:Hide()
-        if b.row then b.row.button = nil end
-    end
-    local name = b and nil or ("GonkastUIBag%s%s_%d"):format(view, bag == KEYS and "Key" or bag, slot)
-    b = MakeButton(h, name, slot)
-    b.late = InCombatLockdown()
-    h.slots[slot] = b
-    return b
-end
-
-local function Stock()
-    if not F or InCombatLockdown() then return end
-    for _, bag in ipairs(BagList()) do
-        for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
-            ItemButton("list", bag, slot)
-            ItemButton("grid", bag, slot)
-        end
-    end
-end
-
-local function Detach(row)
-    local b = row.button
-    if not b then return end
-    row.button = nil
-    b.row = nil
-    b:Hide()
-end
-
-local function Attach(row, e)
-    local b = row.win and ItemButton("bank", e.bag, e.slot, row.win.content) or ItemButton(row.cell and "grid" or "list", e.bag, e.slot)
-    if row.button == b then return end
-    Detach(row)
-    if b.row then b.row.button = nil end
-    b.row, row.button = row, b
-    b:ClearAllPoints()
-    b:SetAllPoints(row)
-    b:SetFrameLevel(row:GetFrameLevel() + 1)
-    b:Show()
-end
-
-local function MakeStar(row, w, h, size)
-    local star = CreateFrame("Button", nil, row)
-    star:SetSize(w, h)
-    star:SetFrameLevel(row:GetFrameLevel() + 4)
-    star.tex = star:CreateTexture(nil, "OVERLAY")
-    star.tex:SetTexture(FX .. "bag_star")
-    star.tex:SetSize(size, size)
-    star.tex:SetPoint("CENTER")
-    star:SetScript("OnClick", StarClick)
-    star:SetScript("OnEnter", StarEnter)
-    star:SetScript("OnLeave", RowLeave)
-    if star.SetPassThroughButtons and not InCombatLockdown() then pcall(star.SetPassThroughButtons, star, "RightButton") end
-    star:EnableMouseWheel(true)
-    star:SetScript("OnMouseWheel", Scroll)
-    star:Hide()
-    if Pad then Pad.Ignore(star) end
-    row.star = star
-    return star
-end
-
-local function MakeCooldown(row)
-    local cd = CreateFrame("Cooldown", nil, row, "CooldownFrameTemplate")
-    cd:SetAllPoints(row.icon)
-    cd:EnableMouse(false)
-    if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
-    row.cd = cd
-end
-
-local function MakeUp(parent)
-    local up = parent:CreateTexture(nil, "OVERLAY")
-    up:SetTexture(FX .. "bag_up")
-    up:SetSize(13, 13)
-    up:SetVertexColor(GREEN[1], GREEN[2], GREEN[3])
-    return up
-end
-
-local function MakeRow(parent, i)
-    local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(LIST_W, ROW_H)
-    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(i - 1) * ROW_H)
-    MakeStar(row, 24, ROW_H, 14):SetPoint("LEFT", row, "LEFT", COL.star, 0)
-
-    if i % 2 == 0 then
-        local stripe = row:CreateTexture(nil, "BACKGROUND")
-        stripe:SetAllPoints(row)
-        C.PaintLine(stripe, 0.07)
-    end
-    local hover = CreateFrame("Frame", nil, row)
-    hover:SetAllPoints(row)
-    hover:SetFrameLevel(row:GetFrameLevel())
-    local band = hover:CreateTexture(nil, "BACKGROUND", nil, 1)
-    band:SetPoint("TOPLEFT", 0, -1)
-    band:SetPoint("BOTTOMRIGHT", 0, 1)
-    band:SetTexture(WHITE)
-    local c = C.Art("line") or { 0.44, 0.46, 0.53 }
-    local cr, cg, cb = math.min(1, c[1] * 1.7), math.min(1, c[2] * 1.7), math.min(1, c[3] * 1.7)
-    band:SetGradient("HORIZONTAL", CreateColor(cr, cg, cb, 0.15), CreateColor(cr, cg, cb, 0.03))
-    local tick = hover:CreateTexture(nil, "BACKGROUND", nil, 2)
-    tick:SetPoint("TOPLEFT", 0, -1)
-    tick:SetPoint("BOTTOMLEFT", 0, 1)
-    tick:SetWidth(2)
-    tick:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.9)
-    hover:Hide()
-    row.hover = hover
-
-    row.edge, row.icon, row.frame = Slot(row, SLOT, "ARTWORK")
-    row.edge:SetPoint("CENTER", row, "LEFT", 6 + SLOT / 2, 0)
-    MakeCooldown(row)
-    row.gem = MakeGem(row, 9, 11)
-    row.gem:SetPoint("CENTER", row.frame, "TOPLEFT", 3, -3)
-
-    row.name = Text(row, 13)
-    row.name:SetPoint("LEFT", row, "LEFT", COL.name, 0)
-    row.count = Text(row, 12, "sub")
-    row.count:SetPoint("LEFT", row.name, "RIGHT", 6, 0)
-    row.spot = Text(row, 12, "muted")
-    row.spot:SetPoint("LEFT", row.name, "RIGHT", 10, 0)
-    row.level = Text(row, 12, "text", "RIGHT")
-    row.level:SetPoint("RIGHT", row, "LEFT", COL.level, 0)
-    row.up = MakeUp(row)
-    row.up:SetPoint("RIGHT", row.level, "LEFT", -4, 0)
-    row.value = Text(row, 12, "text", "RIGHT")
-    row.value:SetPoint("RIGHT", row, "LEFT", COL.value, 0)
-
-    local head = CreateFrame("Button", nil, row)
-    head:SetAllPoints(row)
-    head:SetFrameLevel(row:GetFrameLevel() + 3)
-    head:SetScript("OnClick", ToggleGroup)
-    head:SetScript("OnEnter", PadFollow)
-    head:EnableMouseWheel(true)
-    head:SetScript("OnMouseWheel", Scroll)
-    head.gem = MakeGem(head, 10, 6)
-    head.gem:SetPoint("CENTER", head, "LEFT", 6 + SLOT / 2, 0)
-    head.text = Text(head, 13, "title")
-    head.text:SetPoint("LEFT", head, "LEFT", COL.name, 0)
-    head.n = Text(head, 12, "muted")
-    head.n:SetPoint("LEFT", head.text, "RIGHT", 6, 0)
-    head.line = head:CreateTexture(nil, "ARTWORK")
-    head.line:SetTexture(WHITE)
-    head.line:SetHeight(1)
-    head.line:SetPoint("LEFT", head.n, "RIGHT", 10, 0)
-    head.line:SetPoint("RIGHT", head, "RIGHT", -6, 0)
-    row.head = head
-    return row
-end
-
-local function MakeCell(parent, win)
-    local row = CreateFrame("Frame", nil, parent)
-    row.win = win
-    row:SetSize(CELL, CELL)
-    row.cell = true
-    row.edge, row.icon, row.frame = Slot(row, CELL, "ARTWORK")
-    row.edge:SetPoint("CENTER")
-    row.hover = C.Select(row, row, FRAME) or row:CreateTexture(nil, "BACKGROUND")
-    row.hover:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
-    row.hover:Hide()
-    MakeCooldown(row)
-    local top = CreateFrame("Frame", nil, row)
-    top:SetAllPoints(row)
-    top:SetFrameLevel(row:GetFrameLevel() + 3)
-    row.gem = MakeGem(top, 11, 13)
-    row.gem:SetPoint("CENTER", row, "TOPLEFT", 4, -4)
-    row.up = MakeUp(top)
-    row.up:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -4)
-    row.count = Text(top, 12, "text", "RIGHT")
-    row.count:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 5)
-    MakeStar(row, 15, 15, 13):SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4, 4)
-    return row
-end
-
-local function Each(fn)
-    if not F then return end
-    for _, row in ipairs(IsGrid() and F.cells or F.rows) do
-        if row:IsShown() and row.item and row.item.bag then fn(row) end
-    end
-end
-
-local function Cooldown(row)
-    local it = row.item
-    if not (it and it.bag) then return end
-    local ok, start, duration = pcall(C_Container.GetContainerItemCooldown, it.bag, it.slot)
-    if not (ok and pcall(row.cd.SetCooldown, row.cd, start, duration)) then row.cd:Clear() end
-end
-
-local function Lock(row, read)
-    local it = row.item
-    if not (it and it.bag) then return end
-    if not read then
-        local ci = Call(C_Container.GetContainerItemInfo, it.bag, it.slot)
-        it.locked = ci and ci.isLocked and true or false
-    end
-    local locked = it.locked
-    row.icon:SetDesaturated(locked)
-    row:SetAlpha(it.miss and 0.18 or locked and 0.5 or 1)
-end
-
-local function FillItem(row, e, over)
-    EdgeColor(row.edge, e.quality)
-    row.icon:SetTexture(e.icon)
-    row.icon:SetVertexColor(1, e.red and 0.35 or 1, e.red and 0.35 or 1)
-    local dim = e.quality == 0 and 0.6 or 1
-    row.edge:SetAlpha(dim)
-    row.icon:SetAlpha(dim)
-    row.frame:SetAlpha(dim)
-    row.gem:SetShown(e.new)
-    row.up:SetShown(e.up)
-    row.hover:SetShown(over)
-    Star(row, over)
-    Guard(row)
-    Cooldown(row)
-    Lock(row)
-end
-
-local function Width(fs) return Call(fs.GetUnboundedStringWidth, fs) or fs:GetStringWidth() or 0 end
-
-local PARTS = { "edge", "icon", "frame", "cd", "gem", "name", "count", "spot", "up", "level", "value", "star" }
-
-local function FillRow(row, e)
-    row.item = e
-    row:SetShown(e ~= nil)
-    local isHead = e ~= nil and e.head ~= nil
-    if not e or isHead then Detach(row) else Attach(row, e) end
-    if not e then return end
-    for _, k in ipairs(PARTS) do row[k]:SetShown(not isHead) end
-    row.head:SetShown(isHead)
-    if isHead then
-        row:SetAlpha(1)
-        row.hover:Hide()
-        local closed = M.db.profile.collapsed[e.head] and not M.query
-        local sub, gem = C.Color("sub"), row.head.gem
-        row.head.text:SetText(e.label)
-        row.head.n:SetText(e.n)
-        if closed then
-            gem:SetSize(6, 10)
-            gem:SetTexCoord(13 / 32, 26 / 32, 0, 1)
-        else
-            gem:SetSize(10, 6)
-            gem:SetTexCoord(0, 26 / 32, 0.5, 1)
-        end
-        row.head.line:SetGradient("HORIZONTAL", CreateColor(sub[1], sub[2], sub[3], closed and 0.25 or 0.5), CreateColor(sub[1], sub[2], sub[3], 0.05))
-        return
-    end
-    FillItem(row, e, Over(row))
-    row.name:SetText(e.name)
-    local nc = e.red and RED or QUALITY[e.quality] or QUALITY[1]
-    row.name:SetTextColor(nc[1], nc[2], nc[3])
-    row.count:SetText(e.count > 1 and ("x" .. e.count) or "")
-    row.spot:SetText(e.count == 1 and e.spot or "")
-    local extra = math.max(Width(row.count), Width(row.spot))
-    local room = COL.star - COL.name - (extra > 0 and extra + 12 or 0)
-    row.name:SetWidth(math.min(room, Width(row.name) + 2))
-    row.level:SetText(e.level and e.level > 1 and e.level or "")
-    if e.up then row.level:SetTextColor(GREEN[1], GREEN[2], GREEN[3]) else C.Paint(row.level, "text") end
-    row.value:SetText(Worth(e) > 0 and Money(Worth(e), Worth(e) >= 1e6 and 1 or 2) or "")
-end
-
-local SHOWN = { "icon", "quality", "red", "new", "up", "fav", "count", "level" }
-local function Same(row, e)
-    local p = row.painted
-    if not p then return false end
-    for _, k in ipairs(SHOWN) do if p[k] ~= e[k] then return false end end
-    return true
-end
-
-local function FillCell(row, e)
-    row.item = e
-    row:Show()
-    Attach(row, e)
-    local over = Over(row) and ((row.win or F).scroll:IsMouseOver() or not row:IsMouseOver())
-    if not over and Same(row, e) then
-        Guard(row)
-        Cooldown(row)
-        Lock(row, true)
-        return
-    end
-    FillItem(row, e, over)
-    local p = not over and (row.last or {}) or nil
-    if p then
-        for _, k in ipairs(SHOWN) do p[k] = e[k] end
-        row.last = p
-    end
-    row.painted = p
-    local level = e.level and e.level > 1 and e.level
-    if e.count > 1 then
-        row.count:SetText(e.count >= 10000 and math.floor(e.count / 1000) .. "k" or e.count)
-    else
-        row.count:SetText(level or "")
-    end
-    if level and e.up then row.count:SetTextColor(GREEN[1], GREEN[2], GREEN[3]) else row.count:SetTextColor(1, 1, 1) end
-end
 
 local function Track(shown, total)
     local max = math.max(0, total - shown)
@@ -966,7 +32,7 @@ local function Track(shown, total)
         local t = math.max(30, h * shown / total)
         F.thumb:SetHeight(t)
         F.thumb:ClearAllPoints()
-        F.thumb:SetPoint("TOP", F.track, "TOP", 0, -(h - t) * offset / max)
+        F.thumb:SetPoint("TOP", F.track, "TOP", 0, -(h - t) * B.offset / max)
         F.thumb.travel, F.thumb.max = h - t, max
     end
 end
@@ -990,8 +56,8 @@ local function LayoutList()
     Resize(LIST_TOP, LIST_H)
     F.headBar:SetShown(heads)
     F.list:SetPoint("TOPLEFT", F.panel, "TOPLEFT", 6, heads and -(6 + HEADS) or -6)
-    offset = math.max(0, math.min(math.max(0, #view - rows), offset))
-    for i, row in ipairs(F.rows) do FillRow(row, i <= rows and view[i + offset] or nil) end
+    B.offset = math.max(0, math.min(math.max(0, #view - rows), B.offset))
+    for i, row in ipairs(F.rows) do FillRow(row, i <= rows and view[i + B.offset] or nil) end
     Track(rows, #view)
     F.empty:SetShown(#view == 0)
     F.empty:SetText(M.query and "Nothing matches your search" or "Nothing here")
@@ -1049,10 +115,10 @@ local function LayoutGrid()
     local shown = M.gridH - 12
     F.child:SetHeight(math.max(shown, total))
     F.content:SetHeight(math.max(shown, total))
-    if M.seek and hit and (hit < offset or hit + TITLE + CELL > offset + shown) then offset = hit - 4 end
+    if M.seek and hit and (hit < B.offset or hit + TITLE + CELL > B.offset + shown) then B.offset = hit - 4 end
     M.seek = nil
-    offset = math.max(0, math.min(math.max(0, total - shown), offset))
-    F.scroll:SetVerticalScroll(offset)
+    B.offset = math.max(0, math.min(math.max(0, total - shown), B.offset))
+    F.scroll:SetVerticalScroll(B.offset)
     n = 0
     for _, block in ipairs(blocks) do
         for _, it in ipairs(block) do
@@ -1081,7 +147,7 @@ local function MarkFirst(rows)
     end
 end
 
-Layout = function()
+local function Layout()
     if not F then return end
     local grid = IsGrid()
     F.nav:SetShown(not grid)
@@ -1115,11 +181,13 @@ local function JunkList()
     return out, total
 end
 
-local function SellJunk()
+local function SellJunk(last, stuck)
     if not AtMerchant() or InCombatLockdown() then return end
     local list = JunkList()
+    stuck = last and #list >= last and (stuck or 0) + 1 or 0
+    if stuck > 2 then return end
     for i = 1, math.min(8, #list) do Call(C_Container.UseContainerItem, list[i][1], list[i][2]) end
-    if #list > 8 then C_Timer.After(0.4, SellJunk) end
+    if #list > 8 then C_Timer.After(0.4, function() SellJunk(#list, stuck) end) end
 end
 
 local function BagBar()
@@ -1188,7 +256,7 @@ local function Heads()
     end
 end
 
-Refresh = function(keep)
+local function Refresh(keep)
     if not (F and F:IsShown()) then return end
     if not keep then Scan() end
     Filter()
@@ -1197,6 +265,7 @@ Refresh = function(keep)
     Footer()
     Layout()
 end
+B.Refresh, B.Layout = Refresh, Layout
 
 local QUIET, LONGEST, SORTING = 0.15, 0.5, 6
 local queued, sortUntil, asked, started = nil, 0, 0, 0
@@ -1213,6 +282,7 @@ local function Queue()
     end
     C_Timer.After(0.05, Try)
 end
+B.Queue = Queue
 
 local soon = {}
 local function Soon(fn)
@@ -1274,7 +344,7 @@ end
 local function BuildHeader()
     Kit.Header(F, "Bags", "Interface\\Icons\\INV_Misc_Bag_08", function(pt) M.db.profile.point = pt end, function(query)
         M.query = query
-        if IsGrid() then M.seek = true else offset = 0 end
+        if IsGrid() then M.seek = true else B.offset = 0 end
         Refresh(true)
     end)
 end
@@ -1321,7 +391,7 @@ local function BuildTabs()
         b.icon, b.key, b.label = icon, t.key, t.label
         b:SetScript("OnClick", function()
             M.tab = t.key
-            offset = 0
+            B.offset = 0
             PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
             Refresh(true)
         end)
@@ -1353,8 +423,8 @@ local function BuildList()
     content:SetSize(GRID_W + 11, 10)
     scroll:SetScrollChild(content)
     scroll:SetScript("OnVerticalScroll", function(_, v)
-        if math.abs(v - offset) < 0.5 then return end
-        offset = v
+        if math.abs(v - B.offset) < 0.5 then return end
+        B.offset = v
         Track(F.panel:GetHeight() - 12, content:GetHeight())
     end)
     F.scroll, F.child = scroll, content
@@ -1397,7 +467,7 @@ local function BuildList()
             else
                 p.sort, p.reverse = "group", false
             end
-            offset = 0
+            B.offset = 0
             Refresh(true)
         end)
         F.heads[h[1]] = b
@@ -1436,11 +506,11 @@ local function BuildList()
     end
     local function Drag(self)
         local new = math.floor(self.o0 + (self.y0 - CursorY(self)) / math.max(1, self.travel) * self.max + 0.5)
-        if new ~= offset then offset = new; Layout() end
+        if new ~= B.offset then B.offset = new; Layout() end
     end
     local function Stop(self) self:SetScript("OnUpdate", nil) end
     thumb:SetScript("OnMouseDown", function(self)
-        self.y0, self.o0 = CursorY(self), offset
+        self.y0, self.o0 = CursorY(self), B.offset
         self:SetScript("OnUpdate", Drag)
     end)
     thumb:SetScript("OnMouseUp", Stop)
@@ -1528,7 +598,7 @@ local function BuildViews()
             M.db.profile.view = v.view
             if M.OnView then M.OnView() end
             M.gridH = nil
-            offset = 0
+            B.offset = 0
             PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
             Refresh(true)
         end)
@@ -1579,6 +649,7 @@ end
 
 local function Build()
     F = Kit.Window("GonkastUIBagFrame", W, LIST_TOP + LIST_H + FOOT)
+    B.F = F
     BuildHeader()
     BuildTabs()
     BuildList()
@@ -1749,7 +820,7 @@ M.OnEnable = function()
         if STOCK[event] then Stock() end
         if RELEARN[event] then wipe(redCache) wipe(known) end
         if RELEARN[event] or event == "BAG_CONTAINER_UPDATE" then wipe(ready) wipe(tally) end
-        if event == "PLAYER_ENTERING_WORLD" then Settle() elseif event == "BAG_UPDATE_DELAYED" and settled then Arrivals() end
+        if event == "PLAYER_ENTERING_WORLD" then Settle() elseif event == "BAG_UPDATE_DELAYED" and Settled() then Arrivals() end
         if event == "PLAYER_LEVEL_UP" then C_Timer.After(1, function() wipe(redCache); Queue() end) end
         if not F:IsShown() then
             if STOCK[event] or RELEARN[event] then Warm() end

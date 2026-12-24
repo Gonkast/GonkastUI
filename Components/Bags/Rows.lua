@@ -1,0 +1,542 @@
+local _, ns = ...
+
+local M = ns:GetModule("Bags")
+local B = M.parts
+local C = ns.Canvas
+local Pad = ns.Pad
+local Kit = ns.WindowKit
+local LIST_W, ROW_H, SLOT, CELL, GAP = 560 - 2 * Kit.PAD - 26, 30, 28, Kit.CELL, Kit.GAP
+local COL = { name = 44, star = 346, level = 408, value = LIST_W - 8 }
+local FRAME = "skin/slot_frame"
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local GOLD = { 1, 0.78, 0.31 }
+local GREEN = { 0.36, 0.92, 0.38 }
+local RED = Kit.RED
+local Text, EdgeColor, Slot = Kit.Text, Kit.EdgeColor, C.Slot
+local FX, QUALITY, items, KEYS, Call, IsFavorite, BagList = B.FX, B.QUALITY, B.items, B.KEYS, B.Call, B.IsFavorite, B.BagList
+local Worth, IsGrid, Filter, Money = B.Worth, B.IsGrid, B.Filter, B.Money
+
+local function AtMerchant() return MerchantFrame and MerchantFrame:IsShown() and true or false end
+
+local function Owner(o)
+    local row = o.row or o:GetParent()
+    return row and row.win or B.F
+end
+
+local function TipBeside(btn, win)
+    local home = win or Owner(btn)
+    GameTooltip:SetOwner(btn, "ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    local k = btn:GetEffectiveScale() / GameTooltip:GetEffectiveScale()
+    if (home:GetLeft() or 0) * home:GetEffectiveScale() > 340 * UIParent:GetEffectiveScale() then
+        GameTooltip:SetPoint("TOPRIGHT", btn, "TOPLEFT", ((home:GetLeft() or 0) - (btn:GetLeft() or 0)) * k - 8, 6)
+    else
+        GameTooltip:SetPoint("TOPLEFT", btn, "TOPRIGHT", ((home:GetRight() or 0) - (btn:GetRight() or 0)) * k + 8, 6)
+    end
+end
+
+local function RowTooltip(btn)
+    local it = btn.row and btn.row.item
+    if not (it and it.bag) then return end
+    TipBeside(btn)
+    if it.bag == KEYS and KeyRingButtonIDToInvSlotID then
+        pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", KeyRingButtonIDToInvSlotID(it.slot))
+    else
+        pcall(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
+    end
+    if #it.where > 1 then
+        GameTooltip:AddLine(it.count .. " in " .. #it.where .. " stacks", 1, 1, 1)
+        GameTooltip:Show()
+    end
+    if (IsModifiedClick("COMPAREITEMS") or (GetCVarBool and GetCVarBool("alwaysCompareItems"))) and GameTooltip_ShowCompareItem then
+        pcall(GameTooltip_ShowCompareItem, GameTooltip)
+    end
+    if it.fav and AtMerchant() then
+        GameTooltip:AddLine("Favorite: protected from selling", GOLD[1], GOLD[2], GOLD[3])
+        GameTooltip:Show()
+    elseif AtMerchant() and MerchantFrame.selectedTab == 1 and it.bag ~= KEYS and not (CursorHasItem and CursorHasItem()) then
+        Call(C_Container.ShowContainerSellCursor, it.bag, it.slot)
+    end
+end
+
+local function Star(row, over)
+    local it = row.item
+    if not (it and it.bag) then return row.star:Hide() end
+    row.star:SetShown(over or (it.fav and not row.cell))
+    if it.fav then
+        row.star.tex:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+    else
+        row.star.tex:SetVertexColor(0.85, 0.75, 0.6, row.star:IsMouseOver() and 0.9 or 0.4)
+    end
+end
+
+local function RowLeave(btn)
+    local row = btn.row or btn:GetParent()
+    if row.hover then
+        local over = row:IsMouseOver()
+        row.hover:SetShown(over)
+        Star(row, over)
+    end
+    GameTooltip:Hide()
+    if ResetCursor then ResetCursor() end
+end
+
+local function PadFollow(btn)
+    if Owner(btn) ~= B.F or IsGrid() or not (Pad and Pad.Connected()) then return end
+    C_Timer.After(0, function()
+        if IsGrid() or not Pad.IsNode(btn) then return end
+        local at, last = 0, 0
+        for i, row in ipairs(B.F.rows) do
+            if row == (btn.row or btn:GetParent()) then at = i end
+            if row:IsShown() then last = i end
+        end
+        local was = B.offset
+        if at >= last - 1 then B.offset = B.offset + 5 elseif at <= 2 then B.offset = B.offset - 5 else return end
+        B.Layout()
+        local to = B.F.rows[at - (B.offset - was)]
+        if B.offset ~= was and to and to.item then Pad.Move(to.item.head and to.head or to.button) end
+    end)
+end
+
+local function Over(row) return row:IsMouseOver() or (row.button and Pad and Pad.Connected() and Pad.IsNode(row.button)) or false end
+
+local function RowEnter(btn)
+    local row = btn.row
+    if not row then return end
+    row.painted = nil
+    PadFollow(btn)
+    local it = row.item
+    row.hover:Show()
+    Star(row, true)
+    if it and it.new then
+        it.new = false
+        row.gem:Hide()
+        for _, w in ipairs(it.where) do Call(C_NewItems.RemoveNewItem, w[1], w[2]) end
+    end
+    RowTooltip(btn)
+end
+
+local function StarEnter(star)
+    local row = star:GetParent()
+    row.painted = nil
+    row.hover:Show()
+    Star(row, true)
+    TipBeside(star)
+    GameTooltip:AddLine(row.item and row.item.fav and "Remove from favorites" or "Add to favorites", 1, 1, 1)
+    GameTooltip:AddLine("Favorites have their own group and can't be sold by accident.", 1, 0.82, 0, true)
+    GameTooltip:Show()
+end
+
+local function StarClick(star)
+    local it = star:GetParent().item
+    if not (it and it.id) then return end
+    local on = not IsFavorite(it.id)
+    M.db.profile.favorites[it.id] = on or nil
+    it.fav = on
+    for _, other in ipairs(items) do if other.id == it.id then other.fav = on end end
+    PlaySound(SOUNDKIT and (on and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF) or 856)
+    GameTooltip:Hide()
+    B.Refresh(true)
+    if M.OnFavorite then M.OnFavorite() end
+end
+
+local function Guard(row)
+    local it, b = row.item, row.button
+    if row.win then
+        if b and not b.guarded then
+            b.guarded = true
+            b:RegisterForClicks("LeftButtonUp")
+        end
+        return
+    end
+    local on = it ~= nil and (it.fav == true and AtMerchant() or M.Deposit ~= nil)
+    if not b or (b.guarded or false) == on then return end
+    b.guarded = on
+    if on then b:RegisterForClicks("LeftButtonUp") else b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+end
+
+local function GuardNotice(btn, mouse)
+    if mouse ~= "RightButton" or not btn.guarded then return end
+    local win = btn.row and btn.row.win
+    if win then
+        if btn:IsMouseOver() and btn.row.item then win.Use(btn.row.item) end
+    elseif M.Deposit then
+        if btn:IsMouseOver() and btn.row and btn.row.item then M.Deposit(btn.row.item) end
+    elseif UIErrorsFrame then
+        UIErrorsFrame:AddMessage("Favorite: remove the star to sell it.", GOLD[1], GOLD[2], GOLD[3])
+    end
+end
+
+local function Scroll(self, delta)
+    local win = Owner(self)
+    if win ~= B.F then return win.Wheel(delta) end
+    B.offset = B.offset - delta * (IsGrid() and CELL + GAP or 2)
+    B.Layout()
+end
+
+local function ToggleGroup(btn)
+    local e = btn:GetParent().item
+    if not (e and e.head) then return end
+    local c = M.db.profile.collapsed
+    c[e.head] = not c[e.head] or nil
+    Filter()
+    B.Layout()
+end
+
+local function MakeGem(parent, w, h)
+    local t = parent:CreateTexture(nil, "OVERLAY", nil, 3)
+    t:SetTexture(C.SkinFile("fx\\gem"))
+    t:SetTexCoord(0, 26 / 32, 0, 1)
+    t:SetSize(w, h)
+    t:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    return t
+end
+
+local function MakeButton(holder, name, slot)
+    local b = CreateFrame("Button", name, holder, "ContainerFrameItemButtonTemplate")
+    b:SetID(slot)
+    for _, v in pairs(b) do
+        if type(v) == "table" and v ~= holder and type(v.Hide) == "function" and type(v.ClearAllPoints) == "function" then
+            v:Hide()
+            v:ClearAllPoints()
+        end
+    end
+    for _, r in ipairs({ b:GetRegions() }) do r:SetAlpha(0) end
+    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture" }) do
+        local t = b[get] and b[get](b)
+        if t then t:SetAlpha(0) end
+    end
+    b:Hide()
+    b:SetScript("OnUpdate", nil)
+    b:SetScript("OnEnter", RowEnter)
+    b:SetScript("OnLeave", RowLeave)
+    b.UpdateTooltip = RowTooltip
+    b:EnableMouseWheel(true)
+    b:SetScript("OnMouseWheel", Scroll)
+    b:HookScript("OnMouseUp", GuardNotice)
+    return b
+end
+
+local holders = { list = {}, grid = {}, bank = {} }
+
+local function Holder(view, bag, parent)
+    local h = holders[view][bag]
+    if h and not (h.late and not InCombatLockdown()) then return h end
+    if h then h:Hide() end
+    parent = parent or (view == "grid" and B.F.content or B.F.list)
+    h = CreateFrame("Frame", nil, parent)
+    h:SetAllPoints(parent)
+    h:SetID(bag)
+    h.late, h.slots = InCombatLockdown(), {}
+    holders[view][bag] = h
+    return h
+end
+
+local function ItemButton(view, bag, slot, parent)
+    local h = Holder(view, bag, parent)
+    local b = h.slots[slot]
+    if b and not (b.late and not InCombatLockdown()) then return b end
+    if b then
+        b:Hide()
+        if b.row then b.row.button = nil end
+    end
+    local name = b and nil or ("GonkastUIBag%s%s_%d"):format(view, bag == KEYS and "Key" or bag, slot)
+    b = MakeButton(h, name, slot)
+    b.late = InCombatLockdown()
+    h.slots[slot] = b
+    return b
+end
+
+local function Stock()
+    if not B.F or InCombatLockdown() then return end
+    for _, bag in ipairs(BagList()) do
+        for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
+            ItemButton("list", bag, slot)
+            ItemButton("grid", bag, slot)
+        end
+    end
+end
+
+local function Detach(row)
+    local b = row.button
+    if not b then return end
+    row.button = nil
+    b.row = nil
+    b:Hide()
+end
+
+local function Attach(row, e)
+    local b = row.win and ItemButton("bank", e.bag, e.slot, row.win.content) or ItemButton(row.cell and "grid" or "list", e.bag, e.slot)
+    if row.button == b then return end
+    Detach(row)
+    if b.row then b.row.button = nil end
+    b.row, row.button = row, b
+    b:ClearAllPoints()
+    b:SetAllPoints(row)
+    b:SetFrameLevel(row:GetFrameLevel() + 1)
+    b:Show()
+end
+
+local function MakeStar(row, w, h, size)
+    local star = CreateFrame("Button", nil, row)
+    star:SetSize(w, h)
+    star:SetFrameLevel(row:GetFrameLevel() + 4)
+    star.tex = star:CreateTexture(nil, "OVERLAY")
+    star.tex:SetTexture(FX .. "bag_star")
+    star.tex:SetSize(size, size)
+    star.tex:SetPoint("CENTER")
+    star:SetScript("OnClick", StarClick)
+    star:SetScript("OnEnter", StarEnter)
+    star:SetScript("OnLeave", RowLeave)
+    if star.SetPassThroughButtons and not InCombatLockdown() then pcall(star.SetPassThroughButtons, star, "RightButton") end
+    star:EnableMouseWheel(true)
+    star:SetScript("OnMouseWheel", Scroll)
+    star:Hide()
+    if Pad then Pad.Ignore(star) end
+    row.star = star
+    return star
+end
+
+local function MakeCooldown(row)
+    local cd = CreateFrame("Cooldown", nil, row, "CooldownFrameTemplate")
+    cd:SetAllPoints(row.icon)
+    cd:EnableMouse(false)
+    if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+    row.cd = cd
+end
+
+local function MakeUp(parent)
+    local up = parent:CreateTexture(nil, "OVERLAY")
+    up:SetTexture(FX .. "bag_up")
+    up:SetSize(13, 13)
+    up:SetVertexColor(GREEN[1], GREEN[2], GREEN[3])
+    return up
+end
+
+local function MakeRow(parent, i)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(LIST_W, ROW_H)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(i - 1) * ROW_H)
+    MakeStar(row, 24, ROW_H, 14):SetPoint("LEFT", row, "LEFT", COL.star, 0)
+
+    if i % 2 == 0 then
+        local stripe = row:CreateTexture(nil, "BACKGROUND")
+        stripe:SetAllPoints(row)
+        C.PaintLine(stripe, 0.07)
+    end
+    local hover = CreateFrame("Frame", nil, row)
+    hover:SetAllPoints(row)
+    hover:SetFrameLevel(row:GetFrameLevel())
+    local band = hover:CreateTexture(nil, "BACKGROUND", nil, 1)
+    band:SetPoint("TOPLEFT", 0, -1)
+    band:SetPoint("BOTTOMRIGHT", 0, 1)
+    band:SetTexture(WHITE)
+    local c = C.Art("line") or { 0.44, 0.46, 0.53 }
+    local cr, cg, cb = math.min(1, c[1] * 1.7), math.min(1, c[2] * 1.7), math.min(1, c[3] * 1.7)
+    band:SetGradient("HORIZONTAL", CreateColor(cr, cg, cb, 0.15), CreateColor(cr, cg, cb, 0.03))
+    local tick = hover:CreateTexture(nil, "BACKGROUND", nil, 2)
+    tick:SetPoint("TOPLEFT", 0, -1)
+    tick:SetPoint("BOTTOMLEFT", 0, 1)
+    tick:SetWidth(2)
+    tick:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.9)
+    hover:Hide()
+    row.hover = hover
+
+    row.edge, row.icon, row.frame = Slot(row, SLOT, "ARTWORK")
+    row.edge:SetPoint("CENTER", row, "LEFT", 6 + SLOT / 2, 0)
+    MakeCooldown(row)
+    row.gem = MakeGem(row, 9, 11)
+    row.gem:SetPoint("CENTER", row.frame, "TOPLEFT", 3, -3)
+
+    row.name = Text(row, 13)
+    row.name:SetPoint("LEFT", row, "LEFT", COL.name, 0)
+    row.count = Text(row, 12, "sub")
+    row.count:SetPoint("LEFT", row.name, "RIGHT", 6, 0)
+    row.spot = Text(row, 12, "muted")
+    row.spot:SetPoint("LEFT", row.name, "RIGHT", 10, 0)
+    row.level = Text(row, 12, "text", "RIGHT")
+    row.level:SetPoint("RIGHT", row, "LEFT", COL.level, 0)
+    row.up = MakeUp(row)
+    row.up:SetPoint("RIGHT", row.level, "LEFT", -4, 0)
+    row.value = Text(row, 12, "text", "RIGHT")
+    row.value:SetPoint("RIGHT", row, "LEFT", COL.value, 0)
+
+    local head = CreateFrame("Button", nil, row)
+    head:SetAllPoints(row)
+    head:SetFrameLevel(row:GetFrameLevel() + 3)
+    head:SetScript("OnClick", ToggleGroup)
+    head:SetScript("OnEnter", PadFollow)
+    head:EnableMouseWheel(true)
+    head:SetScript("OnMouseWheel", Scroll)
+    head.gem = MakeGem(head, 10, 6)
+    head.gem:SetPoint("CENTER", head, "LEFT", 6 + SLOT / 2, 0)
+    head.text = Text(head, 13, "title")
+    head.text:SetPoint("LEFT", head, "LEFT", COL.name, 0)
+    head.n = Text(head, 12, "muted")
+    head.n:SetPoint("LEFT", head.text, "RIGHT", 6, 0)
+    head.line = head:CreateTexture(nil, "ARTWORK")
+    head.line:SetTexture(WHITE)
+    head.line:SetHeight(1)
+    head.line:SetPoint("LEFT", head.n, "RIGHT", 10, 0)
+    head.line:SetPoint("RIGHT", head, "RIGHT", -6, 0)
+    row.head = head
+    return row
+end
+
+local function MakeCell(parent, win)
+    local row = CreateFrame("Frame", nil, parent)
+    row.win = win
+    row:SetSize(CELL, CELL)
+    row.cell = true
+    row.edge, row.icon, row.frame = Slot(row, CELL, "ARTWORK")
+    row.edge:SetPoint("CENTER")
+    row.hover = C.Select(row, row, FRAME) or row:CreateTexture(nil, "BACKGROUND")
+    row.hover:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    row.hover:Hide()
+    MakeCooldown(row)
+    local top = CreateFrame("Frame", nil, row)
+    top:SetAllPoints(row)
+    top:SetFrameLevel(row:GetFrameLevel() + 3)
+    row.gem = MakeGem(top, 11, 13)
+    row.gem:SetPoint("CENTER", row, "TOPLEFT", 4, -4)
+    row.up = MakeUp(top)
+    row.up:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -4)
+    row.count = Text(top, 12, "text", "RIGHT")
+    row.count:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 5)
+    MakeStar(row, 15, 15, 13):SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4, 4)
+    return row
+end
+
+local function Each(fn)
+    if not B.F then return end
+    for _, row in ipairs(IsGrid() and B.F.cells or B.F.rows) do
+        if row:IsShown() and row.item and row.item.bag then fn(row) end
+    end
+end
+
+local function Cooldown(row)
+    local it = row.item
+    if not (it and it.bag) then return end
+    local ok, start, duration = pcall(C_Container.GetContainerItemCooldown, it.bag, it.slot)
+    if not (ok and pcall(row.cd.SetCooldown, row.cd, start, duration)) then row.cd:Clear() end
+end
+
+local function Lock(row, read)
+    local it = row.item
+    if not (it and it.bag) then return end
+    if not read then
+        local ci = Call(C_Container.GetContainerItemInfo, it.bag, it.slot)
+        it.locked = ci and ci.isLocked and true or false
+        if it.locked and #it.where > 1 and not (CursorHasItem and CursorHasItem()) then
+            for _, at in ipairs(it.where) do
+                local other = Call(C_Container.GetContainerItemInfo, at[1], at[2])
+                if other and other.itemID == it.id and not other.isLocked then return B.Queue() end
+            end
+        end
+    end
+    local locked = it.locked
+    row.icon:SetDesaturated(locked)
+    row:SetAlpha(it.miss and 0.18 or locked and 0.5 or 1)
+end
+
+local function FillItem(row, e, over)
+    EdgeColor(row.edge, e.quality)
+    row.icon:SetTexture(e.icon)
+    row.icon:SetVertexColor(1, e.red and 0.35 or 1, e.red and 0.35 or 1)
+    local dim = e.quality == 0 and 0.6 or 1
+    row.edge:SetAlpha(dim)
+    row.icon:SetAlpha(dim)
+    row.frame:SetAlpha(dim)
+    row.gem:SetShown(e.new)
+    row.up:SetShown(e.up)
+    row.hover:SetShown(over)
+    Star(row, over)
+    Guard(row)
+    Cooldown(row)
+    Lock(row)
+end
+
+local function Width(fs) return Call(fs.GetUnboundedStringWidth, fs) or fs:GetStringWidth() or 0 end
+
+local PARTS = { "edge", "icon", "frame", "cd", "gem", "name", "count", "spot", "up", "level", "value", "star" }
+
+local function FillRow(row, e)
+    row.item = e
+    row:SetShown(e ~= nil)
+    local isHead = e ~= nil and e.head ~= nil
+    if not e or isHead then Detach(row) else Attach(row, e) end
+    if not e then return end
+    for _, k in ipairs(PARTS) do row[k]:SetShown(not isHead) end
+    row.head:SetShown(isHead)
+    if isHead then
+        row:SetAlpha(1)
+        row.hover:Hide()
+        local closed = M.db.profile.collapsed[e.head] and not M.query
+        local sub, gem = C.Color("sub"), row.head.gem
+        row.head.text:SetText(e.label)
+        row.head.n:SetText(e.n)
+        if closed then
+            gem:SetSize(6, 10)
+            gem:SetTexCoord(13 / 32, 26 / 32, 0, 1)
+        else
+            gem:SetSize(10, 6)
+            gem:SetTexCoord(0, 26 / 32, 0.5, 1)
+        end
+        row.head.line:SetGradient("HORIZONTAL", CreateColor(sub[1], sub[2], sub[3], closed and 0.25 or 0.5), CreateColor(sub[1], sub[2], sub[3], 0.05))
+        return
+    end
+    FillItem(row, e, Over(row))
+    row.name:SetText(e.name)
+    local nc = e.red and RED or QUALITY[e.quality] or QUALITY[1]
+    row.name:SetTextColor(nc[1], nc[2], nc[3])
+    row.count:SetText(e.count > 1 and ("x" .. e.count) or "")
+    row.spot:SetText(e.count == 1 and e.spot or "")
+    local extra = math.max(Width(row.count), Width(row.spot))
+    local room = COL.star - COL.name - (extra > 0 and extra + 12 or 0)
+    row.name:SetWidth(math.min(room, Width(row.name) + 2))
+    row.level:SetText(e.level and e.level > 1 and e.level or "")
+    if e.up then row.level:SetTextColor(GREEN[1], GREEN[2], GREEN[3]) else C.Paint(row.level, "text") end
+    row.value:SetText(Worth(e) > 0 and Money(Worth(e), Worth(e) >= 1e6 and 1 or 2) or "")
+end
+
+local SHOWN = { "icon", "quality", "red", "new", "up", "fav", "count", "level" }
+local function Same(row, e)
+    local p = row.painted
+    if not p then return false end
+    for _, k in ipairs(SHOWN) do if p[k] ~= e[k] then return false end end
+    return true
+end
+
+local function FillCell(row, e)
+    row.item = e
+    row:Show()
+    Attach(row, e)
+    local over = Over(row) and ((row.win or B.F).scroll:IsMouseOver() or not row:IsMouseOver())
+    if not over and Same(row, e) then
+        Guard(row)
+        Cooldown(row)
+        Lock(row, true)
+        return
+    end
+    FillItem(row, e, over)
+    local p = not over and (row.last or {}) or nil
+    if p then
+        for _, k in ipairs(SHOWN) do p[k] = e[k] end
+        row.last = p
+    end
+    row.painted = p
+    local level = e.level and e.level > 1 and e.level
+    if e.count > 1 then
+        row.count:SetText(e.count >= 10000 and math.floor(e.count / 1000) .. "k" or e.count)
+    else
+        row.count:SetText(level or "")
+    end
+    if level and e.up then row.count:SetTextColor(GREEN[1], GREEN[2], GREEN[3]) else row.count:SetTextColor(1, 1, 1) end
+end
+
+for name, v in pairs({
+    LIST_W = LIST_W, ROW_H = ROW_H, COL = COL, FRAME = FRAME, WHITE = WHITE, GOLD = GOLD,
+    AtMerchant = AtMerchant, TipBeside = TipBeside, Scroll = Scroll, Stock = Stock, Detach = Detach,
+    MakeRow = MakeRow, MakeCell = MakeCell, Each = Each, Cooldown = Cooldown, Lock = Lock, Width = Width,
+    FillRow = FillRow, FillCell = FillCell,
+}) do B[name] = v end

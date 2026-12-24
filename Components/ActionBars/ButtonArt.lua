@@ -145,6 +145,79 @@ local function PressPop(btn, back, over, frame, key)
     end)
 end
 
+local READY = { time = 0.6, least = 2, reach = 0.42, size = 0.95, light = 1, flash = 0.22 }
+local LIGHT = ns.API.GetMedia("FX\\soft_light")
+local shining, shiner = {}, CreateFrame("Frame")
+shiner:Hide()
+
+local function ReadyDraw(r, t)
+    local u = math.min(1, t / READY.time)
+    local turn = u * u * (3 - 2 * u)
+    local angle, w = math.pi * (0.75 - 2 * turn), r.size
+    r.mask:SetPoint("CENTER", r.rim, "CENTER", math.cos(angle) * w * READY.reach, math.sin(angle) * w * READY.reach)
+    local light = math.sin(math.pi * u)
+    r.rim:SetAlpha(READY.light * math.min(1, light * 1.6))
+    r.flash:SetAlpha(READY.flash * light)
+end
+
+shiner:SetScript("OnUpdate", function(self, el)
+    for r, t in pairs(shining) do
+        t = t + el
+        ReadyDraw(r, t)
+        shining[r] = t < READY.time and t or nil
+    end
+    if not next(shining) then self:Hide() end
+end)
+
+local function Shine(btn, over, frame, key)
+    if not (ns.API.Juice() and btn:IsVisible()) then return end
+    local r = btn.gkReady
+    if not r then
+        r = { rim = PressLight(over, frame, key, -5), flash = PressLight(btn, btn, GLOW, 5) }
+        r.mask = over:CreateMaskTexture()
+        r.mask:SetTexture(LIGHT, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        r.rim:AddMaskTexture(r.mask)
+        btn.gkReady = r
+    end
+    r.size = math.max(1, frame:GetWidth())
+    r.mask:SetSize(r.size * READY.size, r.size * READY.size)
+    shining[r] = 0
+    ReadyDraw(r, 0)
+    shiner:Show()
+end
+
+local function Ready(btn, over, frame, key)
+    local cd = btn.cooldown
+    if not (cd and frame and key and btn.GetCooldownInfo) then return end
+    local since, held
+    local function Name() return tostring(btn._state_type) .. ":" .. tostring(btn._state_action) end
+    local function Done()
+        local own = since and held == Name() and GetTime() - since >= READY.least
+        since = nil
+        if own then Shine(btn, over, frame, key) end
+    end
+    local function Read()
+        local info = btn:GetCooldownInfo()
+        if not info then return "off" end
+        if info.isActive ~= nil then return not info.isActive and "off" or info.isOnGCD and "short" or "on" end
+        if not ns.API.IsSafeNumber(info.duration) or info.duration <= 0 then return "off" end
+        return info.duration > READY.least and "on" or "short"
+    end
+    local function Watch()
+        local ok, state = pcall(Read)
+        if not ok then since = nil return end
+        if state == "off" then
+            if since then Done() end
+        elseif state == "on" and (not since or held ~= Name()) then
+            since, held = GetTime(), Name()
+        end
+    end
+    for _, method in ipairs({ "SetCooldown", "SetCooldownFromDurationObject", "Clear" }) do
+        if cd[method] then hooksecurefunc(cd, method, Watch) end
+    end
+    btn.gkCooled = Done
+end
+
 local HEX_GLOW, HEX_GLOW_SPAN = ns.API.GetMedia("FX\\hex_glow"), 256 / 172
 local PROC_COLOR, ASSIST_COLOR = { 1, 0.80, 0.30 }, { 0.35, 0.75, 1 }
 local function HexGlow(btn, fe, color, level, low)
@@ -273,7 +346,10 @@ local function CooldownTicker()
                     btn.cdLow = false
                     C.Paint(btn.cdText, "title")
                 end
-                if ok and API.IsSafeBool(shown) then cdActive[btn] = nil end
+                if ok and API.IsSafeBool(shown) then
+                    cdActive[btn] = nil
+                    if btn.gkCooled then btn.gkCooled() end
+                end
             end
         end
         if not next(cdActive) then f:Hide() end
@@ -310,6 +386,7 @@ Kit.HexMask = HexMask
 Kit.HexButton = HexButton
 Kit.CrystalGlow = CrystalGlow
 Kit.PressPop = PressPop
+Kit.Ready = Ready
 Kit.HexGlows = HexGlows
 Kit.AssistGlow = AssistGlow
 Kit.CooldownText = CooldownText

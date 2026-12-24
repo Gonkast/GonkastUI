@@ -829,6 +829,14 @@ function ChatTabMixin:UpdateUnread()
   self.unreadText:Show()
 end
 
+Core.Components.ForgetTab = function (tab)
+  if not tab then return end
+  if tab.HideAlert then tab:HideAlert() end
+  alertingTabs[tab] = nil
+  fadingTabs[tab] = nil
+  alphaFadingTabs[tab] = nil
+end
+
 Core.Components.TabAlerting = function ()
   return next(alertingTabs) ~= nil
 end

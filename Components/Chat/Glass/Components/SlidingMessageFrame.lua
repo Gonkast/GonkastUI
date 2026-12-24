@@ -117,10 +117,11 @@ function SlidingMessageFrameMixin:Init(chatFrame)
 
   if self.overlay == nil then
     self.overlay = CreateScrollOverlayFrame(self)
-    self.overlay:QuickHide()
 
     self.overlay:SetScript("OnClickSnapFrame", function () self:SnapToBottom() end)
   end
+  self.overlay:QuickHide()
+  self.overlay:HideNewMessageAlert()
 
   self:SetScript("OnMouseWheel", function (_, delta)
     self:ScrollMessages(delta < 0 and 20 or -20)
@@ -1288,8 +1289,11 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
     end
   end
 
-  while #self.state.messages > HISTORY_LIMIT do
-    self.messageFramePool:Release(table.remove(self.state.messages, 1))
+  if #self.state.messages > HISTORY_LIMIT then
+    while #self.state.messages > HISTORY_LIMIT do
+      self.messageFramePool:Release(table.remove(self.state.messages, 1))
+    end
+    self.state.tail = self.state.messages[1]
   end
 
   self:FadeTop()
@@ -1367,7 +1371,13 @@ local function CreateSlidingMessageFramePool(parent)
         end
       end
 
+      if smf.leaveTimer then
+        smf.leaveTimer:Cancel()
+        smf.leaveTimer = nil
+      end
+
       if smf.state ~= nil then
+        smf.state.detached = false
         smf.state.head = nil
         smf.state.tail = nil
         smf.state.messages = {}

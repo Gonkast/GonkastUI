@@ -551,7 +551,7 @@ function C:OnEnable()
                   max = 12,
                   softMin = 0,
                   softMax = 12,
-                  step = 3.1,
+                  step = 1,
                   get = function ()
                     return Core.db.profile.iconTextureYOffset
                   end,
@@ -688,6 +688,52 @@ function C:OnSlashCommand(input)
   AceConfigDialog:Open("GonkastUI Chat")
 end
 
+local PROFILE_KEYS = {
+  "fontFlags",
+  "messageLeading",
+  "messageLinePadding",
+  "messageBackgroundFull",
+  "messageFade",
+  "indentWordWrap",
+  "topFade",
+  "chatHoldTime",
+  "tabFont",
+  "tabFontSize",
+  "tabTextColor",
+  "tabAccent",
+  "tabStyle",
+  "tabAlign",
+  "tabPadding",
+  "tabBarHeight",
+  "tabBarPosition",
+  "tabBarOffsetX",
+  "tabBarOffsetY",
+  "tabBarFade",
+  "tabBarOpacity",
+  "tabBarBackgroundFull",
+  "tabLineAnimation",
+  "tabUnreadCount",
+  "editBoxStyle",
+  "arrowKeyHistory",
+  "chatButtons",
+  "chatButtonsSide",
+  "emoteStyle",
+  "emoteButton",
+  "chatLevels",
+  "windowStyle",
+  "windowMessageBackground",
+  "whisperTabs",
+  "whisperWindows",
+  "whisperOneWindow",
+  "whisperLook",
+  "whisperLocked",
+  "whisperText",
+  "whisperFont",
+  "whisperFontSize",
+  "whisperWindowOpacity",
+  "whisperIcon",
+}
+
 function C:RefreshConfig()
   Core:Dispatch(UpdateConfig("font"))
   Core:Dispatch(UpdateConfig("frameHeight"))
@@ -703,6 +749,10 @@ function C:RefreshConfig()
   Core:Dispatch(UpdateConfig("chatBackgroundOpacity"))
   Core:Dispatch(UpdateConfig("chatFadeInDuration"))
   Core:Dispatch(UpdateConfig("chatFadeOutDuration"))
+
+  for _, key in ipairs(PROFILE_KEYS) do
+    Core:Dispatch(UpdateConfig(key))
+  end
 
   Core:Dispatch(RefreshConfig())
 end

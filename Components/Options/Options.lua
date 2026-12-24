@@ -1026,6 +1026,8 @@ local function BuildSize(self, page, col)
         function(v) return math.floor(v + 0.5) .. " px" end, true, "How far it spreads"))
     col.Add(Toggle(self, page, "Inner shadows",
         function() return p.innerShadow ~= false end, function(v) p.innerShadow = v end, true, "Depth inside bars and icons"))
+    col.Add(Toggle(self, page, "Combat animations",
+        function() return p.juice ~= false end, function(v) p.juice = v end, nil, "Health slides, ready abilities shine, combo points pop"))
     col.Add(ButtonRow(self, page, "Default look", "Shadows and text go back to how they came", "Reset Look",
         function() StaticPopup_Show("GONKASTUI_RESET_LOOK") end))
 end
@@ -1103,7 +1105,6 @@ local function BuildFrames(self, page, col)
             function(v) if uf:IsEnabled() then uf:SetShields(v) else uf.db.profile.shields = v end end,
             nil, "Over the health bars"))
     end
-    col.Add(Module(self, page, "Auras", "Buffs and debuffs", "Yours and your target's"))
     if not uf then return end
     BuildPortrait(self, page, col)
     Head(page, col, "Your group")
@@ -1111,6 +1112,24 @@ local function BuildFrames(self, page, col)
         col.Add(Toggle(self, page, it[2], function() return uf.db.profile[it[1]] ~= false end,
             function(v) uf.db.profile[it[1]] = v end, true, it[3]))
     end
+end
+
+local function BuildAuras(self, page, col)
+    local au = Group("Auras")
+    if not au then return end
+    local p, plates = au.db.profile, C.Layout() == "plates"
+    col.Add(Module(self, page, "Auras", "Buffs and debuffs", "Yours and your target's"))
+    local function used() return p.enabled ~= false end
+    local function Kind(key, label, desc)
+        Needs(col.Add(Toggle(self, page, label, function() return p[key] ~= false end,
+            function(v) p[key] = v end, true, desc)), used)
+    end
+    Head(page, col, "On you")
+    Kind("playerBuffs", "Your buffs", plates and "By your frame" or "The short ones, by your frame")
+    Kind("playerDebuffs", "Your debuffs", "By your frame")
+    Head(page, col, "On your target")
+    Kind("targetBuffs", "Target buffs", "By its frame")
+    Kind("targetDebuffs", "Target debuffs", "By its frame")
 end
 
 local function BuildPlates(self, page, col)
@@ -1124,8 +1143,23 @@ local function BuildPlates(self, page, col)
         return col.Add(Toggle(self, page, label, function() return p[key] ~= false end,
             function(v) p[key] = v; if np:IsEnabled() then np:ApplyAuras() end end, nil, desc))
     end
-    aura("auras", "Enemies: buffs and debuffs", "Icons over the health bar")
-    Needs(aura("aurasTargetOnly", "Only on your target", "Off: on every enemy nameplate"), function() return p.auras ~= false end)
+    col.Add(Slider(self, page, "Size", 0.7, 1.5, 0.05, function() return p.size or 1 end,
+        function(v) if np:IsEnabled() then np:SetSize(v) else p.size = v end end, Percent, nil,
+        "The whole nameplate: bar, name and icons"))
+    if np.Stacking and np.Stacking() ~= nil then
+        col.Add(Toggle(self, page, "Stack enemy nameplates", function() return np.Stacking() end,
+            function(v) np:SetStacking(v) end, nil, "The game moves them apart instead of overlapping"))
+        Needs(col.Add(Radio(self, page, "Space between them", { "close", "normal", "wide" },
+            { close = "Close", normal = "Normal", wide = "Wide" },
+            function() return p.spacing or "normal" end,
+            function(v) if np:IsEnabled() then np:SetSpacing(v) else p.spacing = v end end)), function() return np.Stacking() end)
+    end
+    aura("plateDebuffs", "Your debuffs on enemies", "Over the name")
+    aura("plateControl", "Crowd control on enemies", "Bigger, on the right")
+    aura("plateBuffs", "Enemy buffs", "On the left: the ones you can steal, or that matter")
+    Needs(aura("aurasTargetOnly", "Only on your target", "Off: on every enemy nameplate"),
+        function() return p.plateDebuffs or p.plateControl or p.plateBuffs end)
+    if C.Layout() == "plates" then Note(page, col, "Your target's own icons: Unit frames, Buffs.") end
     col.Add(Toggle(self, page, "Threat warning", function() return p.threat ~= false end,
         function(v)
             for _, m in pairs({ np, uf }) do
@@ -1565,7 +1599,8 @@ local THEMES = {
         { "hides", "Explorer Mode", BuildHides }, { "returns", "What brings it back", BuildReturns }, { "camera", "Camera", BuildCamera } } },
     { key = "profiles", label = "Profiles & test", sub = "Save, copy and try", icon = "10_skull_banner", tabs = {
         { "profiles", "Profiles", BuildProfiles }, { "test", "Test", BuildTest }, { "help", "Help", BuildHelp } } },
-    { key = "unitframes", label = "Unit frames", sub = "You, your target and your group", module = "UnitFrames", icon = "04_shield", tabs = { { "you", "Unit frames", BuildFrames } } },
+    { key = "unitframes", label = "Unit frames", sub = "You, your target and your group", module = "UnitFrames", icon = "04_shield", tabs = {
+        { "you", "Unit frames", BuildFrames }, { "buffs", "Buffs", BuildAuras, "Auras" } } },
     { key = "nameplates", label = "Nameplates", sub = "The bars over everyone's heads", module = "NamePlates", icon = "03_target_dart", tabs = { { "plates", "Nameplates", BuildPlates } } },
     { key = "actionbars", label = "Action bars", sub = "Your spells and the radial menu", icon = "02_crossed_hammers", tabs = {
         { "bars", "Buttons", BuildBars, "ActionBars" }, { "dynamic", "Dynamic bar", BuildDynamic, "ActionBars" },
@@ -1725,7 +1760,7 @@ local function DrawExtras(area, skin, layout, Zone)
     local corners = layout == "corners"
     if not corners then
         DrawSlots(area, skin, 1644, 44, 42, 48, 5)
-        Zone("unitframes", "you", "Buffs", 1632, 32, 260, 66)
+        Zone("unitframes", "buffs", "Buffs", 1632, 32, 260, 66)
     end
     DrawPanel(area, 690, 446, 540, 70, 0.4)
     DrawLine(area, 716, 462, 90, NAME, 0.95)

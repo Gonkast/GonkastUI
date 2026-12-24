@@ -53,6 +53,7 @@ local defaults = {
     profile = {
         font = { style = "outline", face = "friz", size = 0, palette = "parchment", alpha = 1 },
         hudScale = 0.9,
+        juice = true,
         shadowAlpha = 1,
         shadowSize = 4,
         innerShadow = true,
@@ -191,7 +192,7 @@ local PrintHelp = function(self)
     self:Print("Commands:")
     print("  /gui  (or /gui options) - open the options panel (layout, text, modules...)")
     print("  /gui welcome - layouts, action bar, cast bar and features explained step by step")
-    print("  /gui edit - Edit Mode: drag the pieces of the HUD | /gui edit reset")
+    print("  /gui edit - Edit Mode: drag the pieces of the HUD, mouse wheel to resize | /gui edit reset")
     print("  /gui report - a text to copy when something does not work")
     print("  /gui status - state of each module")
     print("  /gui on <module>  /  /gui off <module>  - turn on/off (needs /reload)")
@@ -264,6 +265,7 @@ end
 ns.SlashCommand = function(self, input)
     local cmd, arg = self:GetArgs(input or "", 2)
     cmd = type(cmd) == "string" and cmd:lower() or ""
+    arg = type(arg) == "string" and arg:lower() or arg
     if not (self.GetConfig("Canvas") and self.GetConfig("OptionsArt")) then
         self:Print("GonkastUI was updated while the game was open. Close the game completely and start it again.")
         return

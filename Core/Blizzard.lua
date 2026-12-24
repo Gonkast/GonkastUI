@@ -11,7 +11,7 @@ local function HookAlpha(frame)
     if hooked[frame] or not frame.SetAlpha then return end
     hooked[frame] = true
     hooksecurefunc(frame, "SetAlpha", function(self, a)
-        if self.__gonkHidden and a and a > 0 then self:SetAlpha(0) end
+        if self.__gonkHidden and (ns.API.IsSecret(a) or a and a > 0) then self:SetAlpha(0) end
     end)
     if frame.Show then
         hooksecurefunc(frame, "Show", function(self)

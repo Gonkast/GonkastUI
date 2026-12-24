@@ -3,7 +3,7 @@ local _, ns = ...
 local M = ns:NewModule("NamePlates")
 M.label = "Nameplates"
 M.standDowns = { "MyCustomFrames", "Plater", "Platynator", "EllesmereUINameplates", "Kui_Nameplates", "TidyPlates_ThreatPlates" }
-M.defaults = { profile = { friendlyNameOnly = true, auras = true, aurasTargetOnly = true, threat = true } }
+M.defaults = { profile = { friendlyNameOnly = true, plateDebuffs = true, plateControl = true, plateBuffs = true, aurasTargetOnly = false, threat = true, spacing = "normal", size = 1 } }
 
 local C = ns.Canvas
 local API = ns.API
@@ -97,7 +97,13 @@ end
 local QUEST_SIZE = 30
 local SIZE, VIVID, NAME_FONT, HEALTH_FONT = 1.15, 1.4, 14, 13
 local NAME_W, VEIL_W, VEIL_H, VEIL = 230, 170, 34, 0.6
-local function PlateScale() return C.Root():GetEffectiveScale() * SIZE end
+local size = 1
+local function PlateScale() return C.Root():GetEffectiveScale() * SIZE * size end
+
+local function Rescale(f)
+    f:SetScale(PlateScale())
+    if f.pad then f.pad:SetScale(PlateScale()) end
+end
 
 local function Build(nameplate)
     local f = CreateFrame("Frame", nil, nameplate)
@@ -161,7 +167,7 @@ local function Build(nameplate)
 end
 
 local covered
-local QuestMark, UpdateFaction
+local QuestMark, UpdateFaction, Sides
 
 local function NameLeft(fs)
     local w, box = fs:GetStringWidth(), fs:GetWidth()
@@ -223,6 +229,7 @@ QuestMark = function(f)
         if f.unit and not f.nameOnly then UpdateFaction(f) end
     end
     q:SetShown(kind ~= nil and f ~= covered)
+    Sides(f)
     if f == covered then RefreshBadge() end
     if not (f.unit and f:IsShown()) then return end
     if f.nameOnly then
@@ -298,6 +305,7 @@ UpdateFaction = function(f)
     local key = faction == "Alliance" and "badges/icon_badges_alliance" or faction == "Horde" and "badges/icon_badges_horde"
     if key then C.ApplyTexture(f.faction, key) end
     SetShownWithShadow(f.faction, key and true or false)
+    Sides(f)
 end
 
 local function UpdateClass(f)
@@ -305,6 +313,77 @@ local function UpdateClass(f)
     cls = API.UnitIsBoss(f.unit) and "worldboss" or ok and API.IsSafeString(cls) and cls or nil
     if f.nameOnly or f.raid:IsShown() then cls = nil end
     C.ClassEmblem(f.class, cls, f.classBox)
+    Sides(f)
+end
+
+local BADGE = 28
+local SPACING = {
+    close = { side = 8, top = 2, bottom = 3 },
+    normal = { side = 16, top = 6, bottom = 8 },
+    wide = { side = 22, top = 14, bottom = 18 },
+}
+local NAME_H, ALLY_W, ALLY_H = 17, 110, 18
+local spacing, crowd = SPACING.normal, 0
+
+local function Margin(key)
+    local v = spacing[key]
+    return v + (math.min(v, SPACING.close[key]) - v) * crowd
+end
+
+local function Fit(f, left, right)
+    local b = f.pad
+    if not b then return end
+    local he = C.Get("nameplate-health-frame")
+    local x0, y0, x1, y1
+    if f.nameOnly then
+        local cx, cy = he.x + he.w / 2, he.y + he.h / 2
+        local w, h = ALLY_W, ALLY_H
+        if f.quiet then w, h = 2, 2 end
+        x0, x1 = cx - w / 2, cx + w / 2
+        y0, y1 = cy - h / 2, cy + h / 2
+    else
+        x0 = math.min(he.x - Margin("side"), left or he.x)
+        x1 = math.max(he.x + he.w + Margin("side"), right or 0)
+        y0, y1 = he.y - NAME_H - Margin("top"), he.y + he.h + Margin("bottom")
+    end
+    if b.x0 == x0 and b.y0 == y0 and b.x1 == x1 and b.y1 == y1 then return end
+    b.x0, b.y0, b.x1, b.y1 = x0, y0, x1, y1
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", f, "TOPLEFT", x0 - f.canvasX, -(y0 - f.canvasY))
+    b:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", x1 - f.canvasX, -(y1 - f.canvasY))
+end
+
+local function PadAuras(f)
+    local b = f.pad
+    if not b then return end
+    for name, tex in pairs(b.auras) do
+        local c = f.aurasShown and f.auras and f.auras.by and f.auras.by[name]
+        if c and not (f.auras.off and f.auras.off[name]) then
+            if tex.on ~= c then
+                tex.on = c
+                tex:ClearAllPoints()
+                pcall(tex.SetPoint, tex, "TOPLEFT", c, "TOPLEFT", 0, SPACING.close.top)
+                pcall(tex.SetPoint, tex, "BOTTOMRIGHT", c, "BOTTOMRIGHT", 0, 0)
+            end
+            tex:Show()
+        else
+            tex.on = nil
+            tex:Hide()
+        end
+    end
+end
+
+Sides = function(f)
+    if not f.unit then return end
+    local left, right
+    if f.quest:IsShown() then left = f.quest.box.x
+    elseif f.faction and f.faction:IsShown() then
+        local e = C.Get("nameplate-faction")
+        left = e and e.x
+    end
+    if f.raid:IsShown() or f.class:IsShown() then right = f.classBox.x + (f.classBox.w + BADGE) / 2 end
+    Fit(f, left, right)
+    if f.auras and f.aurasShown then f.auras.Place(left, right) end
 end
 
 local function UpdateRaid(f)
@@ -312,11 +391,12 @@ local function UpdateRaid(f)
     SetShownWithShadow(f.marker, false)
 end
 
-local aurasOn, aurasTargetOnly, aurasBroken = true, true, false
+local aurasOn, aurasTargetOnly, aurasBroken = true, false, false
+local aurasOff = {}
 
 local panels = {}
-local function Panel(f)
-    if aurasTargetOnly then
+local function Panel(f, fresh)
+    if not fresh then
         for _, p in ipairs(panels) do
             if not p.owner.aurasShown and p.Move(f) then
                 p.owner.auras = nil
@@ -329,19 +409,22 @@ local function Panel(f)
     local ok, p = xpcall(function() return au and au.CreatePlate(f) end, geterrorhandler())
     if not (ok and p) then aurasBroken = true return end
     p.owner = f
+    p.off = aurasOff
     panels[#panels + 1] = p
     return p
 end
 
+local WARM = 6
 local function Warm()
-    if #panels > 0 or not aurasOn or aurasBroken then return end
+    if #panels >= (aurasTargetOnly and 1 or WARM) or not aurasOn or aurasBroken then return end
     local f = CreateFrame("Frame", nil, UIParent)
     f:SetSize(box.w, box.h)
     f:SetPoint("CENTER")
     f:Hide()
     f.canvasX, f.canvasY = box.x, box.y
-    f.auras = Panel(f)
+    f.auras = Panel(f, true)
     if f.auras then f.auras.Set(nil) end
+    C_Timer.After(0.2, Warm)
 end
 
 local function UpdateAuras(f)
@@ -353,7 +436,9 @@ local function UpdateAuras(f)
         if not f.auras then return end
     end
     f.aurasShown = want
+    if want then Sides(f) end
     f.auras.Set(want and f.unit or nil)
+    PadAuras(f)
 end
 
 local threatOn, fighting, grouped = true, false, false
@@ -403,7 +488,6 @@ end
 
 local UpdateQuiet
 local OTHER_ALPHA, OUTLINE_ALPHA, OUTLINE_FADE = 0.72, 0.85, 0.25
-local STACK_X, STACK_Y = 10, 14
 local hasTarget = false
 
 local function Outline(f, on)
@@ -432,14 +516,36 @@ local function StackBounds(nameplate, f)
     if not b then
         b = CreateFrame("Frame", nil, nameplate)
         b:EnableMouse(false)
-        local tex = b:CreateTexture(nil, "BACKGROUND")
-        tex:SetColorTexture(0, 0, 0, 0)
-        tex:SetAllPoints(b)
-        b:SetPoint("TOPLEFT", f, "TOPLEFT", -STACK_X, STACK_Y)
-        b:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", STACK_X, -STACK_Y)
+        b:SetIgnoreParentScale(true)
+        b.auras = {}
+        for _, name in ipairs({ "core", "own", "help", "control" }) do
+            local tex = b:CreateTexture(nil, "BACKGROUND")
+            tex:SetColorTexture(0, 0, 0, 0)
+            if name == "core" then tex:SetAllPoints(b)
+            else
+                tex:Hide()
+                b.auras[name] = tex
+            end
+        end
         nameplate.__gonkPad = b
+        f.pad = b
     end
+    b:SetScale(PlateScale())
+    b:Show()
+    Sides(f)
     pcall(nameplate.SetStackingBoundsFrame, nameplate, b)
+end
+
+local CROWD_FROM, CROWD_TO = 6, 10
+local function Crowd()
+    local n = 0
+    for _, f in pairs(plates) do if not f.nameOnly then n = n + 1 end end
+    local function Step(k) return k <= CROWD_FROM and 0 or k >= CROWD_TO and 1 or 0.5 end
+    local v = Step(n)
+    if v < crowd then v = Step(n + 2) end
+    if v == crowd then return end
+    crowd = v
+    for _, f in pairs(plates) do Sides(f) end
 end
 
 local function UpdateTarget()
@@ -503,6 +609,8 @@ UpdateQuiet = function(f)
     else
         f:SetAlpha((hasTarget and not f.isTarget) and OTHER_ALPHA or 1)
     end
+    f.quiet = quiet and f:GetAlpha() == 0
+    Sides(f)
 end
 
 local function UpdateAll(f)
@@ -542,6 +650,7 @@ local function Added(unit)
     HideBlizzard(nameplate)
     UpdateTarget()
     QuestMark(f)
+    Crowd()
     C_Timer.After(0, function() if f.unit == unit then QuestMark(f) end end)
 end
 
@@ -555,6 +664,8 @@ local function Removed(unit)
     UpdateAuras(f)
     UpdateThreat(f)
     f:Hide()
+    if f.pad then f.pad:Hide() end
+    Crowd()
 end
 
 local NPC_IN_INSTANCE = ns.IsForever and "0" or "1"
@@ -716,8 +827,59 @@ end
 
 M.ApplyAuras = function(self)
     local p = self.db.profile
-    aurasOn, aurasTargetOnly = p.auras ~= false, p.aurasTargetOnly ~= false
-    for _, f in pairs(plates) do UpdateAuras(f) end
+    if p.auras == false then p.plateDebuffs, p.plateControl, p.plateBuffs = false, false, false end
+    p.auras = nil
+    aurasOff.own, aurasOff.control, aurasOff.help = not p.plateDebuffs, not p.plateControl, not p.plateBuffs
+    aurasOn = (p.plateDebuffs or p.plateControl or p.plateBuffs) and true or false
+    aurasTargetOnly = p.aurasTargetOnly and true or false
+    aurasBroken = false
+    for _, f in pairs(plates) do
+        UpdateAuras(f)
+        if f.aurasShown then f.auras.Set(f.unit) end
+        PadAuras(f)
+    end
+end
+
+local STACKING = "nameplateStackingTypes"
+local function EnemyBit() return Enum and Enum.NamePlateStackType and Enum.NamePlateStackType.Enemy or 1 end
+
+M.Stacking = function()
+    local get = C_CVar and C_CVar.GetCVarBitfield
+    if not get then return end
+    local ok, on = pcall(get, STACKING, EnemyBit())
+    if ok then return on end
+end
+
+M.SetStacking = function(self, on)
+    if InCombatLockdown() then self.stackWant = on and true or false return end
+    self.stackWant = nil
+    pcall(C_CVar.SetCVarBitfield, STACKING, EnemyBit(), on and true or false)
+end
+
+local function FirstStacking(self)
+    local g = ns.db.global
+    if g.npStacked or InCombatLockdown() then return end
+    local on = M.Stacking()
+    if on == nil then return end
+    g.npStacked = true
+    if not on then self:SetStacking(true) end
+end
+
+local function ReadSize(self)
+    local v = self.db.profile.size
+    size = type(v) == "number" and math.max(0.7, math.min(1.5, v)) or 1
+end
+
+M.SetSize = function(self, v)
+    self.db.profile.size = v
+    ReadSize(self)
+    for _, f in pairs(plates) do Rescale(f) end
+end
+
+M.SetSpacing = function(self, key)
+    self.db.profile.spacing = key
+    spacing = SPACING[key] or SPACING.normal
+    for _, f in pairs(plates) do Sides(f) end
 end
 
 M.SetThreat = function(self, on)
@@ -728,11 +890,13 @@ end
 
 M.OnEnable = function(self)
     C.OnRescale(function()
-        for _, f in pairs(plates) do f:SetScale(PlateScale()) end
+        for _, f in pairs(plates) do Rescale(f) end
     end)
     if not C_NamePlate or not C_NamePlate.GetNamePlateForUnit then return end
     nameOnlyOn = self.db.profile.friendlyNameOnly ~= false
+    ReadSize(self)
     self:ApplyAuras()
+    spacing = SPACING[self.db.profile.spacing] or SPACING.normal
     threatOn = self.db.profile.threat ~= false
     local items = {}
     for _, n in ipairs({ "nameplate-health", "nameplate-name", "nameplate-faction", "nameplate-marker",
@@ -753,7 +917,7 @@ M.OnEnable = function(self)
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED",
-                         "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FACTION",
+                         "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FACTION", "UNIT_CLASSIFICATION_CHANGED",
                          "RAID_TARGET_UPDATE", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
                          "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED" }) do
         ev:RegisterEvent(e)
@@ -765,6 +929,7 @@ M.OnEnable = function(self)
     ev:SetScript("OnEvent", function(_, event, unit)
         if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
             ApplyInstanceCVars(self); ApplyWorldNPCs(self)
+            FirstStacking(self)
             SweepNativeNameOnly(); C_Timer.After(1, SweepNativeNameOnly)
         elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
             if unit and unit:match("^nameplate") and WantNativeNameOnly() and FriendlyNonPlayer(unit) then
@@ -772,6 +937,9 @@ M.OnEnable = function(self)
                 if np and np.UnitFrame then SetNativeNameOnly(np.UnitFrame, true) end
             end
         elseif event == "PLAYER_REGEN_ENABLED" then
+            for _, f in pairs(plates) do Sides(f) end
+            if self.stackWant ~= nil then self:SetStacking(self.stackWant) end
+            FirstStacking(self)
             if self.cvarPending then ApplyInstanceCVars(self); ApplyWorldNPCs(self) end
         elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then for _, f in pairs(plates) do UpdateQuiet(f) end
         elseif event == "NAME_PLATE_UNIT_ADDED" then
@@ -787,14 +955,15 @@ M.OnEnable = function(self)
         elseif event == "RAID_TARGET_UPDATE" then for _, f in pairs(plates) do UpdateRaid(f) UpdateClass(f) end
         elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
             C_Timer.After(0, function()
-                for _, f in pairs(plates) do f:SetScale(PlateScale()) end
+                for _, f in pairs(plates) do Rescale(f) end
             end)
         else
             local f = unit and plates[unit]
             if not f then return end
             if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
-                if not f.nameOnly then UpdateHealth(f) end
+                if not f.nameOnly then API.Live(UpdateHealth, f) end
             elseif event == "UNIT_FACTION" then UpdateAll(f)
+            elseif event == "UNIT_CLASSIFICATION_CHANGED" then UpdateClass(f)
             elseif f.nameOnly then UpdateNameOnly(f)
             else UpdateName(f) end
         end

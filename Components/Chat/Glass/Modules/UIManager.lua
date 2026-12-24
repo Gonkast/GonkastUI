@@ -783,6 +783,7 @@ function UIManager:OnEnable()
     if smf then
       self.slidingMessageFramePool:Release(smf)
       self.state.temporaryFrames[name] = nil
+      Core.Components.ForgetTab(self.state.temporaryTabs[name])
       self.state.temporaryTabs[name] = nil
       chatFrame:Hide()
       C_Timer.After(0, function ()

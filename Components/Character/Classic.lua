@@ -33,7 +33,7 @@ local Look = {
     CREST = { w = 400, y = 0 }, STAND = { w = 236, y = 412 }, ARM_Y = 689,
     side = true,
     Y = { piece = 92, facts = 161, bags = 250, alts = 274, foot = 482, tall = 42, step = 46 },
-    STATS = { y = 572, h = 24, most = 8, cols = 2, gap = 24, w = 304, font = 14, more = true, restY = 90, restH = 22, restMost = 32 },
+    STATS = { y = 572, h = 24, most = 8, cols = 2, gap = 24, w = 304, font = 14, more = true, restY = 90, restEnd = 474, restMost = 24 },
 }
 P.Styles.classic = Look
 

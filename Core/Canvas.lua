@@ -1117,6 +1117,96 @@ C.AddShield = function(bar)
     bar.extra = x
 end
 
+local TRAIL_COLOR, TRAIL_WAIT = { 1, 0.86, 0.62, 0.6 }, 0.3
+local function BuildTrail(bar, max)
+    bar.trail = false
+    local edge = bar:GetStatusBarTexture()
+    if not edge then return end
+    local path, reverse = (bar.art or edge):GetTexture(), bar:GetReverseFill() and true or false
+    local box = CreateFrame("Frame", nil, bar)
+    box:SetFrameLevel(bar:GetFrameLevel() + 1)
+    box:SetClipsChildren(true)
+    if reverse then
+        box:SetPoint("TOPLEFT", bar, "TOPLEFT")
+        box:SetPoint("BOTTOMRIGHT", edge, "BOTTOMLEFT")
+    else
+        box:SetPoint("TOPLEFT", edge, "TOPRIGHT")
+        box:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+    end
+    local b = CreateFrame("StatusBar", nil, box)
+    b:SetFrameLevel(box:GetFrameLevel())
+    b:SetAllPoints(bar)
+    b:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    b:SetReverseFill(reverse)
+    b:SetStatusBarColor(TRAIL_COLOR[1], TRAIL_COLOR[2], TRAIL_COLOR[3], TRAIL_COLOR[4])
+    if path then
+        local mask = b:CreateMaskTexture()
+        mask:SetTexture(path, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(bar)
+        b:GetStatusBarTexture():AddMaskTexture(mask)
+    end
+    b:SetMinMaxValues(0, max)
+    b:SetValue(bar:GetValue())
+    local t = { bar = b }
+    t.Step = function()
+        t.wait = nil
+        b:SetValue(t.cur, ns.API.EASED)
+    end
+    bar.trail = t
+    return t
+end
+
+C.Trail = function(bar, cur, max, live)
+    local t = bar.trail
+    if not live then
+        if not t then return end
+        t.cur = cur
+        t.bar:SetMinMaxValues(0, max)
+        t.bar:SetValue(cur)
+        return
+    end
+    if t == nil then t = BuildTrail(bar, max) end
+    if not t then return end
+    t.cur = cur
+    t.bar:SetMinMaxValues(0, max)
+    if t.wait then return end
+    t.wait = true
+    C_Timer.After(TRAIL_WAIT, t.Step)
+end
+
+C.Pop = function(region, from, time, delay)
+    local pop = region.gkPop
+    if not pop then
+        pop = region:CreateAnimationGroup()
+        pop.scale = pop:CreateAnimation("Scale")
+        pop.scale:SetOrigin("CENTER", 0, 0)
+        pop.scale:SetSmoothing("OUT")
+        region.gkPop = pop
+    end
+    pop:Stop()
+    pop.scale:SetScaleFrom(from, from)
+    pop.scale:SetScaleTo(1, 1)
+    pop.scale:SetDuration(time)
+    pop.scale:SetStartDelay(delay or 0)
+    pop:Play()
+end
+
+C.Flare = function(region, to, time, delay)
+    local flare = region.gkFlare
+    if not flare then
+        flare = region:CreateAnimationGroup()
+        flare.fade = flare:CreateAnimation("Alpha")
+        flare.fade:SetSmoothing("OUT")
+        region.gkFlare = flare
+    end
+    flare:Stop()
+    flare.fade:SetFromAlpha(1)
+    flare.fade:SetToAlpha(to)
+    flare.fade:SetDuration(time)
+    flare.fade:SetStartDelay(delay or 0)
+    flare:Play()
+end
+
 C.FILL_GAIN = 1.22
 C.FILL_SAT = 0.84
 C.FillColor = function(r, g, b)

@@ -757,6 +757,7 @@ local function BuildPaged(self, g)
             end
             Kit.CooldownText(btn)
             Kit.PressPop(btn, bg, over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex)
+            Kit.Ready(btn, over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex)
             self.buttons[i] = btn
         end
     end
@@ -915,6 +916,7 @@ local function SlotButton(parent, id, name, box, setup)
     end
     Kit.CooldownText(btn)
     Kit.PressPop(btn, bg, over, ft, frameTex)
+    Kit.Ready(btn, over, ft, frameTex)
     return btn, over
 end
 

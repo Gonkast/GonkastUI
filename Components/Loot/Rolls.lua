@@ -37,9 +37,13 @@ local cards, order, spare = {}, {}, {}
 local hider = CreateFrame("Frame")
 hider:Hide()
 
+local function Good(ok, ...)
+    if ok then return ... end
+end
+
 local function Call(fn, ...)
     if type(fn) ~= "function" then return end
-    return select(2, pcall(fn, ...))
+    return Good(pcall(fn, ...))
 end
 
 M.HasNeed = function() return ns:IsAddOnEnabled("Need") and _G.NeedAnchor ~= nil end
@@ -467,7 +471,7 @@ local function Start(self, id, ms, try)
     local link = Call(GetLootRollItemLink, id)
     local kind, level
     if link then
-        local _, _, sub, equip, _, class = select(2, pcall((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, link))
+        local _, _, sub, equip, _, class = Call((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, link)
         kind = (class == 2 and sub) or (equip and equip ~= "" and _G[equip]) or sub
         if class == 2 or class == 4 then level = Call((C_Item and C_Item.GetDetailedItemLevelInfo) or GetDetailedItemLevelInfo, link) end
     end

@@ -6,8 +6,10 @@ M.standDowns = { "MyCustomFrames" }
 M.defaults = { profile = {
     wrapAfter = 10,
     shortMaxDuration = 300,
-    showPlayerRow = true,
-    showTarget = true,
+    playerBuffs = true,
+    playerDebuffs = true,
+    targetBuffs = true,
+    targetDebuffs = true,
     showParty = true,
 } }
 
@@ -69,7 +71,7 @@ end
 
 local function StyleButton(button, row, harmful, opts)
     local w, h = row.w, row.h
-    local key = FrameKey(harmful, w)
+    local key = opts.plate and w > 36 and "skin/aura_frame" or FrameKey(harmful, w)
     button:SetSize(w, h)
     Try(button.SetTooltipAnchorPoint, button, opts.tooltip or "ANCHOR_BOTTOMLEFT")
     Try(button.SetHideTooltipInCombat, button, false)
@@ -133,7 +135,25 @@ local function StyleButton(button, row, harmful, opts)
     C.ApplyTexture(frame, key)
     button:SetIcon(icon)
 
-    local count = button:CreateFontString(nil, "OVERLAY")
+    local swipe = opts.plate and not opts.low and not opts.bare and type(button.SetDurationCooldown) == "function"
+    local top = button
+    if swipe then
+        local cd = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+        cd:SetAllPoints(icon)
+        cd:SetReverse(true)
+        cd:SetDrawEdge(false)
+        cd:SetDrawBling(false)
+        cd:SetSwipeColor(0, 0, 0, 0.55)
+        cd:SetHideCountdownNumbers(true)
+        cd:EnableMouse(false)
+        if not Try(button.SetDurationCooldown, button, cd) then cd:Hide() end
+        top = CreateFrame("Frame", nil, button)
+        top:SetAllPoints(button)
+        top:SetFrameLevel(cd:GetFrameLevel() + 2)
+        top:EnableMouse(false)
+    end
+
+    local count = top:CreateFontString(nil, "OVERLAY")
     C.StyleText(count, h > 36 and C.TEXT.body or C.TEXT.small)
     C.Paint(count, "text")
     if opts.low then count:SetPoint("TOPRIGHT", button, "TOPRIGHT", 1, 2)
@@ -152,14 +172,17 @@ local function StyleButton(button, row, harmful, opts)
         local ok = Try(button.SetDurationText, button, time, { textFormatter = timeFormatter })
         if not ok then time:Hide() end
     elseif opts.plate and not opts.bare and type(button.SetDurationText) == "function" then
-        local time = button:CreateFontString(nil, "OVERLAY")
-        C.StyleText(time, C.TEXT.small)
+        local time = top:CreateFontString(nil, "OVERLAY")
+        C.StyleText(time, swipe and math.max(C.TEXT.small, w * 0.42) or C.TEXT.small)
         C.Paint(time, "text")
         time:SetJustifyH("LEFT")
         time:SetWordWrap(false)
         if opts.low then
             time:SetJustifyH("CENTER")
             time:SetPoint("CENTER", button, "BOTTOM", 0, 0)
+        elseif swipe then
+            time:SetJustifyH("CENTER")
+            time:SetPoint("CENTER", button, "CENTER", 0, 0)
         else time:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 1) end
         if opts.textK then C.TextScale(time, opts.textK) end
         if time.SetFixedColor then time:SetFixedColor(false) end
@@ -288,7 +311,7 @@ local function Suppress(frame)
     if not frame.__gonkHooked then
         frame.__gonkHooked = true
         hooksecurefunc(frame, "SetAlpha", function(f, a)
-            if not f.__gonkAlpha and a ~= 0 then
+            if not f.__gonkAlpha and (ns.API.IsSecret(a) or a ~= 0) then
                 f.__gonkAlpha = true
                 f:SetAlpha(0)
                 f.__gonkAlpha = nil
@@ -382,8 +405,9 @@ local function Build(self)
     end
 
     local plates = C.Layout() == "plates"
-    if p.showPlayerRow and not plates then
-        local pb, pd = Row("player-buff"), Row("player-debuff")
+    if not plates then
+        local pb = p.playerBuffs ~= false and Row("player-buff") or nil
+        local pd = p.playerDebuffs ~= false and Row("player-debuff") or nil
         if pb or pd then
             local g = C.Group("PlayerAurasGroup", "BOTTOM")
             local holder = Holder(g)
@@ -422,7 +446,8 @@ local function Build(self)
         end
     end
 
-    if p.showTarget and not plates then
+    local th, td = p.targetBuffs ~= false, p.targetDebuffs ~= false
+    if (th or td) and not plates then
         local ta = Row("target-aura")
         if ta and corners and uf and uf.CornerTargetShift then
             local g = C.Group("TargetAurasGroup", "TOPRIGHT")
@@ -435,8 +460,8 @@ local function Build(self)
             for k, v in pairs(ta) do row[k] = v end
             row.n = n
             self.targetContainer = PlaceStack(holder, "target", g,
-                { key = "GonkastTargetHelp", filter = "HELPFUL", max = n, row = Spot(row, "left", 1) },
-                { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = n, row = Spot(row, "left", 2) },
+                th and { key = "GonkastTargetHelp", filter = "HELPFUL", max = n, row = Spot(row, "left", 1) },
+                td and { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = n, row = Spot(row, "left", th and 2 or 1) },
                 "Left", { tooltip = "ANCHOR_BOTTOMLEFT" })
             self.containers[#self.containers + 1] = self.targetContainer
         elseif ta and split then
@@ -448,8 +473,8 @@ local function Build(self)
             for k, v in pairs(ta) do row[k] = v end
             row.n = n
             self.targetContainer = PlaceStack(holder, "target", g,
-                { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = n, row = Spot(row, "right", 1) },
-                { key = "GonkastTargetHelp", filter = "HELPFUL", max = n, row = Spot(row, "right", 2) },
+                td and { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = n, row = Spot(row, "right", 1) },
+                th and { key = "GonkastTargetHelp", filter = "HELPFUL", max = n, row = Spot(row, "right", td and 2 or 1) },
                 "Left", { tooltip = "ANCHOR_TOPRIGHT" })
             self.containers[#self.containers + 1] = self.targetContainer
         elseif ta then
@@ -457,10 +482,10 @@ local function Build(self)
             local holder = Holder(g, true)
             RegisterStateDriver(holder, "visibility", "[@target,exists] show; hide")
             local perLine = ta.n + 1
-            local c = CreateContainer(holder, "target", ta, {
-                { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = perLine },
-                { key = "GonkastTargetHelp", filter = "HELPFUL", max = perLine },
-            }, "Right", perLine, { tooltip = "ANCHOR_BOTTOMRIGHT" })
+            local groups = {}
+            if td then groups[1] = { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = perLine } end
+            if th then groups[#groups + 1] = { key = "GonkastTargetHelp", filter = "HELPFUL", max = perLine } end
+            local c = CreateContainer(holder, "target", ta, groups, "Right", perLine, { tooltip = "ANCHOR_BOTTOMRIGHT" })
             PlaceAt(c, g, ta, true)
             self.containers[#self.containers + 1] = c
             self.targetContainer = c
@@ -572,19 +597,23 @@ local function Build(self)
 end
 
 local CONTROL, STEAL = { 0.64, 0.21, 0.93 }, { 1, 0.82, 0.2 }
-local PLATE_HARM = {
+local PLATE_CONTROL = {
     { key = "GonkastPlateControl", filter = "HARMFUL|CROWD_CONTROL|INCLUDE_NAME_PLATE_ONLY",
       harmful = true, max = 2, color = CONTROL },
+}
+local PLATE_OWN = {
     { key = "GonkastPlateOwn", filter = "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", without = "|!CROWD_CONTROL",
       harmful = true, max = 5 },
     { key = "GonkastPlateOthers", filter = "HARMFUL|INCLUDE_NAME_PLATE_ONLY", without = "|!PLAYER|!CROWD_CONTROL",
       needsWithout = true, harmful = true, max = 2, candidateFilters = { nameplateShowAll = true } },
 }
+local PLATE_HARM = { PLATE_CONTROL[1], PLATE_OWN[1], PLATE_OWN[2] }
 local PLATE_HELP = {
     { key = "GonkastPlateSteal", filter = "HELPFUL|RAID_PLAYER_DISPELLABLE", max = 3, color = STEAL },
     { key = "GonkastPlateImportant", filter = "HELPFUL|IMPORTANT", without = "|!RAID_PLAYER_DISPELLABLE", max = 2 },
 }
-local PLATE_PER_LINE = 5
+local PLATE_PER_LINE, PLATE_GAP = 5, 4
+local HELP_SIZE, CONTROL_SIZE = 20, 30
 
 local function ValidFilter(filter)
     local check = AuraUtil and AuraUtil.IsValidFilterString
@@ -614,8 +643,10 @@ local function Follow(p)
     p.Set = function(unit)
         p.holder:SetShown(unit ~= nil)
         for _, c in ipairs(p.containers) do
-            Try(c.SetEnabled, c, unit ~= nil)
-            if unit then
+            local on = unit ~= nil and not (p.off and p.off[p.names[c]])
+            Try(c.SetEnabled, c, on)
+            if p.names then Try(c.SetShown, c, on) end
+            if on then
                 Try(c.SetUnit, c, unit)
                 Try(c.UpdateAllAuras, c)
             end
@@ -631,23 +662,42 @@ M.CreatePlate = function(f)
     holder:SetAllPoints(f)
     holder:SetFrameLevel(f:GetFrameLevel() + 6)
     Try(holder.EnableMouse, holder, false)
-    local p = { holder = holder, containers = {} }
+    local p = { holder = holder, containers = {}, names = {}, by = {} }
     local opts = { plate = true, up = true }
-    local below
-    for _, list in ipairs({ PLATE_HARM, PLATE_HELP }) do
+    local bar = C.Get("nameplate-health-frame")
+    local function Sized(size) return { w = size, h = size, spacing = 3 } end
+    local function Make(name, list, r, grow, per)
         local groups = PlateGroups(list)
-        if #groups > 0 then
-            local c = CreateContainer(holder, nil, row, groups, "Right", PLATE_PER_LINE, opts)
-            c:ClearAllPoints()
-            if below then c:SetPoint("BOTTOM", below, "TOP", 0, row.spacing)
-            else
-                c:SetPoint("BOTTOM", holder, "TOPLEFT", (row.left + row.right) / 2 - f.canvasX,
-                    -(row.top + row.h - f.canvasY))
-            end
-            below = c
-            p.containers[#p.containers + 1] = c
+        if #groups == 0 then return end
+        local c = CreateContainer(holder, nil, r, groups, grow, per, opts)
+        p.containers[#p.containers + 1] = c
+        p.names[c], p.by[name] = name, c
+        return c
+    end
+    local own = Make("own", PLATE_OWN, row, "Right", PLATE_PER_LINE)
+    if own then
+        own:ClearAllPoints()
+        own:SetPoint("BOTTOM", holder, "TOPLEFT", (row.left + row.right) / 2 - f.canvasX, -(row.top + row.h - f.canvasY))
+    end
+    local help = Make("help", PLATE_HELP, Sized(HELP_SIZE), "Left", 3)
+    local control = Make("control", PLATE_CONTROL, Sized(CONTROL_SIZE), "Right", 2)
+    local mid = bar.y + bar.h / 2 - f.canvasY
+    local atLeft, atRight
+    p.Place = function(left, right)
+        left, right = left or bar.x, right or bar.x + bar.w
+        if left == atLeft and right == atRight then return end
+        if InCombatLockdown() and holder:IsProtected() then return end
+        atLeft, atRight = left, right
+        if help then
+            help:ClearAllPoints()
+            help:SetPoint(help.anchor, holder, "TOPLEFT", left - PLATE_GAP - f.canvasX, -(mid + HELP_SIZE / 2))
+        end
+        if control then
+            control:ClearAllPoints()
+            control:SetPoint(control.anchor, holder, "TOPLEFT", right + PLATE_GAP - f.canvasX, -(mid + CONTROL_SIZE / 2))
         end
     end
+    p.Place()
     p.Move = function(to)
         if InCombatLockdown() and holder:IsProtected() then return false end
         holder:SetParent(to)
@@ -661,7 +711,7 @@ end
 
 local LOW = 0.68
 local STRIPS = {
-    harm = PLATE_HARM, help = PLATE_HELP,
+    harm = PLATE_HARM, help = PLATE_HELP, own = PLATE_OWN, control = PLATE_CONTROL,
     buffs = { { key = "GonkastFollowBuffs", filter = "HELPFUL" } },
     debuffs = { { key = "GonkastFollowDebuffs", filter = "HARMFUL", harmful = true } },
 }

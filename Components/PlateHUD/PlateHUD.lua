@@ -139,6 +139,7 @@ local function BuildReserve(self, uf)
     end
 end
 
+local HELP, CONTROL = { x = 643, y = 846 }, { x = 1033, y = 865 }
 local BUFFS, DEBUFFS = { x = 1279, y = 808 }, { x = 1035, y = 794 }
 local function BuildAuras(self, uf)
     local au = ns:GetModule("Auras", true)
@@ -148,11 +149,15 @@ local function BuildAuras(self, uf)
         local ok, s = xpcall(au.CreateStrips, geterrorhandler(), ...)
         return ok and s or nil
     end
-    if p.showPlayerRow then
-        local s = Strips(uf.player.button, {
-            { set = "buffs", x = BUFFS.x, y = BUFFS.y, side = "LEFT", down = true, low = true, gap = 6, per = 3, size = 24, max = 6 },
-            { set = "debuffs", x = DEBUFFS.x, y = DEBUFFS.y, side = "LEFT", low = true, gap = 5, per = 3, size = 24, max = 3 },
-        }, 1 / K)
+    local list = {}
+    if p.playerBuffs ~= false then
+        list[1] = { set = "buffs", x = BUFFS.x, y = BUFFS.y, side = "LEFT", down = true, low = true, gap = 6, per = 3, size = 24, max = 6 }
+    end
+    if p.playerDebuffs ~= false then
+        list[#list + 1] = { set = "debuffs", x = DEBUFFS.x, y = DEBUFFS.y, side = "LEFT", low = true, gap = 5, per = 3, size = 24, max = 3 }
+    end
+    if #list > 0 then
+        local s = Strips(uf.player.button, list, 1 / K)
         if s then
             s.Set("player")
             self.mine = s
@@ -168,11 +173,18 @@ local function BuildAuras(self, uf)
             self.debuffHot = Hot(DEBUFFS.x, DEBUFFS.y - 24, 24)
         end
     end
-    if p.showTarget then
-        self.auras = Strips(uf.target.button, {
-            { set = "harm", x = 665, y = 772, side = "LEFT", per = 6, size = 30, tooltip = "ANCHOR_CURSOR_RIGHT" },
-            { set = "help", side = "LEFT", per = 6, size = 30, tooltip = "ANCHOR_CURSOR_RIGHT" },
-        }, 1 / K)
+    local tip = "ANCHOR_CURSOR_RIGHT"
+    local harm = p.targetDebuffs ~= false
+    list = {}
+    if harm then
+        list[1] = { set = "own", x = 665, y = 772, side = "LEFT", per = 6, size = 30, tooltip = tip }
+        list[2] = { set = "control", x = CONTROL.x, y = CONTROL.y, side = "LEFT", per = 2, size = 42, tooltip = tip }
+    end
+    if p.targetBuffs ~= false then
+        list[#list + 1] = { set = "help", x = HELP.x, y = HELP.y, side = "RIGHT", per = 3, size = 30, tooltip = tip }
+    end
+    if #list > 0 then self.auras = Strips(uf.target.button, list, 1 / K) end
+    if harm then
         local r, e = self.reserve, C.Get("boss-1-health")
         if r then
             r.auras = Strips(r.button, { { set = "harm", x = e.x + 14, y = e.y + e.h + 26, side = "LEFT", per = 6, size = 24, max = 2 } })
@@ -243,7 +255,7 @@ local function BuildPet(self, uf)
         C_Timer.After(0.6, function()
             if f.asked ~= ask or not UnitExists("pet") then return end
             local ok, id = pcall(model.GetModelFileID, model)
-            if ok and (id == nil or id == 0) then
+            if ok and not ns.API.IsSecret(id) and (id == nil or id == 0) then
                 model:Hide()
                 model.__gonkFlat = true
                 face:Show()
@@ -461,7 +473,7 @@ local function UpdateMarks(self, uf)
     end
 end
 
-local STACK_PAD, STACK_TOP, STACK_BOTTOM = 12, 32, 10
+local STACK_PAD, STACK_TOP, STACK_BOTTOM, STACK_AURA = 12, 10, 10, 4
 
 local function BuildStackBox(self, uf)
     local b = uf.target.button
@@ -483,6 +495,15 @@ local function StackBox(self, np)
         local tex = box:CreateTexture(nil, "BACKGROUND")
         tex:SetColorTexture(0, 0, 0, 0)
         tex:SetAllPoints(box)
+        for _, set in ipairs(self.auras and { "own", "help", "control" } or {}) do
+            local c = self.auras[set]
+            if c then
+                local t = box:CreateTexture(nil, "BACKGROUND")
+                t:SetColorTexture(0, 0, 0, 0)
+                pcall(t.SetPoint, t, "TOPLEFT", c, "TOPLEFT", -STACK_AURA, STACK_AURA)
+                pcall(t.SetPoint, t, "BOTTOMRIGHT", c, "BOTTOMRIGHT", STACK_AURA, 0)
+            end
+        end
         np.__gonkStack = box
     end
     box:ClearAllPoints()
@@ -493,7 +514,7 @@ end
 
 local GAP, CLOSE, SETTLE = 64, 10, 0.4
 local INSET, RADIAL, BEHIND = "nameplateBottomInset", "nameplateTargetRadialPosition", "nameplateTargetBehindMaxDistance"
-local STACK, TEXT_SCALE = "nameplateStackingTypes", "0.55"
+local TEXT_SCALE = "0.55"
 local DAMAGE_TEXT = "floatingCombatTextCombatDamage_v2"
 local TEXT_RISE = { WorldTextScreenY_v2 = "0.07", WorldTextCritScreenY_v2 = "0.085" }
 local TOP_INSET = { nameplateTopInset = "0.12", nameplateOtherTopInset = "0.12", nameplateLargeTopInset = "0.12" }
@@ -561,7 +582,6 @@ local function Separate(self, el)
         if want then WriteCVar(INSET, want) end
         WriteCVar(RADIAL, "0")
         WriteCVar(BEHIND, "0")
-        if ReadCVar(STACK) == "0" then WriteCVar(STACK, "1") end
         local text = TextCVar()
         if text then WriteCVar(text, TEXT_SCALE) end
         for name, val in pairs(TEXT_RISE) do WriteCVar(name, val) end

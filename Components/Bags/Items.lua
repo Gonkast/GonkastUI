@@ -1,0 +1,435 @@
+local Addon, ns = ...
+
+local M = ns:NewModule("Bags")
+M.label = "Bags"
+M.standDowns = { "Sorted" }
+M.defaults = { profile = {
+    scale = 1,
+    point = false,
+    view = "grid",
+    sort = "group",
+    reverse = false,
+    collapsed = {},
+    favorites = {},
+}, char = { arrived = {}, last = 0 } }
+
+local C = ns.Canvas
+
+local B = { offset = 0, view = {}, blocks = {} }
+M.parts = B
+local view, blocks = B.view, B.blocks
+
+local PATH = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
+local FX = PATH .. "Icons\\Bags\\"
+
+local QUALITY = C.QUALITY
+
+local GROUPS = {
+    { key = "new", label = "New", icon = "Interface\\Icons\\INV_Misc_Gift_02" },
+    { key = "fav", label = "Favorites", icon = FX .. "bag_fav" },
+    { key = "quest", label = "Quest", icon = "Interface\\Icons\\INV_Misc_Book_08" },
+    { key = "equip", label = "Equipment", icon = "Interface\\Icons\\INV_Sword_04" },
+    { key = "use", label = "Consumables", icon = "Interface\\Icons\\INV_Potion_51" },
+    { key = "trade", label = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing" },
+    { key = "misc", label = "Other", icon = "Interface\\Icons\\INV_Misc_Gear_01" },
+    { key = "junk", label = "Junk", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+}
+local CLASS_GROUP = {
+    [0] = "use", [2] = "equip", [3] = "trade", [4] = "equip", [5] = "trade", [6] = "equip",
+    [7] = "trade", [8] = "use", [9] = "trade", [11] = "equip", [12] = "quest", [16] = "use", [19] = "trade",
+}
+local GROUP_ORDER = {}
+for i, g in ipairs(GROUPS) do GROUP_ORDER[g.key] = i end
+
+local TABS = { { key = "all", label = "All items", icon = "Interface\\Icons\\INV_Misc_Bag_08" }, GROUPS[2], GROUPS[1] }
+for i = 3, #GROUPS do TABS[#TABS + 1] = GROUPS[i] end
+
+local items = {}
+local fresh = {}
+local KEYS = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or KEYRING_CONTAINER
+
+local function Call(fn, ...)
+    if type(fn) ~= "function" then return end
+    local ok, a, b, c, d, e = pcall(fn, ...)
+    if ok then return a, b, c, d, e end
+end
+
+local function ItemInfo(link) return ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(link) end
+local function ItemInstant(id) return ((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant)(id) end
+
+local API = ns.API
+
+local function IsRed(c)
+    if type(c) ~= "table" then return false end
+    local x, y, z = c.r, c.g, c.b
+    if not (API.IsSafeNumber(x) and API.IsSafeNumber(y) and API.IsSafeNumber(z)) then return false end
+    return x > 0.9 and y < 0.25 and z < 0.25
+end
+
+local function ReadRed(it)
+    local data = C_TooltipInfo.GetBagItem(it.bag, it.slot)
+    if not (data and data.lines) then return nil end
+    for i, line in ipairs(data.lines) do
+        local text = line.leftText
+        if type(text) == "string" then
+            if text == RETRIEVING_ITEM_INFO then return nil end
+            if it.class == 9 and i > 1 and text:find("^\n") then break end
+            if not text:find("%d+ / %d+") and (IsRed(line.leftColor) or (line.rightText and IsRed(line.rightColor))) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local redCache = {}
+local RED_CLASS = { [0] = true, [2] = true, [4] = true, [9] = true }
+local function CannotUse(it)
+    if not (it.link and it.known and RED_CLASS[it.class or -1] and it.quality > 0 and it.bag ~= KEYS and C_TooltipInfo) then return false end
+    local v = redCache[it.link]
+    if v == nil then
+        local ok, red = pcall(ReadRed, it)
+        if ok then v = red end
+        redCache[it.link] = v
+    end
+    return v == true
+end
+
+local SLOTS = {
+    INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 },
+    INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 },
+    INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 }, INVTYPE_CLOAK = { 15 },
+    INVTYPE_WEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 }, INVTYPE_2HWEAPON = { 16 },
+    INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
+    INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
+}
+local BOTH_HANDS = { 16, 17 }
+
+local function LinkLevel(link)
+    return Call((C_Item and C_Item.GetDetailedItemLevelInfo) or GetDetailedItemLevelInfo, link)
+end
+
+local worn = {}
+local function WornLevel(slot)
+    local w = worn[slot]
+    if not w then
+        local link = GetInventoryItemLink("player", slot)
+        w = { link = link }
+        if link then w.level = LinkLevel(link) elseif not GetInventoryItemID("player", slot) then w.level = 0 end
+        worn[slot] = w
+    end
+    return w.level, w.link
+end
+
+local function HasRanged()
+    local fn = C_PaperDollInfo and C_PaperDollInfo.IsRangedSlotShown
+    if fn then return Call(fn) and true or false end
+    return _G.CharacterRangedSlot ~= nil
+end
+
+local function IsUpgrade(it)
+    local slots = SLOTS[it.equip or ""]
+    if not (slots and it.level and it.level > 1 and it.quality > 0) or it.red then return false end
+    if slots[1] == 18 and not HasRanged() then slots = SLOTS.INVTYPE_2HWEAPON end
+    if it.equip == "INVTYPE_WEAPON" and Call(CanDualWield) then slots = BOTH_HANDS end
+    local main, mainLink = WornLevel(16)
+    local mainLoc = mainLink and select(4, Call(ItemInstant, mainLink))
+    local twoHand = mainLoc == "INVTYPE_2HWEAPON"
+    if it.equip == "INVTYPE_2HWEAPON" then
+        local off = WornLevel(17)
+        return main ~= nil and off ~= nil and it.level > math.max(main, off)
+    end
+    for _, slot in ipairs(slots) do
+        local level = WornLevel(slot)
+        if slot == 17 and twoHand then level = main end
+        if level and it.level > level then return true end
+    end
+    return false
+end
+
+local function IsFavorite(id) return id ~= nil and M.db.profile.favorites[id] == true end
+
+local function BagList()
+    local list = {}
+    for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do list[#list + 1] = bag end
+    if type(KEYS) == "number" and (Call(C_Container.GetContainerNumSlots, KEYS) or 0) > 0 then list[#list + 1] = KEYS end
+    return list
+end
+
+local function Slots()
+    local used, total = 0, 0
+    for _, bag in ipairs(BagList()) do
+        if bag ~= KEYS then
+            local n = Call(C_Container.GetContainerNumSlots, bag) or 0
+            local free = Call(C_Container.GetContainerNumFreeSlots, bag) or 0
+            used, total = used + n - free, total + n
+        end
+    end
+    return used, total
+end
+
+local known = {}
+local function ReadItem(bag, slot, ci)
+    local link, count = ci.hyperlink, ci.stackCount or 1
+    local it = {
+        bag = bag, slot = slot, id = ci.itemID, link = link, icon = ci.iconFileID,
+        count = count, least = count, locked = ci.isLocked and true or false, quality = ci.quality or 1, where = { { bag, slot } },
+    }
+    local k = link and known[link]
+    if k then
+        for key, v in pairs(k) do it[key] = v end
+        it.quality = ci.quality or k.quality
+        if ci.hasNoValue then it.price = 0 end
+        it.fav = IsFavorite(it.id)
+        it.red = CannotUse(it)
+        it.up = IsUpgrade(it)
+        return it
+    end
+    local ok, name, _, quality, level, _, kind, sub, stack, _, _, price = pcall(ItemInfo, link or ci.itemID)
+    if ok and name then
+        it.name, it.kind, it.sub = name, kind, sub
+        it.quality = ci.quality or quality or 1
+        it.level, it.price, it.maxStack, it.known = level, price, stack, true
+    end
+    local okI, _, kindI, subI, equip, _, classID = pcall(ItemInstant, ci.itemID)
+    if okI then it.class, it.kind, it.sub, it.equip = classID, it.kind or kindI, it.sub or subI, equip end
+    it.name = it.name or ci.itemName or (link and link:match("%[(.-)%]")) or ("Item " .. ci.itemID)
+    it.group = it.quality == 0 and "junk" or CLASS_GROUP[it.class or -1] or "misc"
+    if it.class == 2 or it.class == 4 then
+        it.level = link and LinkLevel(link) or it.level
+    else
+        it.level = nil
+    end
+    it.spot = SLOTS[it.equip or ""] and _G[it.equip] or nil
+    it.search = (it.name .. " " .. (it.kind or "") .. " " .. (it.sub or "") .. " " .. (it.spot or "")):lower()
+    if link and it.known then
+        known[link] = { name = it.name, kind = it.kind, sub = it.sub, quality = it.quality, level = it.level, price = it.price,
+            maxStack = it.maxStack, known = true, class = it.class, equip = it.equip, group = it.group, spot = it.spot, search = it.search }
+    end
+    if ci.hasNoValue then it.price = 0 end
+    it.fav = IsFavorite(it.id)
+    it.red = CannotUse(it)
+    it.up = IsUpgrade(it)
+    return it
+end
+
+local function Collect(bags, items)
+    wipe(items)
+    wipe(worn)
+    local byLink, held = {}, CursorHasItem and CursorHasItem()
+    for _, bag in ipairs(bags) do
+        for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
+            local ci = Call(C_Container.GetContainerItemInfo, bag, slot)
+            if ci and ci.itemID then
+                local new = C_NewItems and Call(C_NewItems.IsNewItem, bag, slot) and true or false
+                local it = ci.hyperlink and byLink[ci.hyperlink]
+                if it then
+                    local count, locked = ci.stackCount or 1, ci.isLocked and true or false
+                    it.count = it.count + count
+                    it.where[#it.where + 1] = { bag, slot }
+                    local better = count < it.least
+                    if not held and locked ~= it.locked then better = it.locked end
+                    if better then it.bag, it.slot, it.least, it.locked = bag, slot, count, locked end
+                else
+                    it = ReadItem(bag, slot, ci)
+                    items[#items + 1] = it
+                    if it.link and (it.maxStack or 1) > 1 then byLink[it.link] = it end
+                end
+                it.new = it.new or new
+            end
+        end
+    end
+end
+
+local had, tally, settled = {}, {}, false
+local function Tally(bag)
+    local t = {}
+    for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
+        local ci = Call(C_Container.GetContainerItemInfo, bag, slot)
+        if ci and ci.itemID then t[ci.itemID] = (t[ci.itemID] or 0) + (ci.stackCount or 1) end
+    end
+    tally[bag] = t
+    return t
+end
+
+local function Arrivals()
+    local c = M.db.char
+    if not c then return end
+    local now = {}
+    for _, bag in ipairs(BagList()) do
+        for id, n in pairs(tally[bag] or Tally(bag)) do now[id] = (now[id] or 0) + n end
+    end
+    if settled then
+        local stamp = c.last + 1
+        for id, n in pairs(now) do
+            if n > (had[id] or 0) then c.arrived[id], c.last = stamp, stamp end
+        end
+        for id in pairs(c.arrived) do
+            if not now[id] then c.arrived[id] = nil end
+        end
+    end
+    had = now
+end
+
+local settling = 0
+local function Settle()
+    settled, settling = false, settling + 1
+    wipe(tally)
+    local turn = settling
+    C_Timer.After(3, function()
+        if turn ~= settling then return end
+        wipe(tally)
+        Arrivals()
+        settled = true
+    end)
+end
+
+local function Scan()
+    Collect(BagList(), items)
+    local arrived = M.db.char and M.db.char.arrived or {}
+    for _, it in ipairs(items) do
+        local key = it.link or it.id
+        if it.new then fresh[key] = true end
+        it.fresh = fresh[key] == true
+        it.arrived = arrived[it.id]
+    end
+end
+
+local function Default(a, b)
+    if a.quality ~= b.quality then return a.quality > b.quality end
+    if (a.level or 0) ~= (b.level or 0) then return (a.level or 0) > (b.level or 0) end
+    if a.name ~= b.name then return a.name < b.name end
+    if a.bag ~= b.bag then return a.bag < b.bag end
+    return a.slot < b.slot
+end
+
+local function Worth(it) return (it.price or 0) * it.count end
+local SORT = {
+    name = function(it) return it.name end,
+    level = function(it) return -(it.level or 0) end,
+    value = function(it) return -Worth(it) end,
+}
+
+local function GroupOf(it)
+    if it.fresh and it.group ~= "junk" then return "new" end
+    return it.fav and "fav" or it.group
+end
+
+local function Hit(it, query)
+    query = query or M.query
+    return not query or it.search:find(query, 1, true) ~= nil
+end
+
+local function IsGrid() return M.db.profile.view ~= "list" end
+
+local function Grouped(a, b)
+    local x, y = GroupOf(a), GroupOf(b)
+    if x ~= y then return GROUP_ORDER[x] < GROUP_ORDER[y] end
+    return Default(a, b)
+end
+
+local function Together(a, b)
+    local x, y = a.arrived or 0, b.arrived or 0
+    if x ~= y then return x > y end
+    if a.group ~= b.group then return GROUP_ORDER[a.group] < GROUP_ORDER[b.group] end
+    return Default(a, b)
+end
+
+local function Blocks(items, blocks, query)
+    wipe(blocks)
+    if M.db.profile.view == "one" then
+        table.sort(items, Together)
+        if #items > 0 then blocks[1] = { label = "All items" } end
+        for i, it in ipairs(items) do
+            blocks[1][i] = it
+            it.miss = query ~= nil and not Hit(it, query)
+        end
+        return
+    end
+    table.sort(items, Grouped)
+    local last, block
+    for _, it in ipairs(items) do
+        local group = GroupOf(it)
+        if group ~= last then
+            last = group
+            block = { label = GROUPS[GROUP_ORDER[group]].label }
+            blocks[#blocks + 1] = block
+        end
+        block[#block + 1] = it
+        it.miss = query ~= nil and not Hit(it, query)
+    end
+end
+
+local function FilterList()
+    local p = M.db.profile
+    local tab = M.tab or "all"
+    wipe(view)
+    local list = {}
+    for _, it in ipairs(items) do
+        it.miss = false
+        local ok = tab == "all" or (tab == "new" and it.fresh) or (tab == "fav" and it.fav) or tab == it.group
+        if ok and Hit(it) then list[#list + 1] = it end
+    end
+    if tab ~= "all" then
+        local key = SORT[p.sort]
+        table.sort(list, function(a, b)
+            if a.fav ~= b.fav then return a.fav end
+            if key then
+                local x, y = key(a), key(b)
+                if x ~= y then
+                    if p.reverse then return x > y end
+                    return x < y
+                end
+            end
+            return Default(a, b)
+        end)
+        for _, it in ipairs(list) do view[#view + 1] = it end
+        return
+    end
+    table.sort(list, Grouped)
+    local last, head
+    for _, it in ipairs(list) do
+        local group = GroupOf(it)
+        if group ~= last then
+            last = group
+            head = { head = group, label = GROUPS[GROUP_ORDER[group]].label, n = 0 }
+            view[#view + 1] = head
+        end
+        head.n = head.n + 1
+        if not p.collapsed[group] or M.query then view[#view + 1] = it end
+    end
+end
+
+local function Filter()
+    if IsGrid() then Blocks(items, blocks, M.query) else FilterList() end
+end
+
+local COIN = { { 10000, "Gold" }, { 100, "Silver" }, { 1, "Copper" } }
+local function CoinFile(kind)
+    return C.CoinFile(kind:lower()) or "Interface\\MoneyFrame\\UI-" .. kind .. "Icon"
+end
+local function CoinIcon(kind)
+    return "|T" .. CoinFile(kind) .. (C.CoinFile("gold") and ":14:14:2:0|t" or ":12:12:2:0|t")
+end
+local function Money(v, max)
+    v = math.floor(v or 0)
+    local out = {}
+    for _, c in ipairs(COIN) do
+        local q = math.floor(v / c[1])
+        v = v % c[1]
+        if q > 0 and #out < (max or 2) then
+            out[#out + 1] = (c[1] == 10000 and BreakUpLargeNumbers and BreakUpLargeNumbers(q) or q) .. CoinIcon(c[2])
+        end
+    end
+    return #out > 0 and table.concat(out, "  ") or "0" .. CoinIcon(COIN[3][2])
+end
+
+local function Settled() return settled end
+
+for name, v in pairs({
+    FX = FX, QUALITY = QUALITY, TABS = TABS, items = items, fresh = fresh, KEYS = KEYS, Call = Call,
+    ItemInfo = ItemInfo, ItemInstant = ItemInstant, redCache = redCache, SLOTS = SLOTS, LinkLevel = LinkLevel,
+    IsFavorite = IsFavorite, BagList = BagList, Slots = Slots, known = known, ReadItem = ReadItem,
+    Collect = Collect, tally = tally, Arrivals = Arrivals, Settle = Settle, Scan = Scan, Worth = Worth,
+    IsGrid = IsGrid, Blocks = Blocks, Filter = Filter, CoinFile = CoinFile, Money = Money, Settled = Settled,
+}) do B[name] = v end

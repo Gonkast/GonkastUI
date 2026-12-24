@@ -5,4 +5,5 @@ ns.RegisterSkin("iron", "Skin", {
     line = { 0.44, 0.46, 0.53 },
     ringHole = 0.3981,
     xpFill = 0.9074,
+    hall = "iron",
 })

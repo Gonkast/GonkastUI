@@ -5,7 +5,6 @@ local Kit = ns:GetModule("Options").Kit
 local W, H, PAD = 640, 560, 26
 local LINK = "github.com/Gonkast/GonkastUI/issues"
 local BARS = { paged = "Paged", stacked = "Stacked", dynamic = "Dynamic", pad = "Controller" }
-local LAYOUTS = { classic = "Classic", split = "Split", corners = "Corners", plates = "Nameplates" }
 
 local R = {}
 ns.Report = R
@@ -59,7 +58,10 @@ local function Moved()
     local out = {}
     for key in pairs(C.PIECES) do
         local x, y = C.Move(key)
-        if x ~= 0 or y ~= 0 then out[#out + 1] = ("%s (%d, %d)"):format(key, x, y) end
+        local k = C.PieceSize(key)
+        if x ~= 0 or y ~= 0 or k ~= 1 then
+            out[#out + 1] = ("%s (%d, %d)"):format(key, x, y) .. (k ~= 1 and (" %d%%"):format(k * 100 + 0.5) or "")
+        end
     end
     table.sort(out)
     return #out > 0 and table.concat(out, ", ") or "none"
@@ -155,7 +157,7 @@ R.Text = function()
         "Game: " .. Client(),
         "Screen: " .. Screen(),
         "Character: " .. Me(),
-        ("Layout: %s. Bars: %s. Skin: %s. Cast: %s"):format(LAYOUTS[C.Layout()] or "?", BARS[C.BarMode()] or tostring(C.BarMode()),
+        ("Layout: %s. Bars: %s. Skin: %s. Cast: %s"):format(C.LAYOUT_NAMES[C.Layout()] or "?", BARS[C.BarMode()] or tostring(C.BarMode()),
             C.SkinName(p.skin) or tostring(p.skin), cast and cast.db and cast.db.profile.castStyle or "?"),
         "Moved: " .. Moved(),
         "Modules off: " .. Off(),

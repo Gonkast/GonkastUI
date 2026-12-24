@@ -113,14 +113,10 @@ local function Save()
 end
 
 local function NameBox()
-    local art = ((ns.GetConfig("OptionsArt") or {}).input_editbox or {}).base
     local box = CreateFrame("Frame", nil, f)
     box:SetSize(260, 36)
     box:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 62, -78)
-    local skin = box:CreateTexture(nil, "ARTWORK")
-    skin:SetTexture(C.SkinFile("options\\input_editbox_base.tga"))
-    if art then skin:SetTexCoord(art.l, art.r, art.t, art.b) end
-    skin:SetAllPoints(box)
+    C.Long(box, box, "input_editbox", "base", "ARTWORK")
     local edit = CreateFrame("EditBox", nil, box)
     edit:SetPoint("TOPLEFT", box, "TOPLEFT", 16, 0)
     edit:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -14, 0)

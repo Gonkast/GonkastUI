@@ -59,13 +59,6 @@ ns.RegisterSkin("hunter", "Textures", {
         path = "Theme\\hunter\\fx\\portrait_glass",
         w = 256,
     },
-    ["fx/ring_channel_shade"] = {
-        ch = 256,
-        cw = 256,
-        h = 256,
-        path = "Theme\\hunter\\fx\\ring_channel_shade",
-        w = 256,
-    },
     ["fx/round_inner_shadow"] = {
         ch = 256,
         cw = 256,

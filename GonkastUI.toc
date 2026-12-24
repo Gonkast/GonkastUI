@@ -2,7 +2,7 @@
 ## Title: |cfff06018Gonkast|r|cff60c43eUI|r
 ## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, cast bars, bags, chat, radial menu, minimap, quest tracker, tooltips, game menu and 5 skins.
 ## Author: Gonkast
-## Version: 1.3.0
+## Version: 1.4.0
 ## Category: User Interface
 ## IconTexture: Interface\AddOns\GonkastUI\Media\addon_icon.tga
 ## OptionalDeps: Plumber, CombatMode, OpenMapMinimap, Questie
@@ -48,10 +48,18 @@ Layouts\Data\hunter\Textures.lua
 Layouts\Data\hunter\Skin.lua
 Layouts\Data\hunter\OptionsArt.lua
 Layouts\Data\hunter\CombatArt.lua
+Layouts\Data\winter\Canvas.lua
+Layouts\Data\winter\Textures.lua
+Layouts\Data\winter\Skin.lua
+Layouts\Data\winter\OptionsArt.lua
+Layouts\Data\winter\CombatArt.lua
 
 Components\ActionCombat\ActionCombat.lua
 Components\UnitFrames\UnitFrames.lua
 Components\NamePlates\NamePlates.lua
+Components\ActionBars\ButtonArt.lua
+Components\ActionBars\PetBars.lua
+Components\ActionBars\ExtraButtons.lua
 Components\ActionBars\ActionBars.lua
 Components\StatusBars\StatusBars.lua
 Components\CastBar\CastBar.lua
@@ -63,11 +71,17 @@ Components\Chat\Glass\Glass.xml
 Components\Auras\Auras.lua
 Components\GroupAlerts\GroupAlerts.lua
 Components\PadAlert\PadAlert.lua
+Components\Bags\Kit.lua
 Components\Bags\Bags.lua
 Components\Bags\Bank.lua
 Components\Bags\BankTab.lua
 Components\Bags\Merchant.lua
 Components\Bags\Mail.lua
+Components\Character\Stage.lua
+Components\Character\Stats.lua
+Components\Character\Extras.lua
+Components\Character\Hall.lua
+Components\Character\Classic.lua
 Components\Character\Character.lua
 Components\MicroMenu\MicroMenu.lua
 Components\Radial\Radial.lua

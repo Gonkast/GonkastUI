@@ -33,9 +33,7 @@ local function All(fn, ...)
     return select(2, pcall(fn, ...))
 end
 
-local function Say(text)
-    if UIErrorsFrame then UIErrorsFrame:AddMessage(text, K.RED[1], K.RED[2], K.RED[3]) end
-end
+local Say = ns.WindowKit.Say
 
 local function Click() PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856) end
 local function NoTip() GameTooltip:Hide() end
@@ -1169,25 +1167,12 @@ local function BuildSend()
 end
 
 local function NavTab(i, key, text)
-    local b = CreateFrame("Button", nil, V)
-    b:SetSize(TAB_W, TAB_H)
-    b:SetPoint("TOPLEFT", V, "TOPLEFT", K.PAD + 4 + (i - 1) * (TAB_W + 6), -78)
-    b.key = key
-    for state, art in pairs({ on = "sidebar_nav_active", off = "sidebar_nav_inactive" }) do
-        local t = b:CreateTexture(nil, "ARTWORK")
-        local e = ((ns.GetConfig("OptionsArt") or {})[art] or {}).base
-        t:SetTexture(C.SkinFile("options\\" .. art .. "_base.tga"))
-        if e then t:SetTexCoord(e.l, e.r, e.t, e.b) end
-        t:SetAllPoints(b)
-        b[state] = t
-    end
-    b.text = K.Text(b, 13, "text", "CENTER")
-    b.text:SetPoint("CENTER")
-    b.text:SetText(text)
-    b:SetScript("OnClick", function()
+    local b = K.NavTab(V, TAB_W, TAB_H, text, function()
         Click()
         Show(key)
     end)
+    b:SetPoint("TOPLEFT", V, "TOPLEFT", K.PAD + 4 + (i - 1) * (TAB_W + 6), -78)
+    b.key = key
     return b
 end
 

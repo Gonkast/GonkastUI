@@ -1,13 +1,14 @@
 local _, ns = ...
 
 local M = ns:NewModule("EditMode")
-M.label = "Edit Mode (drag the pieces of the HUD)"
+M.label = "Edit Mode (move and resize the pieces of the HUD)"
 M.defaults = { profile = {} }
 
 local C = ns.Canvas
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local SNAP = 8
 local MIN_W, MIN_H = 60, 22
+local STEP = 0.05
 
 local function Mod(name)
     local m = ns:GetModule(name, true)
@@ -95,7 +96,7 @@ local PIECES = {
     { key = "loot", label = "Loot row", frames = Named("GonkastUILootRow") },
     { key = "lootfeed", label = "Loot notices", frames = Named("GonkastUILootFeed") },
     { key = "rolls", label = "Loot rolls", frames = Named("GonkastUILootRolls") },
-    { key = "alerts", label = "Achievements and alerts", frames = Named("GonkastUIGameAlerts") },
+    { key = "alerts", label = "Achievements and alerts", fixed = true, frames = Named("GonkastUIGameAlerts") },
     { key = "talk", label = "NPC dialogue", frames = function()
         local d = Mod("Dialogue")
         return { d and d.mine and d.npc or nil }
@@ -180,7 +181,8 @@ local function MoveBy(self, key, dx, dy)
     local root = C.Root()
     dx, dy = Inside(dx, x0, x1, root:GetWidth()), Inside(dy, y0, y1, root:GetHeight())
     local x, y = C.Move(key)
-    C.SetMove(key, Round(x + dx), Round(y + dy))
+    local k = C.ParentSize(key)
+    C.SetMove(key, Round(x + dx / k), Round(y + dy / k))
 end
 
 local function Snap(lines, a, b, d)
@@ -232,7 +234,7 @@ local function Drag(self)
     local root = C.Root()
     dx = Inside(dx, d.x0, d.x1, root:GetWidth())
     dy = Inside(dy, d.y0, d.y1, root:GetHeight())
-    C.SetMove(d.key, Round(d.x + dx), Round(d.y + dy))
+    C.SetMove(d.key, Round(d.x + dx / d.k), Round(d.y + dy / d.k))
     Guide(self, gx, gy)
     self:Describe()
 end
@@ -245,7 +247,7 @@ local function StartDrag(self, key)
     local cx, cy = Cursor()
     local x, y = C.Move(key)
     local root = C.Root()
-    local d = { key = key, cx = cx, cy = cy, x = x, y = y, l = l, t = t, r = r, b = b,
+    local d = { key = key, cx = cx, cy = cy, x = x, y = y, k = C.ParentSize(key), l = l, t = t, r = r, b = b,
                 x0 = x0, y0 = y0, x1 = x1, y1 = y1,
                 linesX = { root:GetWidth() / 2 }, linesY = { root:GetHeight() / 2 } }
     for k, other in pairs(self.overlays) do
@@ -303,9 +305,24 @@ local function Select(self, key)
     self:Describe()
 end
 
+local PlaceOverlays
+
+local function Resize(self, key, step)
+    local o = key and self.overlays[key]
+    if not (o and o:IsShown()) or o.fixed or self.drag or InCombatLockdown() then return end
+    local l, t, r, b = Rect(o)
+    if not l then return end
+    C.SetPieceSize(key, C.PieceSize(key) + step * STEP, (l + r) / 2, (t + b) / 2)
+    PlaceOverlays(self)
+    MoveBy(self, key, 0, 0)
+    Settle()
+    PlaceOverlays(self)
+    self:Describe()
+end
+
 local function MakeOverlay(self, def)
     local o = CreateFrame("Button", nil, self.screen)
-    o.key = def.key
+    o.key, o.fixed = def.key, def.fixed
     o.fill = o:CreateTexture(nil, "BACKGROUND")
     o.fill:SetTexture(WHITE)
     o.fill:SetAllPoints(o)
@@ -325,17 +342,24 @@ local function MakeOverlay(self, def)
     o:SetScript("OnMouseUp", function(_, button)
         if button == "RightButton" then
             Select(self, def.key)
+            C.SetPieceSize(def.key, 1)
             C.SetMove(def.key, 0, 0)
             Settle()
+            PlaceOverlays(self)
             self:Describe()
         else
             StopDrag(self)
         end
     end)
+    o:EnableMouseWheel(true)
+    o:SetScript("OnMouseWheel", function(_, way)
+        if self.selected ~= def.key then Select(self, def.key) end
+        Resize(self, def.key, way)
+    end)
     return o
 end
 
-local function PlaceOverlays(self)
+PlaceOverlays = function(self)
     local shown = {}
     if Mod("PadAlert") then Mod("PadAlert"):Frame() end
     for _, def in ipairs(PIECES) do
@@ -369,7 +393,7 @@ local function BringBack(self)
     for _, def in ipairs(PIECES) do
         local o = self.overlays[def.key]
         local x, y = C.Move(def.key)
-        if o and o:IsShown() and (x ~= 0 or y ~= 0) then MoveBy(self, def.key, 0, 0) end
+        if o and o:IsShown() and (x ~= 0 or y ~= 0 or C.PieceSize(def.key) ~= 1) then MoveBy(self, def.key, 0, 0) end
     end
 end
 
@@ -414,6 +438,21 @@ local function NextScene(self)
     self:Describe()
 end
 
+local FREE = { classic = true, corners = true }
+local function Advice()
+    local now, changed = C.Layout(), false
+    for key in pairs(C.PIECES) do
+        local x, y = C.Move(key)
+        if x ~= 0 or y ~= 0 or C.PieceSize(key) ~= 1 then changed = true break end
+    end
+    local name = C.LAYOUT_NAMES[now]
+    if FREE[now] then
+        return changed and ("You are leaving the %s design. Reset all brings it back."):format(name) or ""
+    end
+    return (changed and "You are leaving the %s design. " or "%s is designed as one block. "):format(name)
+        .. "Move and resize only in Classic or Corners."
+end
+
 M.Describe = function(self)
     local p = self.panel
     if not p then return end
@@ -425,6 +464,13 @@ M.Describe = function(self)
     else
         p.info:SetText("Nothing selected")
     end
+    p.advice:SetText((Advice()))
+    local free = o and not o.fixed
+    p.size:SetText(o and o.fixed and "This piece keeps its size" or o and ("Size: %d%%"):format(C.PieceSize(self.selected) * 100 + 0.5) or "Size")
+    for _, b in ipairs({ p.less, p.more }) do
+        b:SetEnabled(free or false)
+        b:SetAlpha(free and 1 or 0.4)
+    end
     if p.preview then
         local test = Mod("TestMode")
         p.preview.label:SetText("Preview: " .. (test and test.SCENE_NAMES[test.scene or "off"] or "Off"))
@@ -435,7 +481,7 @@ local PANEL_W, BUTTON_W = 690, 152
 local function BuildPanel(self)
     local p = CreateFrame("Frame", "GonkastUIEditModePanel", self.screen)
     self.panel = p
-    p:SetSize(PANEL_W, 138)
+    p:SetSize(PANEL_W, 216)
     p:SetPoint("CENTER", self.screen, "CENTER", 0, 230)
     p:SetFrameLevel(self.screen:GetFrameLevel() + 80)
     C.Plate(p)
@@ -454,10 +500,20 @@ local function BuildPanel(self)
         return fs
     end
     Line(C.TEXT.title, "title", -14):SetText("EDIT MODE")
-    Line(C.TEXT.body, "text", -37):SetText("Drag to move. Arrow keys: 1 px, with Shift 10. Right click: back to its place. Shift while dragging: no snapping.")
-    p.info = Line(C.TEXT.body, "title", -58)
+    Line(C.TEXT.body, "text", -37):SetText("Drag to move, mouse wheel to resize. Right click: back to its place and size.")
+    Line(C.TEXT.body, "sub", -56):SetText("Arrow keys: 1 px, with Shift 10. Shift while dragging: no snapping.")
+    p.info = Line(C.TEXT.body, "title", -80)
+    p.size = Line(C.TEXT.body, "text", -112)
+    p.advice = Line(C.TEXT.body, "text", -144)
+    p.advice:SetTextColor(1, 0.58, 0.3)
 
     local Button = ns:GetModule("Options").ActionButton
+    for i, b in ipairs({ { "less", "-" }, { "more", "+" } }) do
+        local btn = Button(p, b[2], false, 64)
+        btn:SetPoint("CENTER", p, "TOP", i == 1 and -92 or 92, -118)
+        btn:SetScript("OnClick", function() Resize(self, self.selected, i == 1 and -1 or 1) end)
+        p[b[1]] = btn
+    end
     local list = {
         { "Preview: Off", function() NextScene(self) end, "preview" },
         { "Undo changes", function() self:Undo() end },
@@ -534,7 +590,7 @@ M.Open = function(self)
         fd.forced = true
     end
     self.hadScene = test and test.scene ~= nil
-    self.before, self.chatBefore = Snapshot(), ChatSpot()
+    self.before, self.chatBefore, self.sizesBefore = Snapshot(), ChatSpot(), C.PieceSizes()
     self.selected = nil
     if Mod("PlateHUD") then Mod("PlateHUD"):Check() end
     PlaceOverlays(self)
@@ -563,29 +619,31 @@ end
 
 M.Toggle = function(self) if self.active then self:Close() else self:Open() end end
 
-local function Restore(self, moves)
+local function Restore(self, moves, sizes)
+    C.PieceSizes(sizes)
     for key in pairs(C.PIECES) do
         local m = moves[key]
         C.SetMove(key, m and m[1] or 0, m and m[2] or 0)
     end
     Settle()
+    if self.active then PlaceOverlays(self) end
     self:Describe()
 end
 
 M.Undo = function(self)
-    Restore(self, self.before or {})
+    Restore(self, self.before or {}, self.sizesBefore or {})
     PlaceChat(self.chatBefore)
 end
 
 M.ResetAll = function(self)
     if InCombatLockdown() then ns:Print("Edit Mode is not available in combat.") return end
-    Restore(self, {})
+    Restore(self, {}, {})
     local core = Glass()
     if core then
         PlaceChat(core.defaults.profile.positionAnchor)
         Mod("Chat"):Settle()
     end
-    ns:Print("Edit Mode: every piece is back in its place.")
+    ns:Print("Edit Mode: every piece is back in its place and size.")
 end
 
 M.Refresh = function(self) self:Describe() end

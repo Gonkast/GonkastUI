@@ -874,7 +874,7 @@ local function Build(self)
     self.rowTop = {}
     local q1, q2 = C.Get("tracker-quest1"), C.Get("tracker-quest2")
     local ic1 = C.Get("tracker-quest1-icon")
-    local obj1, z1 = C.Get("tracker-quest1-objective"), C.Get("tracker-zone1")
+    local z1 = C.Get("tracker-zone1")
     if q1 then
         local step = q2 and (q2.y - q1.y) or 40
         self.list = {

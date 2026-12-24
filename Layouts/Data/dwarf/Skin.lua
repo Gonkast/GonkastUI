@@ -5,4 +5,5 @@ ns.RegisterSkin("dwarf", "Skin", {
     line = { 0.5, 0.4, 0.3 },
     ringHole = 0.3984,
     xpFill = 0.8965,
+    hall = "dwarf",
 })

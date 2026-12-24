@@ -788,7 +788,8 @@ local function BuildRolls(self)
     self.rolls = a
     Hold(box, function()
         local top, bottom = C.Root():GetTop(), a:GetBottom()
-        local edge = top and bottom and top - bottom < ROLLS_ROOM and "TOP" or "BOTTOM"
+        local k = a:GetEffectiveScale() / C.Root():GetEffectiveScale()
+        local edge = top and bottom and top - bottom * k < ROLLS_ROOM and "TOP" or "BOTTOM"
         box:SetPoint(edge, a, edge, 0, 0)
     end)
 end

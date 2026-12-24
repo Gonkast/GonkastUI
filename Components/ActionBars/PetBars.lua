@@ -1,0 +1,365 @@
+local _, ns = ...
+
+local C = ns.Canvas
+local Kit = ns.ActionBarKit
+local NUM = Kit.NUM
+
+local PET_NUM = 10
+local PET_SIZE, PET_STEP, PET_GAP = 36, 38, 14
+local PET_FRAME = "skin/04_square_frame"
+local petAutocast
+
+local function PetBox(i)
+    if Kit.comb then
+        local a, z = Kit.CombBox(1), Kit.CombBox(NUM)
+        local c, r = (i - 1) % 5, math.floor((i - 1) / 5)
+        return { x = z.x + z.w + 14 + c * 34, y = (a.y + z.y + z.h) / 2 - 32 + r * 34, w = 30, h = 30 }
+    end
+    if C.BarMode() == "stacked" then
+        local a1 = C.Get("action-1")
+        local cx = 960
+        if a1 then local a8 = C.Get("action-" .. NUM) or a1; cx = (a1.x + a8.x + a8.w) / 2 end
+        local left = cx - ((12 - 1) * 50 + 42) / 2 - 14 - (5 * 34 - 4)
+        local top = (a1 and a1.y or 946) + 44
+        local c, r = (i - 1) % 5, math.floor((i - 1) / 5)
+        return { x = left + c * 34, y = top + r * 34, w = 30, h = 30 }
+    end
+    local e = C.Get("pet-" .. i)
+    if e and C.Layout() == "plates" then
+        local a1, a8 = C.Get("action-1"), C.Get("action-" .. NUM)
+        local p1, pn = C.Get("pet-1"), C.Get("pet-" .. PET_NUM)
+        if a1 and a8 and p1 and pn then
+            local dx = (a1.x + a8.x + a8.w) / 2 - (p1.x + pn.x + pn.w) / 2
+            return { x = e.x + dx, y = e.y, w = e.w, h = e.h }
+        end
+    end
+    if e then return e end
+    local last = C.Get("action-" .. NUM) or { x = 1153, y = 975, w = 50, h = 50 }
+    return { x = last.x + last.w + PET_GAP + (i - 1) * PET_STEP, y = last.y + last.h - PET_SIZE,
+             w = PET_SIZE, h = PET_SIZE }
+end
+
+local function ShowAutoCastEnabled(overlay, on)
+    if petAutocast then
+        if on then petAutocast:AddActiveShine(overlay) else petAutocast:RemoveActiveShine(overlay) end
+    end
+    for _, sparkle in ipairs(overlay.sparkles or {}) do sparkle:SetShown(on) end
+end
+
+local function PetUpdate(b)
+    local name, texture, isToken, isActive, autoCastAllowed, autoCastEnabled = GetPetActionInfo(b.id)
+    if isToken then
+        b.icon:SetTexture(_G[texture])
+        b.tooltipName = _G[name]
+    else
+        b.icon:SetTexture(texture)
+        b.tooltipName = name
+    end
+    b.isToken = isToken
+    b:SetChecked(isActive and true or false)
+    if b.AutoCastOverlay then
+        b.AutoCastOverlay:SetShown(autoCastAllowed and true or false)
+        b.AutoCastOverlay:ShowAutoCastEnabled(autoCastEnabled and true or false)
+    elseif b.AutoCastable then
+        b.AutoCastable:SetShown(autoCastAllowed and true or false)
+        if b.AutoCastShine then
+            if autoCastAllowed and autoCastEnabled then AutoCastShine_AutoCastStart(b.AutoCastShine)
+            else AutoCastShine_AutoCastStop(b.AutoCastShine) end
+        end
+    end
+    if texture then
+        b.icon:SetDesaturated(not GetPetActionsUsable())
+        b.icon:Show()
+    else
+        b.icon:Hide()
+    end
+    local start, duration, enable = GetPetActionCooldown(b.id)
+    if b.cooldown then CooldownFrame_Set(b.cooldown, start, duration, enable) end
+end
+
+local function PetUpdateAll(self)
+    for _, b in ipairs(self.petButtons or {}) do pcall(PetUpdate, b) end
+end
+
+Kit.PetKeys = function(self)
+    for i, b in ipairs(self.petButtons or {}) do
+        if b.HotKey then b.HotKey:SetText(ns.Pad and ns.Pad.Key("BONUSACTIONBUTTON" .. i) or Kit.ShortKey(Kit.BindKey("BONUSACTIONBUTTON" .. i))) end
+    end
+end
+
+local function PetDrag(b)
+    if InCombatLockdown() then return end
+    local locked = GetCVarBool and GetCVarBool("lockActionBars")
+    if not locked or IsModifiedClick("PICKUPACTION") then
+        b:SetChecked(false)
+        PickupPetAction(b.id)
+        PetUpdate(b)
+    end
+end
+
+local function PetReceive(b)
+    if InCombatLockdown() then return end
+    if GetCursorInfo() == "petaction" then
+        b:SetChecked(false)
+        PickupPetAction(b.id)
+        PetUpdate(b)
+    end
+end
+
+local function MakePetButton(bar, i)
+    local box = PetBox(i)
+    local ib = Kit.IconBox(box, PET_FRAME)
+    local bg = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
+    C.Place(bg, nil, bar, ib)
+    bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
+    local b = CreateFrame("CheckButton", "GonkastUIPetButton" .. i, bar, "PetActionButtonTemplate")
+    b.id = i
+    b:SetID(i)
+    b:UnregisterAllEvents()
+    b:SetScript("OnEvent", nil)
+    C.Place(b, nil, bar, ib)
+    local nt = b:GetNormalTexture()
+    if nt then nt:SetAlpha(0) end
+    if b.SlotBackground then b.SlotBackground:SetAlpha(0) end
+    if b.SlotArt then b.SlotArt:SetAlpha(0) end
+    if b.IconMask and b.icon.RemoveMaskTexture then b.icon:RemoveMaskTexture(b.IconMask) end
+    b.icon:ClearAllPoints()
+    b.icon:SetAllPoints(b)
+    local u, v = 0.42, 0.42
+    if ib.w > ib.h then v = v * ib.h / ib.w else u = u * ib.w / ib.h end
+    b.icon:SetTexCoord(0.5 - u, 0.5 + u, 0.5 - v, 0.5 + v)
+    Kit.FitStateTextures(b)
+    Kit.CrystalGlow(b)
+    if b.cooldown then
+        b.cooldown:ClearAllPoints()
+        b.cooldown:SetAllPoints(b)
+    end
+    if b.AutoCastOverlay then b.AutoCastOverlay.ShowAutoCastEnabled = ShowAutoCastEnabled end
+    local over = CreateFrame("Frame", nil, bar)
+    C.Place(over, nil, bar, box)
+    over:SetFrameLevel(b:GetFrameLevel() + 3)
+    local ft = over:CreateTexture(nil, "ARTWORK")
+    ft:SetAllPoints(over)
+    C.ApplyTexture(ft, PET_FRAME)
+    b.gkOver = over
+    Kit.PressPop(b, bg, over, ft, PET_FRAME)
+    if b.HotKey then
+        b.HotKey:SetParent(over)
+        b.HotKey:SetDrawLayer("OVERLAY")
+        b.HotKey:ClearAllPoints()
+        b.HotKey:SetPoint("TOPRIGHT", over, "TOPRIGHT", -5, -4)
+        b.HotKey:SetJustifyH("RIGHT")
+        C.StyleText(b.HotKey, C.TEXT.small)
+        C.Paint(b.HotKey, "text")
+    end
+    b:SetScript("OnDragStart", PetDrag)
+    b:SetScript("OnReceiveDrag", PetReceive)
+    return b
+end
+
+Kit.BuildPetBar = function(self, g)
+    if not (_G.GetPetActionInfo and CreateFrame) then return end
+    if AutoCastOverlayManagerMixin and not petAutocast then
+        petAutocast = CreateFrame("Frame")
+        Mixin(petAutocast, AutoCastOverlayManagerMixin)
+        petAutocast:OnLoad()
+        petAutocast:SetScript("OnUpdate", petAutocast.OnUpdate)
+    end
+    local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+    for i = 1, PET_NUM do
+        local e = PetBox(i)
+        x0, y0 = math.min(x0, e.x), math.min(y0, e.y)
+        x1, y1 = math.max(x1, e.x + e.w), math.max(y1, e.y + e.h)
+    end
+    local bar = CreateFrame("Frame", "GonkastUIPetBar", g, "SecureHandlerStateTemplate")
+    C.Place(bar, nil, g, { x = x0, y = y0, w = x1 - x0, h = y1 - y0 })
+    self.petBar = bar
+    self.petButtons = {}
+    for i = 1, PET_NUM do
+        local ok, b = pcall(MakePetButton, bar, i)
+        if ok and b then self.petButtons[i] = b end
+    end
+    RegisterStateDriver(bar, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; [@pet,dead] hide; [pet] show; hide")
+    if ns.Blizzard then
+        ns.Blizzard.Hide("PetActionBar", "silent")
+        for i = 1, PET_NUM do ns.Blizzard.Hide("PetActionButton" .. i, "alpha") end
+    end
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_FARSIGHT_FOCUS_CHANGED",
+                         "UNIT_PET", "UNIT_FLAGS", "PET_BAR_UPDATE", "PET_BAR_UPDATE_COOLDOWN",
+                         "PET_BAR_UPDATE_USABLE", "PET_UI_UPDATE", "PLAYER_TARGET_CHANGED",
+                         "UPDATE_VEHICLE_ACTIONBAR", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "pet")
+    ev:SetScript("OnEvent", function(_, event, unit)
+        if (event == "UNIT_FLAGS" or event == "UNIT_AURA") and unit ~= "pet" then return end
+        if event == "UNIT_PET" and unit ~= "player" then return end
+        PetUpdateAll(self)
+    end)
+    PetUpdateAll(self)
+end
+
+local STANCE_NUM = 10
+local PET_CLASS = { HUNTER = true, WARLOCK = true, DEATHKNIGHT = true, MAGE = true }
+
+local function StanceBox(i, n)
+    if Kit.comb then return PetBox(i) end
+    if C.BarMode() == "stacked" then
+        local row = math.floor((i - 1) / 5)
+        local inRow = math.min(5, n - row * 5)
+        return PetBox(row * 5 + 5 - inRow + (i - 1) % 5 + 1)
+    end
+    local p, a1, a8 = PetBox(1), C.Get("action-1"), C.Get("action-" .. NUM)
+    local step = PetBox(2).x - p.x
+    local cx = a1 and a8 and (a1.x + a8.x + a8.w) / 2 or 960
+    return { x = cx - ((n - 1) * step + p.w) / 2 + (i - 1) * step, y = p.y, w = p.w, h = p.h }
+end
+
+local function StanceUpdate(b)
+    local texture, active, castable = GetShapeshiftFormInfo(b:GetID())
+    b.icon:SetTexture(texture)
+    b.icon:SetDesaturated(not castable)
+    b:SetChecked(false)
+    b.gkOn:SetShown(active and true or false)
+    local v = active and 1 or 0.7
+    b.icon:SetVertexColor(v, v, v)
+    if b.cooldown and GetShapeshiftFormCooldown then
+        local start, duration = GetShapeshiftFormCooldown(b:GetID())
+        b.cooldown:SetCooldown(start, duration)
+    end
+end
+
+local function StanceUpdateAll(self)
+    for i = 1, self.stanceCount or 0 do pcall(StanceUpdate, self.stanceButtons[i]) end
+end
+
+Kit.StanceKeys = function(self)
+    for i, b in ipairs(self.stanceButtons or {}) do
+        local cmd = "SHAPESHIFTBUTTON" .. i
+        b.keyText:SetText(ns.Pad and ns.Pad.Key(cmd) or Kit.ShortKey(Kit.BindKey(cmd)))
+    end
+end
+
+local function MakeStanceButton(bar, i)
+    local bg = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
+    bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
+    local b = CreateFrame("CheckButton", "GonkastUIStanceButton" .. i, bar, "ActionButtonTemplate, SecureActionButtonTemplate")
+    b:SetID(i)
+    b:SetAttribute("type", "spell")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b.icon = b.icon or b:CreateTexture(nil, "ARTWORK")
+    local nt = b:GetNormalTexture()
+    if nt then nt:SetAlpha(0) end
+    if b.SlotBackground then b.SlotBackground:SetAlpha(0) end
+    if b.SlotArt then b.SlotArt:SetAlpha(0) end
+    if b.IconMask and b.icon.RemoveMaskTexture then b.icon:RemoveMaskTexture(b.IconMask) end
+    b.icon:ClearAllPoints()
+    b.icon:SetAllPoints(b)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.icon:Show()
+    Kit.FitStateTextures(b)
+    Kit.CrystalGlow(b)
+    if b.cooldown then
+        b.cooldown:ClearAllPoints()
+        b.cooldown:SetAllPoints(b)
+    end
+    local over = CreateFrame("Frame", nil, bar)
+    over:SetFrameLevel(b:GetFrameLevel() + 3)
+    local box = StanceBox(1, 1)
+    over:SetSize(box.w, box.h)
+    local ft = over:CreateTexture(nil, "ARTWORK")
+    ft:SetAllPoints(over)
+    C.ApplyTexture(ft, PET_FRAME)
+    C.Shadow(over, over, PET_FRAME)
+    C.InnerShadow(over, ft, PET_FRAME, "ARTWORK", -1)
+    local on = CreateFrame("Frame", nil, over)
+    on:SetAllPoints(over)
+    local c = C.SELECT_COLOR
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local t = on:CreateTexture(nil, "OVERLAY")
+        t:SetColorTexture(c[1], c[2], c[3], 0.95)
+        t:SetPoint(e[1], b, e[1])
+        t:SetPoint(e[2], b, e[2])
+        if e[1]:sub(1, 3) == e[2]:sub(1, 3) then t:SetHeight(2) else t:SetWidth(2) end
+    end
+    on:Hide()
+    local key = over:CreateFontString(nil, "OVERLAY")
+    C.StyleText(key, C.TEXT.small)
+    C.Paint(key, "text")
+    key:SetPoint("TOPRIGHT", over, "TOPRIGHT", -5, -4)
+    key:SetJustifyH("RIGHT")
+    if b.HotKey then b.HotKey:SetAlpha(0) end
+    b.gkOver, b.gkBack, b.gkOn, b.keyText = over, bg, on, key
+    b:SetScript("PostClick", function() b:SetChecked(false) end)
+    Kit.PressPop(b, bg, over, ft, PET_FRAME)
+    b:SetScript("OnEnter", function()
+        if not GameTooltip then return end
+        GameTooltip_SetDefaultAnchor(GameTooltip, b)
+        GameTooltip:SetShapeshift(i)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    return b
+end
+
+local function StanceLayout(self)
+    if InCombatLockdown() then self.pendingStances = true return end
+    self.pendingStances = false
+    local n = math.min(GetNumShapeshiftForms() or 0, #self.stanceButtons)
+    self.stanceCount = n
+    local bar = self.stanceBar
+    if n > 0 then
+        local a, z = StanceBox(1, n), StanceBox(n, n)
+        local x0, x1 = a.x, z.x + z.w
+        if n > 5 and Kit.comb then x1 = StanceBox(5, n).x + a.w; x0 = a.x
+        elseif n > 5 and C.BarMode() == "stacked" then x1 = StanceBox(5, n).x + a.w; x0 = math.min(x0, StanceBox(6, n).x) end
+        C.Place(bar, nil, bar:GetParent(), { x = x0, y = a.y, w = x1 - x0, h = z.y + z.h - a.y })
+    end
+    for i, b in ipairs(self.stanceButtons) do
+        local shown = i <= n
+        if shown then
+            local box = StanceBox(i, n)
+            local ib = Kit.IconBox(box, PET_FRAME)
+            C.Place(b, nil, bar, ib)
+            C.Place(b.gkBack, nil, bar, ib)
+            C.Place(b.gkOver, nil, bar, box)
+            local _, _, _, spell = GetShapeshiftFormInfo(i)
+            b:SetAttribute("spell", spell)
+        end
+        b:SetShown(shown)
+        b.gkBack:SetShown(shown)
+        b.gkOver:SetShown(shown)
+    end
+    StanceUpdateAll(self)
+end
+
+Kit.BuildStanceBar = function(self, g)
+    local _, class = UnitClass("player")
+    if PET_CLASS[class] or not (_G.GetNumShapeshiftForms and _G.GetShapeshiftFormInfo) then return end
+    local bar = CreateFrame("Frame", "GonkastUIStanceBar", g, "SecureHandlerStateTemplate")
+    C.Place(bar, nil, g, StanceBox(1, 1))
+    self.stanceBar, self.stanceButtons = bar, {}
+    for i = 1, STANCE_NUM do
+        local ok, b = pcall(MakeStanceButton, bar, i)
+        if not ok then break end
+        self.stanceButtons[i] = b
+    end
+    RegisterStateDriver(bar, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; [@pet,dead] show; [pet] hide; show")
+    if ns.Blizzard then
+        ns.Blizzard.Hide("StanceBar", "silent")
+        for i = 1, STANCE_NUM do ns.Blizzard.Hide("StanceButton" .. i, "alpha") end
+    end
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_FORM",
+                         "UPDATE_SHAPESHIFT_USABLE", "UPDATE_SHAPESHIFT_COOLDOWN", "PLAYER_REGEN_ENABLED" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    ev:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_ENTERING_WORLD" or event == "UPDATE_SHAPESHIFT_FORMS"
+            or (event == "PLAYER_REGEN_ENABLED" and self.pendingStances) then
+            StanceLayout(self)
+        else StanceUpdateAll(self) end
+    end)
+    StanceLayout(self)
+end

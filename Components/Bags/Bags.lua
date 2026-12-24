@@ -11,13 +11,13 @@ M.defaults = { profile = {
     reverse = false,
     collapsed = {},
     favorites = {},
-} }
+}, char = { arrived = {}, last = 0 } }
 
 local C = ns.Canvas
 local Pad = ns.Pad
 
-local W, PAD = 560, 22
-local FOOT, STRIP, STRIP_Y, MEDAL = 108, 52, 44, 72
+local Kit = ns.WindowKit
+local W, PAD, FOOT = 560, Kit.PAD, 108
 local LIST_TOP, LIST_H = 128, 492
 local GRID_TOP, GRID_MIN, GRID_MAX = 72, 388, 660
 local ROWS, ROW_H = 16, 30
@@ -26,9 +26,8 @@ local LIST_W = W - 2 * PAD - 12 - 14
 local TAB, TAB_ON = 42, 142
 local SLOT, BAG = 28, 32
 local COL = { name = 44, star = 346, level = 408, value = LIST_W - 8 }
-local CELL, GAP, COLS = 40, 4, 11
-local TITLE, LINE_GAP, GROUP_GAP = 20, 13, 18
-local GRID_W = COLS * (CELL + GAP) - GAP
+local CELL, GAP, COLS, GRID_W = Kit.CELL, Kit.GAP, Kit.COLS, Kit.GRID_W
+local TITLE, LINE_GAP, GROUP_GAP = Kit.TITLE, 13, 18
 
 local PATH = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
 local FX = PATH .. "Icons\\Bags\\"
@@ -37,9 +36,10 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 local GOLD = { 1, 0.78, 0.31 }
 
 local QUALITY = C.QUALITY
+local Text, EdgeColor = Kit.Text, Kit.EdgeColor
 
 local GREEN = { 0.36, 0.92, 0.38 }
-local RED = { 1, 0.36, 0.30 }
+local RED = Kit.RED
 
 local GROUPS = {
     { key = "new", label = "New", icon = "Interface\\Icons\\INV_Misc_Gift_02" },
@@ -77,23 +77,7 @@ end
 local function ItemInfo(link) return ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(link) end
 local function ItemInstant(id) return ((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant)(id) end
 
-local SkinFile = C.SkinTga
-
-local function Text(parent, size, role, justify)
-    local fs = parent:CreateFontString(nil, "OVERLAY")
-    C.StyleText(fs, size)
-    C.Paint(fs, role or "text")
-    fs:SetJustifyH(justify or "LEFT")
-    fs:SetWordWrap(false)
-    return fs
-end
-
 local Slot = C.Slot
-
-local function EdgeColor(edge, quality)
-    local q = QUALITY[quality or 1]
-    if q and (quality or 1) > 1 then edge:SetVertexColor(q[1], q[2], q[3], 1) else edge:SetVertexColor(0.035, 0.037, 0.045, 1) end
-end
 
 local API = ns.API
 
@@ -277,12 +261,57 @@ local function Collect(bags, items)
     end
 end
 
+local had, tally, settled = {}, {}, false
+local function Tally(bag)
+    local t = {}
+    for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
+        local ci = Call(C_Container.GetContainerItemInfo, bag, slot)
+        if ci and ci.itemID then t[ci.itemID] = (t[ci.itemID] or 0) + (ci.stackCount or 1) end
+    end
+    tally[bag] = t
+    return t
+end
+
+local function Arrivals()
+    local c = M.db.char
+    if not c then return end
+    local now = {}
+    for _, bag in ipairs(BagList()) do
+        for id, n in pairs(tally[bag] or Tally(bag)) do now[id] = (now[id] or 0) + n end
+    end
+    if settled then
+        local stamp = c.last + 1
+        for id, n in pairs(now) do
+            if n > (had[id] or 0) then c.arrived[id], c.last = stamp, stamp end
+        end
+        for id in pairs(c.arrived) do
+            if not now[id] then c.arrived[id] = nil end
+        end
+    end
+    had = now
+end
+
+local settling = 0
+local function Settle()
+    settled, settling = false, settling + 1
+    wipe(tally)
+    local turn = settling
+    C_Timer.After(3, function()
+        if turn ~= settling then return end
+        wipe(tally)
+        Arrivals()
+        settled = true
+    end)
+end
+
 local function Scan()
     Collect(BagList(), items)
+    local arrived = M.db.char and M.db.char.arrived or {}
     for _, it in ipairs(items) do
         local key = it.link or it.id
         if it.new then fresh[key] = true end
         it.fresh = fresh[key] == true
+        it.arrived = arrived[it.id]
     end
 end
 
@@ -320,6 +349,8 @@ local function Grouped(a, b)
 end
 
 local function Together(a, b)
+    local x, y = a.arrived or 0, b.arrived or 0
+    if x ~= y then return x > y end
     if a.group ~= b.group then return GROUP_ORDER[a.group] < GROUP_ORDER[b.group] end
     return Default(a, b)
 end
@@ -1193,87 +1224,6 @@ local function Soon(fn)
     end)
 end
 
-local function ArtButton(parent, widget, w, h)
-    local art = (ns.GetConfig("OptionsArt") or {})[widget] or {}
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(w, h)
-    for _, l in ipairs({ { "base", "ARTWORK" }, { "hover_add", "HIGHLIGHT" } }) do
-        local e = art[l[1]]
-        local t = b:CreateTexture(nil, l[2])
-        t:SetTexture(C.SkinFile("options\\" .. widget .. "_" .. l[1] .. ".tga"))
-        if e then t:SetTexCoord(e.l, e.r, e.t, e.b) end
-        t:SetAllPoints(b)
-        if l[1] == "hover_add" then t:SetBlendMode("ADD") end
-    end
-    return b
-end
-
-local function Inset(parent, edge)
-    local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    f:SetBackdrop({
-        bgFile = SkinFile("inset_bg"), edgeFile = SkinFile("inset_border"),
-        tile = true, tileSize = 128, edgeSize = edge,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    return f
-end
-
-local function Strip(win)
-    local s = Inset(win, 16)
-    s:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, STRIP_Y)
-    s:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, STRIP_Y)
-    s:SetHeight(STRIP)
-    return s
-end
-
-local HEX_GROW = 1.16
-local function Medal(win, strip, art)
-    art = art and C.HexIcons() and ns.Icons.Hex[art]
-    local b = CreateFrame("Button", nil, win)
-    b:SetSize(MEDAL, MEDAL)
-    b:SetPoint("CENTER", strip, "CENTER")
-    b:SetFrameLevel(strip:GetFrameLevel() + 10)
-    local ring = b:CreateTexture(nil, "ARTWORK", nil, 0)
-    ring:SetAllPoints(b)
-    if art then
-        ring:ClearAllPoints()
-        ring:SetPoint("CENTER")
-        ring:SetSize(MEDAL * HEX_GROW, MEDAL * HEX_GROW)
-        ring:SetTexture(art)
-    else
-        C.ApplyTexture(ring, "skin/06_circular_medallion")
-    end
-    C.IconShadow(b, ring, "BACKGROUND", nil, not art)
-    local side = MEDAL * 0.7
-    local mask = b:CreateMaskTexture()
-    mask:SetTexture(PATH .. "Masks\\circle", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    mask:SetSize(side, side)
-    mask:SetPoint("CENTER")
-    b.icon = b:CreateTexture(nil, "ARTWORK", nil, 2)
-    b.icon:SetSize(side, side)
-    b.icon:SetPoint("CENTER")
-    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    b.icon:AddMaskTexture(mask)
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetSize(side, side)
-    hl:SetPoint("CENTER")
-    hl:SetColorTexture(0.85, 0.90, 1, 0.16)
-    hl:AddMaskTexture(mask)
-    b.face = b.icon
-    if art then
-        b.face = ring
-        b.icon:Hide()
-        hl:RemoveMaskTexture(mask)
-        hl:SetTexture(art)
-        hl:SetVertexColor(1, 1, 1, 0.25)
-        hl:SetBlendMode("ADD")
-        hl:SetSize(MEDAL * HEX_GROW, MEDAL * HEX_GROW)
-    end
-    b.label = Text(b, 13, "title", "CENTER")
-    b.label:SetPoint("TOP", b, "BOTTOM", 0, -1)
-    return b
-end
-
 local function TabTip(b)
     GameTooltip:SetOwner(b, "ANCHOR_TOP")
     GameTooltip:AddLine(b.label, 1, 1, 1)
@@ -1281,11 +1231,10 @@ local function TabTip(b)
     GameTooltip:Show()
 end
 
-local windows = {}
 local function ApplyScale()
     local a, b = C.Root():GetEffectiveScale(), UIParent:GetEffectiveScale()
     local k = (a and b and b > 0 and a / b or 1) * (M.db.profile.scale or 1)
-    for _, win in ipairs(windows) do win:SetScale(k) end
+    for _, win in ipairs(Kit.windows) do win:SetScale(k * (win.size or 1)) end
 end
 
 local function Place()
@@ -1322,75 +1271,8 @@ local function DropItem()
     end
 end
 
-local function Header(F, name, texture, moved, search)
-    local head = CreateFrame("Frame", nil, F)
-    head:SetPoint("TOPLEFT", F, "TOPLEFT", PAD, -14)
-    head:SetPoint("TOPRIGHT", F, "TOPRIGHT", -PAD, -14)
-    head:SetHeight(48)
-    head:EnableMouse(true)
-    if Pad then Pad.Pass(head) end
-    head:RegisterForDrag("LeftButton")
-    head:SetScript("OnDragStart", function() F:StartMoving() end)
-    head:SetScript("OnDragStop", function()
-        F:StopMovingOrSizing()
-        moved({ "BOTTOMLEFT", "BOTTOMLEFT", F:GetLeft(), F:GetBottom() })
-    end)
-    local orb = head:CreateTexture(nil, "ARTWORK")
-    orb:SetSize(46, 46)
-    orb:SetPoint("LEFT", head, "LEFT", 8, -3)
-    C.ApplyTexture(orb, "skin/06_circular_medallion")
-    local icon = head:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(33, 33)
-    icon:SetPoint("CENTER", orb, "CENTER")
-    icon:SetTexture(texture)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local mask = head:CreateMaskTexture()
-    mask:SetTexture(PATH .. "Masks\\circle", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    mask:SetAllPoints(icon)
-    icon:AddMaskTexture(mask)
-    local title = Text(head, 18, "title")
-    title:SetPoint("BOTTOMLEFT", orb, "RIGHT", 12, 0)
-    title:SetText(name)
-    F.head, F.icon, F.title = head, icon, title
-    F.free = Text(head, 12, "sub")
-    F.free:SetPoint("TOPLEFT", orb, "RIGHT", 12, -3)
-    local close = ArtButton(head, "close_button_x", 26, 26)
-    close:SetPoint("RIGHT", head, "RIGHT", 2, 0)
-    close:SetScript("OnClick", function() F:Hide() end)
-
-    local box = CreateFrame("Frame", nil, head)
-    local art = ((ns.GetConfig("OptionsArt") or {}).input_editbox or {}).base
-    box:SetSize(36 * (art and art.w / art.h or 5.6), 36)
-    local skin = box:CreateTexture(nil, "ARTWORK")
-    skin:SetTexture(C.SkinFile("options\\input_editbox_base.tga"))
-    if art then skin:SetTexCoord(art.l, art.r, art.t, art.b) end
-    skin:SetAllPoints(box)
-    box:SetPoint("RIGHT", close, "LEFT", -12, 0)
-    local edit = CreateFrame("EditBox", nil, box)
-    edit:SetPoint("TOPLEFT", box, "TOPLEFT", 16, 0)
-    edit:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -14, 0)
-    edit:SetAutoFocus(false)
-    edit:SetMaxLetters(40)
-    C.StyleText(edit, 13)
-    C.Paint(edit, "text")
-    local hint = Text(edit, 13, "muted")
-    hint:SetPoint("LEFT", edit, "LEFT", 2, 0)
-    hint:SetText("Search")
-    local function Hint() hint:SetShown(edit:GetText() == "" and not edit:HasFocus()) end
-    edit:SetScript("OnTextChanged", function()
-        local t = strtrim(edit:GetText() or ""):lower()
-        Hint()
-        search(t ~= "" and t or nil)
-    end)
-    edit:SetScript("OnEditFocusGained", Hint)
-    edit:SetScript("OnEditFocusLost", Hint)
-    edit:SetScript("OnEnterPressed", function() edit:ClearFocus() end)
-    edit:SetScript("OnEscapePressed", function() edit:SetText(""); edit:ClearFocus() end)
-    F.edit, F.box, F.close = edit, box, close
-end
-
 local function BuildHeader()
-    Header(F, "Bags", "Interface\\Icons\\INV_Misc_Bag_08", function(pt) M.db.profile.point = pt end, function(query)
+    Kit.Header(F, "Bags", "Interface\\Icons\\INV_Misc_Bag_08", function(pt) M.db.profile.point = pt end, function(query)
         M.query = query
         if IsGrid() then M.seek = true else offset = 0 end
         Refresh(true)
@@ -1450,7 +1332,7 @@ local function BuildTabs()
 end
 
 local function BuildList()
-    local panel = Inset(F, 16)
+    local panel = Kit.Inset(F, 16)
     panel:SetPoint("TOPLEFT", F, "TOPLEFT", PAD, -LIST_TOP)
     panel:SetPoint("BOTTOMRIGHT", F, "BOTTOMRIGHT", -PAD, FOOT)
     panel:EnableMouse(true)
@@ -1662,10 +1544,10 @@ local function BuildViews()
 end
 
 local function BuildFooter()
-    F.strip = Strip(F)
+    F.strip = Kit.Strip(F)
     BuildBagBar()
     BuildViews()
-    local act = Medal(F, F.strip, "clean")
+    local act = Kit.Medal(F, F.strip, "clean")
     act.icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
     act:SetScript("OnClick", function(b)
         if b.sell then return SellJunk() end
@@ -1695,36 +1577,8 @@ local function BuildFooter()
     F.money:SetPoint("RIGHT", F.strip, "RIGHT", -12, 0)
 end
 
-local function Window(name, w, h, free, bare)
-    local F = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
-    F:Hide()
-    F:SetSize(w, h)
-    F:SetFrameStrata("HIGH")
-    F:SetToplevel(not free)
-    F:SetFrameLevel(10)
-    F:SetClampedToScreen(true)
-    F:SetMovable(true)
-    F:EnableMouse(not bare)
-    if not bare then
-        F:SetBackdrop({
-            bgFile = SkinFile("window_bg"), edgeFile = SkinFile("window_border"),
-            tile = true, tileSize = 192, edgeSize = 30,
-            insets = { left = 7, right = 7, top = 7, bottom = 7 },
-        })
-        local shadow = CreateFrame("Frame", nil, F, "BackdropTemplate")
-        shadow:SetPoint("TOPLEFT", F, "TOPLEFT", -20, 18)
-        shadow:SetPoint("BOTTOMRIGHT", F, "BOTTOMRIGHT", 20, -24)
-        shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 36 })
-        shadow:SetFrameLevel(F:GetFrameLevel() - 1)
-    end
-    if not free then ns.EscClose(F) end
-    if Pad then Pad.Window(F) end
-    windows[#windows + 1] = F
-    return F
-end
-
 local function Build()
-    F = Window("GonkastUIBagFrame", W, LIST_TOP + LIST_H + FOOT)
+    F = Kit.Window("GonkastUIBagFrame", W, LIST_TOP + LIST_H + FOOT)
     BuildHeader()
     BuildTabs()
     BuildList()
@@ -1837,7 +1691,7 @@ end
 M.ResetPosition = function(self)
     self.db.profile.point = false
     if F then Place() end
-    for _, win in ipairs(windows) do if win.Reset then win.Reset() end end
+    for _, win in ipairs(Kit.windows) do if win.Reset then win.Reset() end end
 end
 
 M.SetScale = function(self, v)
@@ -1858,91 +1712,22 @@ local function Beside(win, pt)
     end
 end
 
-local attic
-local function Banish(frame)
-    if not attic then
-        attic = CreateFrame("Frame", nil, UIParent)
-        attic:SetSize(1, 1)
-        attic:SetPoint("TOPLEFT", UIParent, "TOPLEFT")
-        attic:SetAlpha(0)
-        attic:SetScale(0.01)
-    end
-    frame:SetParent(attic)
-end
-
-local function Scroller(win, panel, step)
-    local scroll = CreateFrame("ScrollFrame", nil, panel)
-    scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6)
-    scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -15, 6)
-    local child = CreateFrame("Frame", nil, scroll)
-    child:SetSize(GRID_W + 11, 10)
-    scroll:SetScrollChild(child)
-    local track = CreateFrame("Frame", nil, panel)
-    track:SetWidth(6)
-    track:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -8)
-    track:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 8)
-    local back = track:CreateTexture(nil, "BACKGROUND")
-    back:SetAllPoints(track)
-    back:SetColorTexture(0, 0, 0, 0.4)
-    local thumb = CreateFrame("Button", nil, track)
-    thumb:SetSize(6, 40)
-    thumb:SetHitRectInsets(-5, -5, 0, 0)
-    local tex = thumb:CreateTexture(nil, "ARTWORK")
-    tex:SetAllPoints(thumb)
-    C.PaintLine(tex)
-    if Pad then Pad.Ignore(thumb) end
-    local at, travel, max = 0, 1, 0
-    local function To(v)
-        at = math.max(0, math.min(max, v))
-        thumb:SetPoint("TOP", track, "TOP", 0, max > 0 and -travel * at / max or 0)
-        scroll:SetVerticalScroll(at)
-    end
-    local function Cursor()
-        local _, y = GetCursorPosition()
-        return y / thumb:GetEffectiveScale()
-    end
-    local y0, at0
-    local function Stop() thumb:SetScript("OnUpdate", nil) end
-    thumb:SetScript("OnMouseDown", function()
-        y0, at0 = Cursor(), at
-        thumb:SetScript("OnUpdate", function() To(at0 + (y0 - Cursor()) / math.max(1, travel) * max) end)
-    end)
-    thumb:SetScript("OnMouseUp", Stop)
-    thumb:SetScript("OnHide", Stop)
-    scroll:SetScript("OnVerticalScroll", function(_, v) if math.abs(v - at) >= 0.5 then To(v) end end)
-    win.Wheel = function(delta) To(at - delta * step) end
-    panel:EnableMouseWheel(true)
-    panel:SetScript("OnMouseWheel", function(_, delta) win.Wheel(delta) end)
-    win.scroll, win.child, win.track, win.thumb = scroll, child, track, thumb
-    win.Fit = function(shown, total, seek)
-        child:SetHeight(math.max(shown, total))
-        max = math.max(0, total - shown)
-        local h = shown - 4
-        local t = math.max(30, h * shown / math.max(shown, total))
-        travel = h - t
-        thumb:SetHeight(t)
-        track:SetShown(max > 0)
-        if seek and (seek < at or seek + TITLE + CELL > at + shown) then at = seek - 4 end
-        To(at)
-    end
-    win.Top = function() at = 0 end
-end
-
-M.kit = {
-    W = W, PAD = PAD, FOOT = FOOT, STRIP = STRIP, STRIP_Y = STRIP_Y, MEDAL = MEDAL, BAG = BAG, GRID_W = GRID_W, GOLD = GOLD, RED = RED, QUALITY = QUALITY,
-    Call = Call, ItemInfo = ItemInfo, ItemInstant = ItemInstant, Text = Text, Width = Width, Money = Money, CoinFile = CoinFile,
-    EdgeColor = EdgeColor, IsFavorite = IsFavorite, TipBeside = TipBeside, ArtButton = ArtButton, Inset = Inset, Strip = Strip, Medal = Medal,
-    Window = Window, Header = Header, Beside = Beside, Banish = Banish, Scroller = Scroller, ApplyScale = ApplyScale,
+M.kit = setmetatable({
+    W = W, FOOT = FOOT, BAG = BAG, GOLD = GOLD, QUALITY = QUALITY,
+    Call = Call, ItemInfo = ItemInfo, ItemInstant = ItemInstant, Width = Width, Money = Money, CoinFile = CoinFile,
+    IsFavorite = IsFavorite, TipBeside = TipBeside,
+    Beside = Beside, ApplyScale = ApplyScale,
     Collect = Collect, Blocks = Blocks, Flow = Flow, FillCell = FillCell, Lock = Lock, Cooldown = Cooldown,
     BagList = BagList, KEYS = KEYS, SLOTS = SLOTS, LinkLevel = LinkLevel,
     Refresh = function() if F and F:IsShown() then Refresh(true) end end,
-}
+}, { __index = Kit })
 
 M.OnEnable = function()
     if F or not (C_Container and C_Container.GetContainerItemInfo) then return end
     Build()
     Stock()
     TakeOver()
+    Settle()
     C.OnRestyle(function()
         for _, cell in ipairs(F.cells) do cell.painted = nil end
         Queue()
@@ -1960,10 +1745,11 @@ M.OnEnable = function()
     local RELEARN = { PLAYER_LEVEL_UP = true, SKILL_LINES_CHANGED = true, SPELLS_CHANGED = true, NEW_RECIPE_LEARNED = true }
     local STOCK = { PLAYER_ENTERING_WORLD = true, PLAYER_REGEN_ENABLED = true, BAG_CONTAINER_UPDATE = true, BAG_UPDATE_DELAYED = true }
     ev:SetScript("OnEvent", function(_, event, bag)
-        if event == "BAG_UPDATE" and bag then ready[bag] = nil end
+        if event == "BAG_UPDATE" and bag then ready[bag], tally[bag] = nil, nil end
         if STOCK[event] then Stock() end
         if RELEARN[event] then wipe(redCache) wipe(known) end
-        if RELEARN[event] or event == "BAG_CONTAINER_UPDATE" then wipe(ready) end
+        if RELEARN[event] or event == "BAG_CONTAINER_UPDATE" then wipe(ready) wipe(tally) end
+        if event == "PLAYER_ENTERING_WORLD" then Settle() elseif event == "BAG_UPDATE_DELAYED" and settled then Arrivals() end
         if event == "PLAYER_LEVEL_UP" then C_Timer.After(1, function() wipe(redCache); Queue() end) end
         if not F:IsShown() then
             if STOCK[event] or RELEARN[event] then Warm() end

@@ -1,4 +1,4 @@
-local addonName, ns = ...
+local _, ns = ...
 
 local M = ns:NewModule("UnitFrames")
 
@@ -666,14 +666,16 @@ local function UpdateCombo(p)
     end
 end
 
-local function ScaleAround(g, box, k)
+local function ScaleAround(group, box, k)
     if not k or k == 1 then return end
+    C.Recast(group, function(g)
     local point, rel, relPoint, ox, oy = g:GetPoint(1)
     if not point then return end
     local px, py = box.x + box.w / 2, -(box.y + box.h / 2)
     g:SetScale(k)
     g:ClearAllPoints()
     g:SetPoint(point, rel, relPoint, (ox + px) / k - px, (oy + py) / k - py)
+    end)
 end
 
 local ERRORS_GAP = 10
@@ -704,6 +706,8 @@ local function MoveErrors()
     hooksecurefunc(ef, "SetPoint", function(f)
         if not f.__gonkPlacing then Place() end
     end)
+    local own = ef:GetScale()
+    C.OnPieceSize("errors", function(k) ef:SetScale(own * k) end)
 end
 
 M.ClassLayer = function(b)
@@ -1517,7 +1521,7 @@ M.RaidSpot = function(i, n)
     local edge, top = g and g:GetTop(), g and C.Root():GetTop()
     if edge and top then
         local rows = n > 4 and 2 or 1
-        bottom = math.max(bottom, edge - top - 2 + rows * (h + RAID_LABEL * s))
+        bottom = math.max(bottom, edge - top / g:GetScale() - 2 + rows * (h + RAID_LABEL * s))
     end
     local below = (n > 4 and i <= 4) and 1 or 0
     return x + (i - 1) % 4 * (RAID_W + RAID_GAP) * s, bottom - h - below * (h + RAID_LABEL * s), s

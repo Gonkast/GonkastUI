@@ -95,6 +95,9 @@ PlaceRaid = function(f)
 end
 
 local QUEST_SIZE = 30
+local SIZE, VIVID, NAME_FONT, HEALTH_FONT = 1.15, 1.4, 14, 13
+local NAME_W, VEIL_W, VEIL_H, VEIL = 230, 170, 34, 0.6
+local function PlateScale() return C.Root():GetEffectiveScale() * SIZE end
 
 local function Build(nameplate)
     local f = CreateFrame("Frame", nil, nameplate)
@@ -110,6 +113,20 @@ local function Build(nameplate)
         or C.Image(f, "nameplate-selected (outline)", "BACKGROUND", 0, true)
     if f.health.frameTex and fe then f.threat = C.Threat(f.health, f.health.frameTex, fe.tex) end
     f.name = C.Text(f, "nameplate-name")
+    C.StyleText(f.name, NAME_FONT)
+    f.name:ClearAllPoints()
+    f.name:SetWidth(NAME_W)
+    f.name:SetPoint("BOTTOM", f.health, "TOP", 0, 0)
+    f.veil = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    f.veil:SetTexture("Interface\\AddOns\\GonkastUI\\Media\\FX\\soft_light.tga")
+    f.veil:SetVertexColor(0, 0, 0, VEIL)
+    f.veil:SetSize(VEIL_W, VEIL_H)
+    f.veil:SetPoint("CENTER", f.name, "CENTER")
+    if f.health.text then
+        C.StyleText(f.health.text, HEALTH_FONT)
+        f.health.text:ClearAllPoints()
+        f.health.text:SetPoint("CENTER", f.health.bar, "CENTER", 0, 0)
+    end
     local ne = C.Get("nameplate-name")
     f.nameOnlyText = f:CreateFontString(nil, "OVERLAY")
     C.StyleText(f.nameOnlyText, ne and ne.font or 12)
@@ -248,7 +265,8 @@ local function UpdateColor(f)
             c = reaction >= 5 and f.friendly or reaction == 4 and NEUTRAL or f.hostile
         end
     end
-    C.SetFillColor(f.health.bar, c[1], c[2], c[3])
+    local k = math.min(VIVID, 1 / math.max(c[1], c[2], c[3], 0.01))
+    C.SetFillColor(f.health.bar, c[1] * k, c[2] * k, c[3] * k)
 end
 
 local LEVEL_FALLBACK = "ffd24d"
@@ -384,7 +402,7 @@ local function UpdateAllThreat()
 end
 
 local UpdateQuiet
-local OTHER_ALPHA, OUTLINE_ALPHA, OUTLINE_FADE = 0.5, 0.85, 0.25
+local OTHER_ALPHA, OUTLINE_ALPHA, OUTLINE_FADE = 0.72, 0.85, 0.25
 local STACK_X, STACK_Y = 10, 14
 local hasTarget = false
 
@@ -459,6 +477,7 @@ local function ApplyMode(f)
         f.outline:SetAlpha(OUTLINE_ALPHA)
     end
     f.name:SetShown(not only)
+    f.veil:SetShown(not only)
     f.nameOnlyText:SetShown(only)
     PlaceRaid(f)
     QuestMark(f)
@@ -514,7 +533,7 @@ local function Added(unit)
     local f = nameplate.__gonk or Build(nameplate)
     f.unit = unit
     f.isTarget, f.aurasShown = false, false
-    f:SetScale(C.Root():GetEffectiveScale())
+    f:SetScale(PlateScale())
     f:SetFrameLevel(nameplate:GetFrameLevel() + 1)
     f:Show()
     StackBounds(nameplate, f)
@@ -709,7 +728,7 @@ end
 
 M.OnEnable = function(self)
     C.OnRescale(function()
-        for _, f in pairs(plates) do f:SetScale(C.Root():GetEffectiveScale()) end
+        for _, f in pairs(plates) do f:SetScale(PlateScale()) end
     end)
     if not C_NamePlate or not C_NamePlate.GetNamePlateForUnit then return end
     nameOnlyOn = self.db.profile.friendlyNameOnly ~= false
@@ -768,7 +787,7 @@ M.OnEnable = function(self)
         elseif event == "RAID_TARGET_UPDATE" then for _, f in pairs(plates) do UpdateRaid(f) UpdateClass(f) end
         elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
             C_Timer.After(0, function()
-                for _, f in pairs(plates) do f:SetScale(C.Root():GetEffectiveScale()) end
+                for _, f in pairs(plates) do f:SetScale(PlateScale()) end
             end)
         else
             local f = unit and plates[unit]

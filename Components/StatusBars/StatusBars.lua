@@ -118,6 +118,7 @@ local function SetProgress(cd, p)
 end
 
 M.XPState, M.Progress = XPState, SetProgress
+local SWIPE = 0.9
 
 local function Update(self)
     local btn, w = self.button, self.wheel
@@ -128,6 +129,7 @@ local function Update(self)
     local mode = ActiveMode(self, maxed, rep, honor)
     if not mode then
         w.cd:Hide()
+        self.Finish(w, 0, 1, 1, 1)
         w.value:SetText("Max")
         w.value:SetTextColor(1, 1, 1)
         return
@@ -136,7 +138,8 @@ local function Update(self)
         or (rested and rested > 0) and RESTED_COLOR or XP_COLOR
     local frac = mode == "rep" and rep.frac or mode == "honor" and honor.frac or cur / max
     local r, g, b = C.FillColor(c[1], c[2], c[3])
-    w.cd:SetSwipeColor(r, g, b, 1)
+    w.cd:SetSwipeColor(r, g, b, SWIPE)
+    self.Finish(w, frac, r, g, b)
     if w:IsShown() then SetProgress(w.cd, frac) end
     w.value:SetFormattedText("%d%%", math.floor(frac * 100))
     w.value:SetTextColor(c[1] + (1 - c[1]) * 0.55, c[2] + (1 - c[2]) * 0.55, c[3] + (1 - c[3]) * 0.55)
@@ -217,6 +220,41 @@ local function FadeTo(w, target)
     end)
 end
 
+local MASKS = "Interface\\AddOns\\GonkastUI\\Media\\Masks\\"
+local LIP_ALPHA = 0.5
+local function Sink(w, over, art, size)
+    w.live = {}
+    for i, name in ipairs({ "edge", "lip" }) do
+        local t = over:CreateTexture(nil, "BACKGROUND", nil, -8 + i)
+        t:SetTexture(art)
+        t:SetPoint("CENTER", w, "CENTER")
+        t:SetSize(size, size)
+        local m = over:CreateMaskTexture()
+        m:SetTexture(MASKS .. name, "CLAMP", "CLAMP")
+        m:SetAllPoints(t)
+        t:AddMaskTexture(m)
+        t.turn = m
+        w[name], w.live[i] = t, t
+    end
+    w.edge:SetVertexColor(0, 0, 0)
+    w.lip:SetBlendMode("ADD")
+    local shade = over:CreateTexture(nil, "BACKGROUND", nil, -5)
+    shade:SetTexture(C.SkinTga("xp_ring_innershadow"))
+    shade:SetPoint("CENTER", w, "CENTER")
+    shade:SetSize(size, size)
+end
+
+local function Finish(w, frac, r, g, b)
+    local on = frac > 0 and frac < 1
+    for _, t in ipairs(w.live) do
+        t:SetShown(on)
+        t.turn:SetRotation(frac * 2 * math.pi)
+    end
+    w.lip:SetVertexColor(0.4 + r * 0.6, 0.4 + g * 0.6, 0.4 + b * 0.6, LIP_ALPHA)
+end
+
+M.Finish = Finish
+
 local CIRCLE = [[Interface\AddOns\GonkastUI\Media\Masks\circle.tga]]
 local function BuildWheel(self)
     local me, map, ring = C.Get("minimap-medallion"), C.Get("minimap-map"), C.Get("minimap-ring")
@@ -262,7 +300,8 @@ local function BuildWheel(self)
     cd:SetSize(fill, fill)
     cd:SetPoint("CENTER", w, "CENTER")
     cd:SetFrameLevel(w:GetFrameLevel() + 1)
-    cd:SetSwipeTexture((C.Texture("skin/xp_fill_ring")))
+    local art = C.Texture("skin/xp_fill_ring") .. "_big"
+    cd:SetSwipeTexture(art)
     cd:SetDrawEdge(false)
     cd:SetDrawBling(false)
     cd:SetHideCountdownNumbers(true)
@@ -272,10 +311,7 @@ local function BuildWheel(self)
     local top = CreateFrame("Frame", nil, w)
     top:SetAllPoints(w)
     top:SetFrameLevel(cd:GetFrameLevel() + 2)
-    local channel = top:CreateTexture(nil, "BACKGROUND")
-    C.ApplyTexture(channel, "fx/ring_channel_shade")
-    channel:SetPoint("CENTER", w, "CENTER")
-    channel:SetSize(fill, fill)
+    Sink(w, top, art, fill)
     local lip = top:CreateTexture(nil, "BACKGROUND", nil, 1)
     C.ApplyTexture(lip, "fx/round_lip_shadow")
     lip:SetAllPoints(w)

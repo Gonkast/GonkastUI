@@ -310,21 +310,8 @@ local function Pick(k)
 end
 
 local function NavTab(k)
-    local b = CreateFrame("Button", nil, B)
-    b:SetSize(TAB_W, TAB_H)
+    local b = K.NavTab(B, TAB_W, TAB_H, k.label, function() Pick(k) end)
     b.kind = k
-    for key, art in pairs({ on = "sidebar_nav_active", off = "sidebar_nav_inactive" }) do
-        local t = b:CreateTexture(nil, "ARTWORK")
-        local e = ((ns.GetConfig("OptionsArt") or {})[art] or {}).base
-        t:SetTexture(C.SkinFile("options\\" .. art .. "_base.tga"))
-        if e then t:SetTexCoord(e.l, e.r, e.t, e.b) end
-        t:SetAllPoints(b)
-        b[key] = t
-    end
-    b.text = K.Text(b, 13, "text", "CENTER")
-    b.text:SetPoint("CENTER")
-    b.text:SetText(k.label)
-    b:SetScript("OnClick", function() Pick(k) end)
     return b
 end
 

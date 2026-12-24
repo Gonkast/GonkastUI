@@ -84,6 +84,7 @@ local function BuildCover()
         if InCombatLockdown() then return end
         local b = self.owner
         local real = b and not IsModifierKeyDown() and b.throughReal(b) or nil
+        if real and not real.Click then real = nil end
         self.sent = real ~= nil
         self:SetAttribute("type1", real and "click" or nil)
         self:SetAttribute("clickbutton1", real)

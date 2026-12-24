@@ -66,7 +66,7 @@ C.Get = function(name)
 end
 C.Override = function(name, box) moved[name] = box end
 
-C.Skins = { { "walnut", "Walnut" }, { "iron", "Black Iron" }, { "dwarf", "Dwarf Mountaineer" }, { "rexxar", "Rexxar Beastmaster" }, { "hunter", "Hunter Survival" } }
+C.Skins = { { "walnut", "Walnut" }, { "iron", "Black Iron" }, { "dwarf", "Dwarf Mountaineer" }, { "rexxar", "Rexxar Beastmaster" }, { "hunter", "Hunter Survival" }, { "winter", "Winter Veil" } }
 C.SkinName = function(key)
     for _, s in ipairs(C.Skins) do
         if s[1] == key then return s[2] end
@@ -85,6 +85,76 @@ C.SkinTga = function(name) return C.SkinFile(name .. ".tga") end
 C.Art = function(field)
     local d = ns.GetConfig("Skin")
     return d and d[field]
+end
+
+local LONG_CAP, LONG_TILES, LONG_GIVE = 0.95, 3, 1.25
+local Long = {}
+Long.__index = Long
+for _, name in ipairs({ "SetAlpha", "SetVertexColor", "SetBlendMode", "SetDesaturated" }) do
+    Long[name] = function(self, ...)
+        for _, t in ipairs(self.parts) do t[name](t, ...) end
+    end
+end
+
+Long.SetShown = function(self, on)
+    self.on = on and true or false
+    for _, t in ipairs(self.parts) do t:SetShown(self.on and not t.spare) end
+end
+Long.Show = function(self) self:SetShown(true) end
+Long.Hide = function(self) self:SetShown(false) end
+
+C.Long = function(owner, region, widget, state, layer, sub)
+    local art = (ns.GetConfig("OptionsArt") or {})[widget]
+    local base, e = art and art.base, art and art[state]
+    if not (base and e) then return end
+    local tw, th = base.w / (base.r - base.l), base.h / (base.b - base.t)
+    local ol, ot = (base.l - e.l) * tw, (base.t - e.t) * th
+    local over, ob = (e.r - base.r) * tw, (e.b - base.b) * th
+    local file = C.SkinFile("options\\" .. widget .. "_" .. state .. ".tga")
+    local self = setmetatable({ parts = {}, on = true }, Long)
+    for i = 1, 2 + LONG_TILES do
+        local t = owner:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0)
+        t:SetTexture(file)
+        self.parts[i] = t
+    end
+    local a, z = self.parts[1], self.parts[2]
+    local function Place()
+        local w, h = region:GetWidth(), region:GetHeight()
+        if not (w and w > 0 and h and h > 0) then return end
+        local k = h / base.h
+        local cap = math.min(LONG_CAP * base.h, w / k / 2)
+        local room = w / k - 2 * cap
+        local tile = math.max(1, base.w - 2 * cap, room / LONG_TILES)
+        if room < tile * LONG_GIVE then tile = math.max(tile, room) end
+        a:ClearAllPoints()
+        a:SetPoint("TOPLEFT", region, "TOPLEFT", -ol * k, ot * k)
+        a:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", -ol * k, -ob * k)
+        a:SetWidth((cap + ol) * k)
+        a:SetTexCoord(e.l, base.l + cap / tw, e.t, e.b)
+        z:ClearAllPoints()
+        z:SetPoint("TOPRIGHT", region, "TOPRIGHT", over * k, ot * k)
+        z:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", over * k, -ob * k)
+        z:SetWidth((cap + over) * k)
+        z:SetTexCoord(base.r - cap / tw, e.r, e.t, e.b)
+        local from, to = base.l + cap / tw, base.r - cap / tw
+        local last = a
+        for i = 1, LONG_TILES do
+            local m, use = self.parts[2 + i], math.min(tile, room)
+            room = room - use
+            m:ClearAllPoints()
+            m:SetPoint("TOPLEFT", last, "TOPRIGHT")
+            m:SetPoint("BOTTOMLEFT", last, "BOTTOMRIGHT")
+            m.spare = use < 0.5
+            m:SetShown(self.on and not m.spare)
+            m:SetWidth(math.max(0.001, use * k))
+            local part = (to - from) * use / tile
+            if i % 2 == 1 then m:SetTexCoord(from, from + part, e.t, e.b) else m:SetTexCoord(to, to - part, e.t, e.b) end
+            last = m
+        end
+    end
+    region:HookScript("OnSizeChanged", Place)
+    Place()
+    return self
 end
 
 C.PaintLine = function(tex, alpha)
@@ -335,16 +405,17 @@ for key, p in pairs(C.PIECES) do
 end
 
 local liveLayout
-local function Moves(create)
+local function Saved(kind, create)
     local p = ns.db and ns.db.profile
     if not p then return end
     liveLayout = liveLayout or C.Layout()
     if create then
-        p.moves = p.moves or {}
-        p.moves[liveLayout] = p.moves[liveLayout] or {}
+        p[kind] = p[kind] or {}
+        p[kind][liveLayout] = p[kind][liveLayout] or {}
     end
-    return p.moves and p.moves[liveLayout]
+    return p[kind] and p[kind][liveLayout]
 end
+local function Moves(create) return Saved("moves", create) end
 C.PieceParent = function(key)
     local w = C.PIECES[key] and C.PIECES[key].with
     if type(w) == "table" then return w[liveLayout or C.Layout()] end
@@ -363,36 +434,155 @@ C.TotalMove = function(key)
     end
     return x, y
 end
+local MIN_SIZE, MAX_SIZE = 0.5, 2
+local LOCAL = "LOCAL"
+local function Size(key)
+    local t = Saved("sizes")
+    t = t and t[key]
+    local k = t and tonumber(t[1])
+    if not k or k == 1 then return 1 end
+    return math.min(MAX_SIZE, math.max(MIN_SIZE, k)), t[2], tonumber(t[3]) or 0, tonumber(t[4]) or 0
+end
+C.PieceSize = function(key) return (Size(key)) end
+C.PieceGroup = function(key)
+    for _, n in ipairs(C.PIECES[key].groups) do
+        if liveGroups[n] then return liveGroups[n] end
+    end
+end
+C.ParentSize = function(key)
+    local k = 1
+    key = C.PieceParent(key)
+    while key do
+        local g = C.PieceGroup(key)
+        if not (g and g.place) then k = k * Size(key) end
+        key = C.PieceParent(key)
+    end
+    return k
+end
 C.Moved = function(key)
     local x, y = C.TotalMove(key)
-    return x ~= 0 or y ~= 0
+    return x ~= 0 or y ~= 0 or Size(key) ~= 1 or C.ParentSize(key) ~= 1
+end
+
+local function Spot(point)
+    local r = C.Root()
+    local v = point:match("^TOP") and "TOP" or point:match("^BOTTOM") and "BOTTOM" or "CENTER"
+    local h = point:match("LEFT$") and "LEFT" or point:match("RIGHT$") and "RIGHT" or "CENTER"
+    return AX[h] * r:GetWidth(), AY[v] * r:GetHeight()
+end
+
+local function Change(key)
+    local k, tx, ty = 1, 0, 0
+    while key do
+        local x, y = C.Move(key)
+        local own, at, px, py = Size(key)
+        if at == LOCAL then own = 1 end
+        if own ~= 1 then
+            local ax, ay = Spot(at)
+            x, y = x + (ax + px) * (1 - own), y + (ay + py) * (1 - own)
+        end
+        k, tx, ty = own * k, own * tx + x, own * ty + y
+        key = C.PieceParent(key)
+    end
+    return k, tx, ty
+end
+
+local function Bare(g)
+    local b = g.base
+    if not b then return end
+    g:SetScale(b.scale)
+    g:ClearAllPoints()
+    g:SetPoint(b.point, b.rel, b.relPoint, b.x, b.y)
+    g.base = nil
 end
 
 local function ApplyMove(g)
-    local x, y = C.TotalMove(g.piece)
-    local dx, dy = x - (g.moveX or 0), y - (g.moveY or 0)
-    if dx == 0 and dy == 0 then return end
-    if g.place then g.moveX, g.moveY = x, y; return g.place() end
-    local point, rel, relPoint, ox, oy = g:GetPoint(1)
-    if not point then return end
-    local k = g:GetScale()
-    g.moveX, g.moveY = x, y
+    if g.place then return g.place() end
+    local k, tx, ty = Change(g.piece)
+    local b = g.base
+    if not b then
+        if k == 1 and tx == 0 and ty == 0 then return end
+        local point, rel, relPoint, x, y = g:GetPoint(1)
+        if not point then return end
+        b = { point = point, rel = rel, relPoint = relPoint, x = x, y = y, scale = g:GetScale() }
+        g.base = b
+    end
+    local x, y = b.x + tx / b.scale, b.y - ty / b.scale
+    if k ~= 1 then
+        local ax, ay = Spot(b.relPoint)
+        local ox, oy = ax + b.x * b.scale, ay - b.y * b.scale
+        x, y = (k * ox + tx - ax) / (b.scale * k), -(k * oy + ty - ay) / (b.scale * k)
+    end
+    if k == b.k and x == b.atX and y == b.atY then return end
+    b.k, b.atX, b.atY = k, x, y
+    g:SetScale(b.scale * k)
     g:ClearAllPoints()
-    g:SetPoint(point, rel, relPoint, ox + dx / k, oy - dy / k)
+    g:SetPoint(b.point, b.rel, b.relPoint, x, y)
 end
+
+C.Recast = function(g, fn)
+    Bare(g)
+    fn(g)
+    if g.piece then ApplyMove(g) end
+end
+
+local sizeHooks = {}
+C.OnPieceSize = function(key, fn)
+    sizeHooks[key] = fn
+    fn(Size(key))
+end
+
+C.LAYOUT_NAMES = { classic = "Classic", split = "Split", corners = "Corners", plates = "Nameplates" }
 
 local movesPending
 C.ApplyMoves = function()
     movesPending = InCombatLockdown()
     if movesPending then return end
     for _, g in pairs(liveGroups) do ApplyMove(g) end
+    for key, fn in pairs(sizeHooks) do fn(Size(key)) end
 end
 C.MovesAfterCombat = function() if movesPending then C.ApplyMoves() end end
+C.OnRescale(C.ApplyMoves)
 C.SetMove = function(key, x, y)
     local m = Moves(true)
     if not m then return end
     m[key] = (x ~= 0 or y ~= 0) and { x, y } or nil
     C.ApplyMoves()
+end
+C.SetPieceSize = function(key, k, cx, cy)
+    local all, g = Saved("sizes", true), C.PieceGroup(key)
+    if not (all and g) then return end
+    k = math.floor(math.min(MAX_SIZE, math.max(MIN_SIZE, k)) * 100 + 0.5) / 100
+    local t = all[key]
+    if k == 1 then
+        all[key] = nil
+    elseif t then
+        t[1] = k
+    elseif g.place then
+        local s = g:GetScale()
+        all[key] = { k, LOCAL, cx / s - (g:GetLeft() - C.Root():GetLeft() / s), cy / s - (C.Root():GetTop() / s - g:GetTop()) }
+    else
+        local now, tx, ty = Change(key)
+        local at = g.base and g.base.relPoint or select(3, g:GetPoint(1))
+        local ax, ay = Spot(at)
+        all[key] = { k, at, (cx - tx) / now - ax, (cy - ty) / now - ay }
+    end
+    C.ApplyMoves()
+end
+C.ChooseLayout = function(name)
+    local p = ns.db.profile
+    p.layout = name
+    if p.sizes then p.sizes[name] = nil end
+    if name == liveLayout then C.ApplyMoves() end
+end
+C.PieceSizes = function(new)
+    local all, out = Saved("sizes", new ~= nil), {}
+    if new then
+        for key in pairs(C.PIECES) do all[key] = new[key] and { unpack(new[key]) } or nil end
+        C.ApplyMoves()
+    end
+    for key, t in pairs(all or {}) do out[key] = { unpack(t) } end
+    return out
 end
 C.Rebase = function(key, dx, dy)
     local p = ns.db and ns.db.profile
@@ -408,12 +598,6 @@ C.Rebase = function(key, dx, dy)
 end
 local TOP_DROP = { classic = 56, plates = 56 }
 C.TopDrop = function() return TOP_DROP[C.Layout()] or 0 end
-C.PieceGroup = function(key)
-    for _, n in ipairs(C.PIECES[key].groups) do
-        if liveGroups[n] then return liveGroups[n] end
-    end
-end
-
 C.Group = function(name, anchor, strata)
     local d = Data()
     local parent = C.Root()
@@ -432,27 +616,33 @@ C.Group = function(name, anchor, strata)
 end
 
 C.Attach = function(g, where)
+    Bare(g)
+    local scale = g:GetScale()
     g.place = function()
         local point, rel, relPoint, x, y = where()
         if not point then return end
-        local mx, my = 0, 0
-        if g.piece then mx, my = C.TotalMove(g.piece); g.moveX, g.moveY = mx, my end
-        local k = g:GetScale()
+        local mx, my, k, at, px, py = 0, 0, 1, nil, 0, 0
+        if g.piece then
+            mx, my = C.TotalMove(g.piece)
+            k, at, px, py = Size(g.piece)
+            if at ~= LOCAL then k, px, py = 1, 0, 0 end
+        end
+        if g:GetScale() ~= scale * k then g:SetScale(scale * k) end
         g:ClearAllPoints()
-        g:SetPoint(point, rel, relPoint, x + mx / k, y - my / k)
+        g:SetPoint(point, rel, relPoint, (x + mx / scale + px * (1 - k)) / k, (y - my / scale - py * (1 - k)) / k)
     end
     g.place()
     return g.place
 end
 
 C.Shift = function(g, dx, dy, anchor)
+    Bare(g)
     if anchor then
         local d = Data()
         local v = anchor:match("^TOP") and "TOP" or anchor:match("^BOTTOM") and "BOTTOM" or "CENTER"
         local h = anchor:match("LEFT$") and "LEFT" or anchor:match("RIGHT$") and "RIGHT" or "CENTER"
         g:ClearAllPoints()
         g:SetPoint("TOPLEFT", C.Root(), anchor, -AX[h] * d.width, AY[v] * d.height)
-        g.moveX, g.moveY = nil, nil
     end
     local point, rel, relPoint, ox, oy = g:GetPoint(1)
     if not point then return end
@@ -795,6 +985,16 @@ C.Bar = function(parent, name)
             shade:SetAllPoints(bar)
         end
         bar.shade = shade
+        local over = holder.frameTex and frameKey and C.Texture(frameKey .. "_over")
+        if over then
+            local overLayer = CreateFrame("Frame", nil, bar)
+            overLayer:SetAllPoints(bar)
+            overLayer:SetFrameLevel(bar:GetFrameLevel() + 5)
+            local tex = overLayer:CreateTexture(nil, "BACKGROUND")
+            ApplyTexture(tex, frameKey .. "_over")
+            tex:SetAllPoints(holder.frameTex)
+            bar.over = tex
+        end
         local cut = CreateFrame("Frame", nil, bar)
         cut:SetAllPoints(bar)
         cut:SetFrameLevel(bar:GetFrameLevel() + 4)

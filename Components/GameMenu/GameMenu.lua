@@ -28,7 +28,7 @@ local function Geo()
         if last then g.bottom = (menu.y + menu.h) - (last.y + last.h) end
     end
     if title and title.font then g.title = title.font end
-    g.panelW = g.panelW + 2 * PANEL_PAD
+    g.panelW = (g.panelW + 2 * PANEL_PAD) * (C.Art("menuWide") or 1)
     g.first = g.first + PANEL_PAD
     g.bottom = g.bottom + PANEL_PAD
     if t1 and t1.font then g.text = t1.font end
@@ -108,7 +108,7 @@ local function BuildPanel(f)
             tex:SetTexCoord(l, r, v[1], v[2])
             p.parts[i] = tex
         end
-        p.spriteW = info.w
+        p.spriteW, p.spriteH = info.w, info.h
     end
     p.title = p:CreateFontString(nil, "OVERLAY")
     p.title:SetFontObject(GameFontNormalLarge or GameFontNormal)
@@ -160,7 +160,16 @@ local function Arrange(self)
     end
     local secondFrom = ordered.secondFrom or (#ordered + 1)
 
-    local y = g.first
+    local p = self.panel
+    local ps = g.panelW / (p.spriteW or 458)
+    local rows = #ordered
+    local h = g.first + (rows - 1) * g.step + g.btnH + g.bottom
+    if secondFrom > 1 and secondFrom <= rows then h = h + g.section end
+    if rows == 0 then h = g.panelH end
+    local spare = p.spriteH and math.max(0, p.spriteH * ps - h) / (rows + 1) or 0
+    h = h + spare * (rows + 1)
+
+    local y = g.first + spare
     for i, b in ipairs(ordered) do
         if i == secondFrom and i > 1 then y = y + g.section end
         local s = SkinButton(b)
@@ -169,15 +178,11 @@ local function Arrange(self)
         b:ClearAllPoints()
         b:SetSize(g.btnW * k, g.btnH * k)
         b:SetPoint("TOP", self.panel, "TOP", 0, -y * k)
-        y = y + g.step
+        y = y + g.step + spare
     end
-    local h = (y - g.step + g.btnH) + g.bottom
-    if #ordered == 0 then h = g.panelH end
-    local p = self.panel
     p:SetSize(g.panelW * k, h * k)
     if not InCombatLockdown() then f:SetSize(g.panelW * k, h * k) end
 
-    local ps = g.panelW / (p.spriteW or 458)
     if p.parts[1] then
         local top, bot = CAP_TOP * ps * k, CAP_BOTTOM * ps * k
         local a, m, z = p.parts[1], p.parts[2], p.parts[3]
@@ -186,13 +191,19 @@ local function Arrange(self)
         m:ClearAllPoints(); m:SetPoint("TOPLEFT", a, "BOTTOMLEFT"); m:SetPoint("BOTTOMRIGHT", z, "TOPRIGHT")
     end
     local set = C.FontSettings()
+    local plaque = C.Art("plaque") or PLAQUE
+    local room = plaque.w * ps * k
     pcall(C.SetFont, p.title, g.title, k)
+    p.title:SetWidth(0)
+    local wide = p.title:GetStringWidth()
+    if wide > room then pcall(C.SetFont, p.title, g.title * room / wide, k) end
     p.title:SetAlpha(set.alpha)
     C.Paint(p.title, "title")
     p.title:ClearAllPoints()
-    p.title:SetPoint("CENTER", p, "TOPLEFT", PLAQUE.cx * ps * k, -PLAQUE.cy * ps * k)
-    p.title:SetWidth(PLAQUE.w * ps * k)
+    p.title:SetPoint("CENTER", p, "TOPLEFT", plaque.cx * ps * k, -plaque.cy * ps * k)
+    p.title:SetWidth(room + 4 * k)
     p.title:SetWordWrap(false)
+    p.title:SetJustifyH("CENTER")
 end
 
 local LOGO_GAP = 4

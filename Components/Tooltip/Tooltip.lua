@@ -34,14 +34,13 @@ local function Scale(tt)
     local r = C.Root()
     local a, b = r:GetEffectiveScale(), tt:GetEffectiveScale()
     if not (a and b and b > 0) then return 1 end
-    return a / b
+    return a / b * C.PieceSize("tooltip")
 end
 
 local EDGE, INSET = 18, 5
 local BAR_H, BAR_Y, BAR_ROOM = 3, 2, 4
 local SHADOW_EDGE, SHADOW_OUT = 32, 18
 
-local SkinFile = C.SkinTga
 
 local function BuildFrame(self, tt)
     local shadow = CreateFrame("Frame", nil, tt, "BackdropTemplate")
@@ -324,6 +323,12 @@ M.OnEnable = function(self)
     SkinBar(self)
     ApplyFonts(self)
     C.OnRestyle(function() ApplyFonts(self) end)
+    local size = C.PieceSize("tooltip")
+    C.OnPieceSize("tooltip", function(k)
+        if k == size then return end
+        size = k
+        ApplyFonts(self)
+    end)
 
     local TDP = _G.TooltipDataProcessor
     if TDP and TDP.AddTooltipPostCall and Enum and Enum.TooltipDataType then

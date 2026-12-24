@@ -458,7 +458,7 @@ end
 
 local function Apply(w)
     local p = ns.db.profile
-    if w.layout ~= w.was.layout then p.layout = w.layout end
+    if w.layout ~= w.was.layout then C.ChooseLayout(w.layout) end
     if w.bar ~= w.was.bar then p.barMode = w.bar end
     local ab = Module(FEATURES[4])
     if ab and ab.db and w.comb ~= w.was.comb then ab.db.profile.comb = w.comb end

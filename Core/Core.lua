@@ -60,6 +60,7 @@ local defaults = {
         layout = "classic",
         barMode = "paged",
         moves = {},
+        sizes = {},
     },
 }
 
@@ -347,7 +348,7 @@ ns.SlashCommand = function(self, input)
         end
     elseif cmd == "layout" then
         if arg == "classic" or arg == "split" or arg == "corners" or arg == "plates" then
-            self.db.profile.layout = arg
+            self.Canvas.ChooseLayout(arg)
             self:Print("HUD layout: " .. arg .. ". Type /reload to apply.")
         else
             self:Print("HUD layout: " .. (self.db.profile.layout or "classic") .. ". Use /gui layout classic|split|corners|plates")

@@ -104,8 +104,9 @@ end
 
 local function Place(self)
     local root, a = C.Root(), self.rolls
+    local k = a:GetEffectiveScale() / root:GetEffectiveScale()
     local top, bottom = root:GetTop(), a:GetBottom()
-    local down = top and bottom and top - bottom < (H + GAP) * K * self.RollFit() * MOST
+    local down = top and bottom and top / k - bottom < (H + GAP) * K * self.RollFit() * MOST
     local n, room = 0, MOST
     for _, id in ipairs(order) do if not cards[id].hold then room = room - 1 end end
     for _, id in ipairs(order) do

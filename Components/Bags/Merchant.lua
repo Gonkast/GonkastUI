@@ -86,9 +86,7 @@ local function Price(e)
     return #out > 0 and table.concat(out, "  ") or "Free"
 end
 
-local function Say(text)
-    if UIErrorsFrame then UIErrorsFrame:AddMessage(text, K.RED[1], K.RED[2], K.RED[3]) end
-end
+local Say = ns.WindowKit.Say
 
 local function Buy(b, count)
     local e = b.item

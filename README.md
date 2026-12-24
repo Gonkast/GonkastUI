@@ -2,7 +2,7 @@
 
 Gonkast's complete interface for World of Warcraft Retail (12.1) and WoW Forever (1.60.1): unit frames, nameplates, action bars, cast bars, minimap, quest tracker, buffs and debuffs, chat, bags, bank, merchants, loot, tooltips and micro menu.
 
-Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster) and `hunter` (Hunter Survival), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
+Six skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster), `hunter` (Hunter Survival) and `winter` (Winter Veil), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
 
 ![The options panel: click a piece of the small screen to change it](.github/options.gif)
 
@@ -12,7 +12,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 |---|---|
 | `/gui` or `/gui options` | Opens the options panel: click a piece of the small screen to change it, or search an option by name. It also has a key binding in Options > Keybindings > AddOns, and an entry in the addon compartment by the minimap (click: options, right-click: Edit Mode) |
 | `/gui welcome` | The welcome window: choose the layout, the action bar and the cast bar, turn features on or off, and see the controls with your own keys. It opens on its own the first time; also in Options > Layout |
-| `/gui edit` | Edit Mode: drag the HUD pieces. `/gui edit reset` puts them back in place. Also in Options > Layout |
+| `/gui edit` | Edit Mode: drag the HUD pieces and resize them with the mouse wheel. `/gui edit reset` puts them back in place and size. Also in Options > Layout |
 | `/gui report` | Opens a text to copy when something does not work (see Report a problem) |
 | `/gui status` | Client, secure snippets and the state of each module, with the reason |
 | `/gui on <module>` / `/gui off <module>` | Turns a module on or off (then `/reload`) |
@@ -20,7 +20,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | `/gui reset` | Clears the settings of the current profile (then `/reload`) |
 | `/gui scale 60-120` | Size of the whole HUD in % (90 by default), applied at once. Also in Options > Look > Size & shadows |
 | `/gui font` | Live text style: `outline` or `soft`; font `friz`, `morpheus`, `arial`, `skurri`; color `parchment`, `gold`, `bone`, `white`; `bigger` / `smaller` / `default` (or `+` / `-`); opacity with a number from 30 to 100 (`/gui font 90`); `s` cycles the styles and `p` the colors. `/gui color` does the same |
-| `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster) or `hunter` (Hunter Survival). Also in Options > Look > Skin. Needs `/reload` |
+| `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster), `hunter` (Hunter Survival) or `winter` (Winter Veil). Also in Options > Look > Skin. Needs `/reload` |
 | `/gui layout` | HUD layout: `classic` (target at the top, default), `split` (the right side of your frame is the target), `plates` (your frame follows your character and the target's sits on its nameplate; right-click the frame for the menu, Alt + right-click in combat; shoulder camera that follows the enemy) or `corners` (you at the bottom left, the target mirrored at the top right with its portrait; shoulder camera). Needs `/reload` |
 | `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (three bars of 12), `dynamic` (hold Shift, Ctrl or mouse button 4 or 5 to show another bar; with a controller, hold LT, LB, RT or RB) or `pad` (like `paged`, played with a controller; only with ConsolePort). Needs `/reload` |
 | `/gui radial` | Radial menu shape: `arc` (default, above your bars) or `crown` (a small circle in the center) |
@@ -32,7 +32,7 @@ Five skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf M
 | `/gui explorer` | Explorer Mode (hides the HUD while you explore): `on`, `off`, `show` (everything visible until you reload) or `auto`. What is hidden and what brings it back is set on its `/gui` page. `/gui fade` does the same |
 | `/gui allies` | Friendly nameplates: `name` (class-colored name only) or `bar` (full bar); with no argument it toggles |
 | `/gui camera` | Centered dynamic camera: `on` / `off` (restores your previous camera); with no argument it toggles |
-| `/gui bags` | Opens or closes the bag window (also with B), as a grid or a list (buttons in the footer); `scale <0.6-1.4>` changes its size and `reset` puts it back in place. It does not start if Sorted is enabled |
+| `/gui bags` | Opens or closes the bag window (also with B), all together, by type or as a list (buttons at the top); all together puts the newest items first; `scale <0.6-1.4>` changes its size and `reset` puts it back in place. It does not start if Sorted is enabled |
 
 `/gonkastui` does the same as `/gui`.
 
@@ -74,7 +74,7 @@ You can keep every ConsolePort module enabled. The GonkastUI bar stays and Conso
 - **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it. In Retail, right-click a bank tab to change its name, its icon and what it stores, with a Deposit all button.
 - **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. You can also drag an item to your bags. Show filters by class or specialization. The round button repairs everything; right-click it to repair a single item, or Shift-click to pay with guild funds. What you sell shows beside it and one click gets it back.
 - **Mail**: your letters on the left, the one you are reading on the right. Click a small item to take it without opening the letter, right-click a letter to take everything in it. The medallion takes all mail, except letters you have to pay for. In Send, right-click items in your bags to attach them; your characters, friends and recent names are one click away. Steps aside if Postal or TradeSkillMaster is on.
-- **Character**: your gear in a circle around your character. Turn the mouse wheel over the character to zoom in on the face, drag to rotate. The ring behind fills with your experience, in your class color. Click a piece to see its stats and what else in your bags fits there, with an Equip button; right-click still uses it. Show all lists every attribute. Titles & sets opens the game's own panel. Needs Bags.
+- **Character**: your gear in a circle around your character. Turn the mouse wheel over the character to zoom in on the face, drag to rotate. The ring behind fills with your experience, in your class color. Click a piece to see its stats and what else in your bags fits there, with an Equip button; right-click still uses it. Show all lists every attribute. Hover one of those pieces to see what you gain and lose, or click it to try it on. A green arrow marks a slot with something better in your bags, a small bar shows wear, and a red dot means an empty socket or, at max level, a missing enchant. Titles & sets changes your equipment set or title (so does a click on your name) and opens the game's own panel. Needs Bags. There are three more looks: Classic, a narrow window with your gear in two columns, where clicking a piece opens its details at the side; Honeycomb, a framed hall with your attributes on the left and the chosen piece on the right, and Hexagon ring, with your gear in hexagons around you and a tall card. Choose one in `/gui`, under Map, quests & bags.
 
 Each one can be turned off in `/gui`, Map, quests & bags. Both need the Bags module.
 
@@ -153,7 +153,7 @@ The text has the GonkastUI and game versions, your layout, class and level, the 
 
 If the game feels slow, open the report right when it happens: the *now* numbers are from the last moments before you opened it.
 
-To go back to the game's own interface, disable GonkastUI in the AddOns list. To turn off a single part, use `/gui off <module>` and `/reload`.
+To go back to the game's own interface, disable GonkastUI in the AddOns list. To turn off a single part, open `/gui`, Parts on or off: every part has its checkbox there. `/gui off <module>` and `/reload` does the same.
 
 ## Credits
 

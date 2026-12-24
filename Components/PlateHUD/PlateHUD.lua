@@ -100,7 +100,7 @@ local K = 1
 local function PlaceCast(name, pre, owner)
     local g, e = _G["GonkastUI" .. name], C.Get(pre)
     if not (g and e) then return end
-    g:SetScale(CAST_K)
+    C.Recast(g, function() g:SetScale(CAST_K) end)
     return C.Attach(g, function()
         local o, x, y = owner()
         if not o then return end
@@ -650,8 +650,7 @@ M.OnEnable = function(self)
 
     self.floor = Floor()
 
-    pg:SetScale(K)
-    tg:SetScale(K)
+    for _, g in ipairs({ pg, tg }) do C.Recast(g, function() g:SetScale(K) end) end
     tg:SetClampedToScreen(true)
     tg:SetClampRectInsets(0, 0, -36, 0)
     ReadBody(); ReadShoulder()

@@ -2,7 +2,7 @@
 ## Title: |cfff06018Gonkast|r|cff60c43eUI|r
 ## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, cast bars, bags, chat, radial menu, minimap, quest tracker, tooltips, game menu, character window and 6 skins.
 ## Author: Gonkast
-## Version: 1.6.2
+## Version: 1.6.3
 ## Category: User Interface
 ## IconTexture: Interface\AddOns\GonkastUI\Media\addon_icon.tga
 ## OptionalDeps: Plumber, CombatMode, OpenMapMinimap, Questie

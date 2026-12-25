@@ -16,6 +16,8 @@ local TINT = {
     winter = { 0.72, 0.90, 0.97 },
 }
 
+M.Tint = function() return TINT[C.Skin()] or TINT.walnut end
+
 local SLOTS = {
     { "micro-character",    { "CharacterMicroButton" } },
     { "micro-professions",  { "ProfessionMicroButton", "ProfessionsMicroButton" } },
@@ -115,7 +117,7 @@ local function MakeButton(holder, slot, tex, size)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints(b)
     local key = e.tex:gsub("^icon/", "micro/")
-    local tint = TINT[C.Skin()] or TINT.walnut
+    local tint = M.Tint()
     C.ApplyTexture(b.icon, key)
     b.icon:SetVertexColor(tint[1], tint[2], tint[3])
     b.icon.shadow = C.Shadow(b, b.icon, key)

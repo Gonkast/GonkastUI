@@ -85,6 +85,70 @@ local function Questie()
     return q and q.On() and q or nil
 end
 
+local function Guide()
+    local api = _G.WaypointUIAPI
+    local nav = type(api) == "table" and api.Navigation
+    return type(nav) == "table" and type(nav.NewUserNavigation) == "function" and nav or nil
+end
+
+local function Path()
+    local api = _G.PathlabAPI
+    return type(api) == "table" and type(api.SetGoal) == "function" and type(api.GetGoal) == "function" and api or nil
+end
+
+local route = {}
+
+local function Routed(id)
+    local path = route.id == id and Path()
+    local goal = path and Call(path.GetGoal)
+    return type(goal) == "table" and goal.id == route.goal
+end
+
+local function Flag(id) return "GonkastUI_Quest" .. id end
+
+M.HasSpots = function() return (Guide() or Path()) and Questie() and true or false end
+
+M.Pointed = function(id, task)
+    local nav = Guide()
+    if not (nav or Path()) then return false end
+    if not task and Questie() then return nav and Call(nav.IsUserNavigationFlagged, Flag(id)) == true or Routed(id) end
+    return C_SuperTrack ~= nil and Call(C_SuperTrack.GetSuperTrackedQuestID) == id
+end
+
+M.CanPoint = function(task)
+    local q = not task and Questie()
+    if q and q.CanPoint() then return "TomTom arrow" end
+    if not (q or C_SuperTrack) then return end
+    return Guide() and "waypoint" or Path() and "route" or nil
+end
+
+M.Point = function(id, title, task)
+    local q = not task and Questie()
+    if q and q.CanPoint() then return q.Point(id) end
+    local nav, path = Guide(), Path()
+    if not (nav or path) then return false end
+    local on = M.Pointed(id, task)
+    if not q then
+        if C_SuperTrack then Call(C_SuperTrack.SetSuperTrackedQuestID, on and 0 or id) end
+        return true
+    end
+    if on then
+        local mine = Routed(id)
+        if nav and Call(nav.IsUserNavigationFlagged, Flag(id)) then Call(nav.ClearUserNavigation, nil, true) end
+        if mine then Call(path.ClearGoal, route.goal) end
+        route.id, route.goal = nil, nil
+        return true
+    end
+    local map, x, y, name = q.Spot(id)
+    local set = map and nav and Call(nav.NewUserNavigation, { name = name or title, mapID = map, x = x, y = y, flags = Flag(id) })
+    if map and path then
+        local went, goal = Call(path.SetGoal, map, x / 100, y / 100, name or title)
+        if went then set, route.id, route.goal = true, id, goal end
+    end
+    if not set and UIErrorsFrame then UIErrorsFrame:AddMessage("No waypoint for this quest", 1, 0.82, 0) end
+    return set and true or false
+end
+
 local function QuestTimer(id)
     timers = timers or Call(C_QuestLog.GetQuestTimers) or NOOP
     for _, t in ipairs(timers) do
@@ -525,8 +589,8 @@ local function OnRowClick(btn, mouse)
     local q = not e.task and Questie()
     if IsShiftKeyDown() then
         Call(e.task and C_QuestLog.RemoveWorldQuestWatch or C_QuestLog.RemoveQuestWatch, e.id)
-    elseif q and IsControlKeyDown() and q.CanPoint() then
-        q.Point(e.id)
+    elseif IsControlKeyDown() and M.CanPoint(e.task) then
+        M.Point(e.id, e.title, e.task)
     elseif mouse == "RightButton" then
         if q and q.Menu(e.id) then
             GameTooltip:Hide()
@@ -582,9 +646,10 @@ local function OnRowEnter(btn)
     end
     GameTooltip:AddLine(" ")
     local q = not e.task and Questie()
-    GameTooltip:AddLine(q and "Click: show on map  -  Right-click: Questie menu  -  " .. (q.CanPoint() and "Ctrl+click: TomTom arrow  -  " or "")
-        .. "Shift+click: untrack  -  Wheel: next quests"
-        or "Click: open quest  -  Right-click: focus  -  Shift+click: untrack  -  Wheel: next quests", 0.6, 0.6, 0.6, true)
+    local point = M.CanPoint(e.task)
+    GameTooltip:AddLine((q and "Click: show on map  -  Right-click: Questie menu  -  " or "Click: open quest  -  Right-click: focus  -  ")
+        .. (point and "Ctrl+click: " .. (point ~= "TomTom arrow" and M.Pointed(e.id, e.task) and "clear " .. point or point) .. "  -  " or "")
+        .. "Shift+click: untrack  -  Wheel: next quests", 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
 end
 

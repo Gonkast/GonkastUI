@@ -157,6 +157,10 @@ local function Menu(owner, q)
             local on = C_SuperTrack.GetSuperTrackedQuestID() == q.id
             root:CreateButton(on and "Clear focus" or "Focus", function() C_SuperTrack.SetSuperTrackedQuestID(on and 0 or q.id) end)
         end
+        local guide = ns:GetModule("Tracker", true)
+        if guide and guide.HasSpots and guide.HasSpots() then
+            root:CreateButton(guide.Pointed(q.id) and "Clear waypoint" or "Set waypoint", function() guide.Point(q.id, q.title) end)
+        end
         root:CreateButton("Share", function() Share(q.id) end):SetEnabled(CanShare(q.id))
         root:CreateButton("Abandon", function() Abandon(q.id) end):SetEnabled(CanAbandon(q.id))
     end)

@@ -8,6 +8,8 @@ M.defaults = { profile = {} }
 local C = ns.Canvas
 local MASK = "Interface\\AddOns\\" .. addonName .. "\\Media\\Masks\\circle"
 local MAP_BLEED = 8
+local ABOVE_ROUTE = 9000
+local NOTE_GAP, NOTE_TRIES = 3, 30
 
 local function MapBox()
     local e = C.Get("minimap-map")
@@ -88,6 +90,35 @@ local function UpdateStats(self)
     if self.ms then
         local _, _, home, world = GetNetStats()
         self.ms:SetFormattedText("%d MS", math.max(home or 0, world or 0))
+    end
+end
+
+local function OnMap(f)
+    if f:IsForbidden() or f:GetName() or f:GetNumPoints() ~= 1 or not f:IsMovable() then return false end
+    local point, rel, to = f:GetPoint(1)
+    return rel == Minimap and (point == "TOP" and to == "BOTTOM" or point == "BOTTOM" and to == "TOP")
+end
+
+local function SeatNote(self, f)
+    if self.seating or not OnMap(f) then return end
+    self.seating = true
+    f:ClearAllPoints()
+    f:SetPoint("TOP", self.zone, "BOTTOM", 0, -NOTE_GAP)
+    self.seating = false
+end
+
+local function FindNote(self)
+    if self.note or not (_G.PathlabAPI and self.zone) then return end
+    self.noteTries = (self.noteTries or 0) + 1
+    if self.noteTries > NOTE_TRIES then return end
+    for _, f in ipairs({ UIParent:GetChildren() }) do
+        local ok, found = pcall(OnMap, f)
+        if ok and found then
+            self.note = f
+            hooksecurefunc(f, "SetPoint", function() SeatNote(self, f) end)
+            SeatNote(self, f)
+            return
+        end
     end
 end
 
@@ -505,7 +536,7 @@ M.OnEnable = function(self)
     local deco = CreateFrame("Frame", nil, g)
     deco:SetAllPoints(g)
     deco:SetFrameStrata("LOW")
-    deco:SetFrameLevel(g:GetFrameLevel() + 7)
+    deco:SetFrameLevel(_G.PathlabAPI and ABOVE_ROUTE or g:GetFrameLevel() + 7)
     deco.canvasX, deco.canvasY = 0, 0
     self.deco = deco
     local ring = C.Get("minimap-ring")
@@ -558,7 +589,7 @@ M.OnEnable = function(self)
     SetupDrawer(self)
     if self.OpenMapReady then self.OpenMapReady() end
     C.OnRestyle(function() UpdateZone(self) end)
-    C_Timer.NewTicker(1, function() UpdateStats(self) end)
+    C_Timer.NewTicker(1, function() UpdateStats(self) FindNote(self) end)
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA",

@@ -29,6 +29,7 @@ local PIECES = {
 local ROWS = { { "GonkastUIPartyFrame", 4 }, { "GonkastUIBossFrame", 5 }, { "GonkastUIArenaFrame", 5 }, { "GonkastUIRaidGroup", 8 } }
 local IN, OUT, LENGTH, PACE = 0.35, 0.6, 30, 45
 local CLEAR, STEP = 0.25, 0.05
+local SWEEP, MIDWAY = 0.7, 0.4
 local LINGER, CUT = 1, 2000
 local SHOW, CENTERED = 30, 10
 local READ, GLANCE, SHORTEST = 20, 1.5, 2.5
@@ -75,7 +76,13 @@ local function Tick(f, dt)
     end
     if f.typing then
         f.at = f.at + math.min(dt, STEP) * f.pace
-        if not f.text:SetAlphaGradient(f.at, LENGTH) then f.typing = false end
+        local at = f.at
+        if f.sweep then
+            f.sweep = math.min(1, f.sweep + math.min(dt, STEP) / SWEEP)
+            at = math.min(at, f.long) * (1 - (1 - f.sweep) ^ 3)
+            if f.sweep == 1 then f.sweep = nil end
+        end
+        if not f.text:SetAlphaGradient(at, LENGTH) and not f.sweep then f.typing = false end
     end
     if f.left then
         f.left = f.left - dt
@@ -151,7 +158,7 @@ local function Say(f, name, text, o)
     end
     fs:SetText(text)
     f.box:SetSize(math.min(WIDTH, Measure(fs, "GetWrappedWidth") or WIDTH), Measure(fs, "GetStringHeight") or fs:GetHeight())
-    f.at, f.pace, f.left, f.leaving = 0, o.pace or PACE, o.stay, nil
+    f.at, f.pace, f.left, f.leaving, f.sweep = 0, o.pace or PACE, o.stay, nil, nil
     f.typing = fs.SetAlphaGradient ~= nil
     f:SetAlpha(1)
     f.shade:SetAlpha(DIM * f.v)
@@ -222,7 +229,15 @@ local function Tell(self, line, elapsed, spot)
     Say(self.npc, line.first and line.speaker or nil, line.shown,
         { pace = strlenutf8(line.shown) / line.seconds + 10, color = line.narrate and C.Color("muted") or nil })
     self.npc.at = elapsed * self.npc.pace
-    if self.npc.typing then self.npc.text:SetAlphaGradient(self.npc.at, LENGTH) end
+    local late = jump and elapsed > MIDWAY
+    if late then
+        local s = self.seat
+        self.go = { x = s.x, y = s.y, side = s.side, far = true, back = true, t = 0, v = 0 }
+        self.npc.box:SetAlpha(0)
+        self.npc.sweep = self.npc.typing and 0 or nil
+        self.npc.long = strlenutf8(line.shown) + LENGTH
+    end
+    if self.npc.typing then self.npc.text:SetAlphaGradient(late and 0 or self.npc.at, LENGTH) end
     return true
 end
 

@@ -93,6 +93,18 @@ Q.Point = function(id)
     return Q.CanPoint() and Run(Mod("TrackerUtils").SetQuestTomTomTarget, id) and true or false
 end
 
+Q.Spot = function(id)
+    local quest = Q.On() and Quest(id)
+    local caps = quest and Run(Mod("TrackerMapEligibility").GetCapabilities, quest)
+    if not (caps and caps.canNavigateQuest) then return end
+    local spawn, zone, name = Run(Mod("DistanceUtils").GetNearestSpawnForQuest, quest)
+    if type(spawn) ~= "table" then return end
+    local zones = Mod("ZoneDB")
+    local map, x, y = Run(zones.GetUiMapIdByAreaId, zones, zone), spawn[1], spawn[2]
+    if not (map and type(x) == "number" and type(y) == "number" and x > 0 and y > 0) then return end
+    return map, x, y, name
+end
+
 Q.Menu = function(id)
     if not Q.On() then return false end
     local quest, menus = Quest(id), Mod("TrackerMenu")

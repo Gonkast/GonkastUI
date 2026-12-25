@@ -145,6 +145,7 @@ With Questie on, the GonkastUI tracker shows every quest Questie tracks, with it
 - Click a quest to see it on the map, with Questie's icons.
 - Right-click opens Questie's menu: focus, show on map, share, link, untrack, abandon and more.
 - With TomTom, Ctrl-click points its arrow there.
+- With Waypoint UI or Pathlab, Ctrl-click sets the destination there, and again removes it. On Forever this needs Questie, which also adds *Set waypoint* to the map's quest menu.
 
 In `/gui`, Minimap & quests, Quest tracker, you can turn this off or put the nearest quests first. The same page has a *Background* slider: a soft shade behind your quests, with or without Questie.
 

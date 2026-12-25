@@ -283,8 +283,8 @@ local function Bar(parent, w, h)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(b)
     hl:SetColorTexture(0.85, 0.90, 1, 0.08)
-    b.name = K.Text(b, 13, "text")
-    b.sub = K.Text(b, 12, "sub")
+    b.name = C.Names(K.Text(b, 13, "text"))
+    b.sub = C.Names(K.Text(b, 12, "sub"))
     return b
 end
 
@@ -965,7 +965,7 @@ local function BuildLetter()
     local b = CreateFrame("Frame", nil, L.panel)
     b:SetAllPoints(L.panel)
     L.body = b
-    L.from = K.Text(b, 15, "title")
+    L.from = C.Names(K.Text(b, 15, "title"))
     L.from:SetPoint("TOPLEFT", b, "TOPLEFT", 10, -10)
     L.left = K.Text(b, 12, "sub", "RIGHT")
     L.left:SetPoint("TOPRIGHT", b, "TOPRIGHT", -10, -12)

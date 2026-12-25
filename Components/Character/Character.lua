@@ -41,6 +41,7 @@ local Y = { sums = 84, piece = 172, facts = 240, bags = 334, alts = 358, foot = 
 local slots, order, held, hooked, bag, alts = {}, {}, {}, {}, {}, {}
 local picked, page, full, native = nil, 0, false, false
 local Refresh, Queue
+local above = 0
 
 local function Click() PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856) end
 
@@ -69,7 +70,7 @@ local function Borrow(f, over, grow)
         f:SetIgnoreParentScale(true)
         f:SetScale(V:GetEffectiveScale())
         f:SetFrameStrata(V:GetFrameStrata())
-        f:SetFrameLevel(V:GetFrameLevel() + LEVEL)
+        f:SetFrameLevel(V:GetFrameLevel() + LEVEL + above)
         f:SetAlpha(0)
         f:ClearAllPoints()
         f:SetPoint("CENTER", over, "CENTER")
@@ -79,7 +80,7 @@ local function Borrow(f, over, grow)
 end
 
 local function OnTop()
-    local level, strata = V:GetFrameLevel() + LEVEL, V:GetFrameStrata()
+    local level, strata = V:GetFrameLevel() + LEVEL + above, V:GetFrameStrata()
     for f, h in pairs(held) do
         if f:GetFrameLevel() ~= level or f:GetFrameStrata() ~= strata then h.place() end
     end
@@ -237,10 +238,81 @@ local function Pick(id)
     Refresh()
 end
 
-local function Free(s)
-    local wait = CursorHasItem and CursorHasItem() or SpellIsTargeting and SpellIsTargeting()
-        or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()
+local function Aiming()
+    return SpellIsTargeting and SpellIsTargeting() or SpellCanTargetItem and SpellCanTargetItem()
+        or SpellCanTargetItemID and SpellCanTargetItemID()
+        or C_Spell and C_Spell.TargetSpellIsEnchanting and C_Spell.TargetSpellIsEnchanting()
+end
+
+local function Free()
+    local wait = CursorHasItem and CursorHasItem() or Aiming() or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()
     return not wait
+end
+
+local helper
+local function Unhelp()
+    if helper and helper.slot and not InCombatLockdown() then
+        helper.slot = nil
+        helper:Hide()
+    end
+end
+
+local function BuildHelper()
+    helper = CreateFrame("Button", "GonkastUIItemTarget", UIParent, "SecureActionButtonTemplate")
+    helper:Hide()
+    helper:RegisterForClicks("LeftButtonUp")
+    helper:SetAttribute("useOnKeyDown", false)
+    helper:SetMouseClickEnabled(true)
+    helper:SetMouseMotionEnabled(false)
+    helper:SetPassThroughButtons("RightButton")
+    if Pad then Pad.Ignore(helper) end
+    helper:RegisterEvent("PLAYER_REGEN_DISABLED")
+    helper:SetScript("OnEvent", Unhelp)
+end
+
+local function Help(s)
+    if InCombatLockdown() then return end
+    local item = SpellCanTargetItem and SpellCanTargetItem() or SpellCanTargetItemID and SpellCanTargetItemID()
+    local left, bottom = s and s:GetLeft(), s and s:GetBottom()
+    if not (item and left and bottom and s.id > 0) then return Unhelp() end
+    if not helper then BuildHelper() end
+    if helper.slot == s.id then return end
+    helper.slot = s.id
+    helper:SetAttribute("target-slot", s.id)
+    helper:SetScale(s:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    helper:SetFrameStrata(V:GetFrameStrata())
+    helper:SetFrameLevel(V:GetFrameLevel() + LEVEL + 60)
+    helper:SetSize(s:GetWidth(), s:GetHeight())
+    helper:ClearAllPoints()
+    helper:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+    helper:Show()
+end
+
+local pointed
+local function Point(aiming)
+    local at
+    if aiming and SetCursorHoveredItem and ItemLocation then
+        for _, s in ipairs(order) do
+            if s:IsShown() and s:IsMouseOver() then at = s.id break end
+        end
+    end
+    Help(at and GetInventoryItemID("player", at) and slots[at] or nil)
+    if at and GetInventoryItemID("player", at) then
+        pcall(SetCursorHoveredItem, ItemLocation:CreateFromEquipmentSlot(at))
+    elseif pointed and ClearCursorHoveredItem then
+        ClearCursorHoveredItem()
+    end
+    pointed = at
+end
+
+local function Yield()
+    local free, aiming = Free(), Aiming() and true or false
+    above = aiming and 30 or 0
+    Point(aiming)
+    for _, s in ipairs(order) do
+        local want = free and s:IsShown()
+        if s.over:IsShown() ~= want then s.over:SetShown(want) end
+    end
 end
 
 local function Kick(s, v)
@@ -929,12 +1001,8 @@ local function Build()
     end
     V:SetScript("OnUpdate", function(_, el)
         Animate(el)
+        Yield()
         OnTop()
-        local free = Free()
-        if free ~= V.loose then
-            V.loose = free
-            for _, s in ipairs(order) do s.over:SetShown(free and s:IsShown()) end
-        end
     end)
 end
 
@@ -943,7 +1011,6 @@ local function Low()
     for _, s in ipairs(V.low) do
         local shown = s.real:IsShown()
         s:SetShown(shown)
-        s.over:SetShown(shown)
         if shown then n = n + 1 end
     end
     if hall then
@@ -984,6 +1051,7 @@ local function Open()
     V:Show()
     V:Raise()
     Low()
+    Yield()
     for _, s in ipairs(order) do
         if s:IsShown() then Borrow(s.real, s) if Pad then Pad.Twin[s.real] = s.over end end
     end
@@ -1030,6 +1098,7 @@ local function Ready()
             GiveBack()
             Shrink(false)
         end
+        Unhelp()
         NoTip()
     end)
     CharacterFrame:HookScript("OnHide", function() native = false end)

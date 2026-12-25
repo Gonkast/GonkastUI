@@ -80,7 +80,14 @@ local function RowLeave(btn)
         Star(row, over)
     end
     GameTooltip:Hide()
-    if ResetCursor then ResetCursor() end
+    if ClearCursorHoveredItem then ClearCursorHoveredItem() end
+    if ResetCursor and not (SpellIsTargeting and SpellIsTargeting()) then ResetCursor() end
+end
+
+local function Point(it)
+    if not (it and it.bag and it.slot and SetCursorHoveredItem and ItemLocation) then return end
+    local at = ItemLocation:CreateFromBagAndSlot(it.bag, it.slot)
+    if at and at:IsValid() then SetCursorHoveredItem(at) end
 end
 
 local function PadFollow(btn)
@@ -116,6 +123,7 @@ local function RowEnter(btn)
         for _, w in ipairs(it.where) do Call(C_NewItems.RemoveNewItem, w[1], w[2]) end
     end
     RowTooltip(btn)
+    pcall(Point, it)
 end
 
 local function StarEnter(star)

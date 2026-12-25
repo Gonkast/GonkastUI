@@ -297,17 +297,67 @@ C.SetFont = function(obj, size, k)
     return px
 end
 
+local ALPHABETS = { "roman", "korean", "simplifiedchinese", "traditionalchinese", "russian" }
+local families = {}
+
+local function GameFont(alphabet)
+    local font = _G.ChatFontNormal
+    local part = font and font.GetFontObjectForAlphabet and font:GetFontObjectForAlphabet(alphabet)
+    return part and (part:GetFont()) or nil
+end
+
+local function Family(path, px, flags)
+    local key = ("%s %.1f %s"):format(path, px, flags)
+    if families[key] ~= nil then return families[key] end
+    local made = false
+    if CreateFontFamily and GameFont("simplifiedchinese") then
+        local parts = {}
+        for i, alphabet in ipairs(ALPHABETS) do
+            parts[i] = { alphabet = alphabet, file = i > 1 and GameFont(alphabet) or path, height = px, flags = flags }
+        end
+        families.count = (families.count or 0) + 1
+        local ok, font = pcall(CreateFontFamily, Addon .. "Names" .. families.count, parts)
+        made = ok and font or false
+    end
+    families[key] = made
+    return made
+end
+
+local function EveryAlphabet(fs, px)
+    local set = C.FontSettings()
+    local style = C.FontStyles[set.style]
+    local font = Family(C.FontFaces[set.face].path, px, style.flags)
+    if not font then return end
+    local h, v = fs:GetJustifyH(), fs:GetJustifyV()
+    local r, g, b, a = fs:GetTextColor()
+    fs:SetFontObject(font)
+    fs:SetJustifyH(h)
+    fs:SetJustifyV(v)
+    fs:SetTextColor(r, g, b, a)
+    fs:SetShadowColor(0, 0, 0, style.shadow > 0 and 1 or 0)
+    fs:SetShadowOffset(style.shadow, -style.shadow)
+end
+
 local function ApplyStyle(fs, info)
     pcall(function()
-        C.SetFont(fs, info.size, info.k)
+        local px = C.SetFont(fs, info.size, info.k)
+        if info.names then pcall(EveryAlphabet, fs, px) end
         fs:SetAlpha(C.FontSettings().alpha * (C.TextSize(info.size) <= C.TEXT.small and SMALL_ALPHA or 1))
     end)
 end
 
 C.StyleText = function(fs, size)
     if not fs then return end
-    local info = { size = size }
+    local info = { size = size, names = styled[fs] and styled[fs].names }
     styled[fs] = info
+    ApplyStyle(fs, info)
+    return fs
+end
+
+C.Names = function(fs)
+    local info = fs and styled[fs]
+    if not info or info.names then return fs end
+    info.names = true
     ApplyStyle(fs, info)
     return fs
 end
@@ -964,6 +1014,7 @@ C.Text = function(parent, name, layer)
     fs:SetPoint("TOPLEFT", parent, "TOPLEFT", e.x - px, -(e.y - py + (e.font or 12) * 0.1))
     if e.w and e.w > 0 then fs:SetWidth(e.w) end
     if e.text then fs:SetText(e.text) end
+    if name:find("%-name") then C.Names(fs) end
     return fs
 end
 

@@ -17,8 +17,7 @@ local BESIDE, ROOM, AIR, TALL = 0.135, 0.06, 10, 150
 local HEADS, STEPS = { 0.28, 0.4, 0.17 }, { 0, 0.07, -0.08, -0.16 }
 local LENS, BODY, RIDER = 0.889, 0.6, 1.2
 local PANELS = {
-    "DUIQuestFrame", "DUIBookFrame", "GossipFrame", "QuestFrame", "ItemTextFrame", "GonkastUITargetFrame",
-    "GonkastUIBagFrame", "CharacterFrame", "PlayerSpellsFrame", "SpellBookFrame", "WorldMapFrame", "MerchantFrame", "MailFrame",
+    "DUIQuestFrame", "DUIBookFrame", "GossipFrame", "QuestFrame", "ItemTextFrame", "StackSplitFrame", "SettingsPanel", "CharacterFrame", "PlayerSpellsFrame", "SpellBookFrame", "WorldMapFrame", "MerchantFrame", "MailFrame",
     "BankFrame", "AuctionHouseFrame", "ProfessionsFrame", "TradeSkillFrame", "FriendsFrame", "PVEFrame", "CollectionsJournal",
     "ClassTrainerFrame", "TradeFrame", "QuestLogFrame",
 }
@@ -32,6 +31,7 @@ local CLEAR, STEP = 0.25, 0.05
 local SWEEP, MIDWAY = 0.7, 0.4
 local LINGER, CUT = 1, 2000
 local CATCH = 3
+local GLIMPSE = 0.2
 local PAGES = { "DUIQuestFrame", "DUIBookFrame", "GossipFrame", "QuestFrame", "ItemTextFrame" }
 local DUCK, RISE, REST = 0.12, 0.35, 0.25
 local seen = 0
@@ -426,16 +426,25 @@ local function BuildBirdy(self)
     self:ApplyBirdy()
 end
 
+local function LetRight(self)
+    local box = self.joined and not self.rightClear and self.npc.box
+    if not (box and box.SetPassThroughButtons) or InCombatLockdown() then return end
+    self.rightClear = true
+    pcall(box.SetPassThroughButtons, box, "RightButton")
+end
+
+EVENTS.PLAYER_REGEN_ENABLED = LetRight
+
 local function Join(self)
     if self.joined then return end
     self.joined = true
-    if self.npc.box.SetPassThroughButtons then pcall(self.npc.box.SetPassThroughButtons, self.npc.box, "RightButton") end
+    LetRight(self)
     self.npc.box:SetScript("OnClick", function()
         if not self.told or self.testing then return end
         if self.told == "guest" then return self.PauseGuest() end
         if Narrator().TogglePause then Narrator().TogglePause() else Narrator().Stop() end
     end)
-    self.npc:HookScript("OnUpdate", function(_, dt) self:Glide(dt) end)
+    self.npc:HookScript("OnUpdate", function(_, dt) self:Glide(dt); self:Dodge(dt) end)
     self.npc:HookScript("OnHide", function()
         self.spot = nil
         self:Seat(true)
@@ -528,6 +537,9 @@ end
 local function Obstacles(root, hud)
     local list = {}
     for _, n in ipairs(PANELS) do Block(list, _G[n], root) end
+    for _, f in ipairs(ns.WindowKit and ns.WindowKit.windows or {}) do Block(list, f, root) end
+    list.open = #list > 0
+    Block(list, _G.GonkastUITargetFrame, root)
     if not hud then return list end
     for _, n in ipairs(PIECES) do Block(list, _G[n], root) end
     for _, set in ipairs(ROWS) do
@@ -563,6 +575,7 @@ local function Places(self, root, list)
     for _, side in ipairs({ first, second }) do
         for _, at in ipairs(HEADS) do side(at) end
     end
+    if list.open then Add(MID, top + h * 0.05, false) end
     Corner()
     Add(MID + edge, top + UNDER_TARGET, "TOPRIGHT")
     Add(MID, top + h * 0.05, false)
@@ -601,7 +614,7 @@ local function Target(self)
     local places, list, kind
     if spot.side then
         list = Obstacles(root, true)
-        places, kind = Places(self, root, list), spot.window and "page" or "walk"
+        places, kind = Places(self, root, list), (spot.window and "page" or "walk") .. (list.open and " busy" or "")
     else
         local fader = ns:GetModule("Fader", true)
         list = Obstacles(root, not (fader and fader:IsEnabled()) or InCombatLockdown())
@@ -633,6 +646,15 @@ M.Seat = function(self, jump)
     if not g and Near(from, x, y, 1) then return end
     local far = not Near(from, x, y, FAR) or from.side ~= side
     self.go = { x0 = from.x, y0 = from.y, x = x, y = y, side = side, t = 0, far = far, v = box:GetAlpha() }
+end
+
+M.Dodge = function(self, dt)
+    self.look = (self.look or 0) + dt
+    if self.look < GLIMPSE then return end
+    self.look = 0
+    if not (self.spot and self.seat) or self.go or self.testing or self.npc.leaving then return end
+    local list = Obstacles(C.Root(), false)
+    if list.open and Covered(self, self.seat, list) > 0 then self:Seat() end
 end
 
 M.Glide = function(self, dt)
@@ -708,6 +730,25 @@ M.Test = function(self, on)
     end
 end
 
+local function PadMarks()
+    local f, db = _G.DUIQuestFrame, _G.DialogueUI_DB
+    local pad = type(db) == "table" and db.InputDevice and db.InputDevice ~= 1
+    local shown = (not pad or ns.Pad.InUse()) and 1 or 0
+    local accept = f.AcceptButton
+    for _, mark in ipairs({ f.GamePadFocusIndicator or false, accept and accept.HotkeyFrame or false }) do
+        if mark then mark:SetAlpha(shown) end
+    end
+end
+
+local function WatchMarks()
+    local f = _G.DUIQuestFrame
+    if not (ns.Pad and f and f.GamePadFocusIndicator) then return end
+    hooksecurefunc(f.GamePadFocusIndicator, "Show", PadMarks)
+    if f.AcquireAcceptButton then hooksecurefunc(f, "AcquireAcceptButton", PadMarks) end
+    ns.Pad.WatchDevice({}, PadMarks)
+    PadMarks()
+end
+
 M.OnEnable = function(self)
     self.npc = Build("GonkastUITalk", "DialogueGroup", "BOTTOM", "talk")
     self.npc.yields = true
@@ -721,6 +762,7 @@ M.OnEnable = function(self)
     self:Fit()
     if self.birdy and self.StartStories then self:StartStories() end
     self:JoinNarrator()
+    WatchMarks()
     local ev = CreateFrame("Frame")
     for e in pairs(EVENTS) do pcall(ev.RegisterEvent, ev, e) end
     ev:SetScript("OnEvent", function(_, event) EVENTS[event](self) end)

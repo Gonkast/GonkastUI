@@ -291,6 +291,7 @@ P.OpenStage = function()
     V.zoom, V.zoomWant = 0, 0
     if V.flat then V.stand:SetAlpha(1) end
     V.tight = false
+    V.model.turn = 0
     P.Dress()
 end
 
@@ -318,6 +319,7 @@ P.BuildModel = function()
     end)
     local function Settle()
         V.cam, V.step = nil, nil
+        m:SetFacing(m.turn)
         Zoom(V.zoom)
     end
     m:SetScript("OnModelLoaded", function()

@@ -250,6 +250,7 @@ end
 
 local function Stock()
     if not B.F or InCombatLockdown() then return end
+    B.LetThrough()
     for _, bag in ipairs(BagList()) do
         for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
             ItemButton("list", bag, slot)
@@ -278,6 +279,16 @@ local function Attach(row, e)
     b:Show()
 end
 
+local mute = {}
+
+local function LetThrough()
+    if InCombatLockdown() then return end
+    for star in pairs(mute) do
+        mute[star] = nil
+        pcall(star.SetPassThroughButtons, star, "RightButton")
+    end
+end
+
 local function MakeStar(row, w, h, size)
     local star = CreateFrame("Button", nil, row)
     star:SetSize(w, h)
@@ -289,7 +300,10 @@ local function MakeStar(row, w, h, size)
     star:SetScript("OnClick", StarClick)
     star:SetScript("OnEnter", StarEnter)
     star:SetScript("OnLeave", RowLeave)
-    if star.SetPassThroughButtons and not InCombatLockdown() then pcall(star.SetPassThroughButtons, star, "RightButton") end
+    if star.SetPassThroughButtons then
+        mute[star] = true
+        LetThrough()
+    end
     star:EnableMouseWheel(true)
     star:SetScript("OnMouseWheel", Scroll)
     star:Hide()
@@ -537,6 +551,6 @@ end
 for name, v in pairs({
     LIST_W = LIST_W, ROW_H = ROW_H, COL = COL, FRAME = FRAME, WHITE = WHITE, GOLD = GOLD,
     AtMerchant = AtMerchant, TipBeside = TipBeside, Scroll = Scroll, Stock = Stock, Detach = Detach,
-    MakeRow = MakeRow, MakeCell = MakeCell, Each = Each, Cooldown = Cooldown, Lock = Lock, Width = Width,
+    LetThrough = LetThrough, MakeRow = MakeRow, MakeCell = MakeCell, Each = Each, Cooldown = Cooldown, Lock = Lock, Width = Width,
     FillRow = FillRow, FillCell = FillCell,
 }) do B[name] = v end

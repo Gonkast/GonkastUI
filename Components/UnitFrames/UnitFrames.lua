@@ -540,7 +540,12 @@ local function InSight()
     return not ok or API.IsSecret(v) or v and true or false
 end
 
-PaintPortrait = function(p, unit)
+local function Loaded(m)
+    local ok, id = pcall(m.GetModelFileID, m)
+    return not ok or API.IsSecret(id) or API.IsSafeNumber(id) and id > 0
+end
+
+PaintPortrait = function(p, unit, again)
     local m = p.model
     if unit == "target" and not UnitExists("target") then
         if p.corner then return end
@@ -555,23 +560,23 @@ PaintPortrait = function(p, unit)
     end
     HookModelShow(p)
     HookModelLoaded(p)
-    if p.corner and unit == "target" and not p.__gonkRetry then
-        p.__gonkRetry = true
-        C_Timer.After(0.05, function()
-            local ok, id = pcall(m.GetModelFileID, m)
-            local loaded = ok and API.IsSafeNumber(id) and id > 0
-            if not loaded and m:IsVisible() and UnitExists("target") then PaintPortrait(p, "target") end
-            p.__gonkRetry = nil
-        end)
-        C_Timer.After(0.6, function()
-            if not (p.portrait2D and m:IsShown() and UnitExists("target") and p.portraitUnit == "target") then return end
-            local ok, id = pcall(m.GetModelFileID, m)
-            if ok and not API.IsSecret(id) and (id == nil or id == 0) then
+    if not again then
+        local ask = (p.asked or 0) + 1
+        p.asked = ask
+        if unit == "target" then
+            local function Missing()
+                return p.asked == ask and p.portraitUnit == "target" and m:IsVisible() and UnitExists("target") and not Loaded(m)
+            end
+            C_Timer.After(0.05, function()
+                if Missing() then PaintPortrait(p, "target", true) end
+            end)
+            C_Timer.After(0.6, function()
+                if not (p.portrait2D and Missing()) then return end
                 m:Hide()
                 p.portrait2D:Show()
                 pcall(SetPortraitTexture, p.portrait2D, "target", true)
-            end
-        end)
+            end)
+        end
     end
     m:ClearModel()
     local flat = p.portrait2D

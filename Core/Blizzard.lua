@@ -42,10 +42,61 @@ local function CastBar(frame)
     end
 end
 
+local COMPACT, DEPTH = { "^CompactRaid", "^CompactParty" }, 4
+local followed = setmetatable({}, { __mode = "k" })
+
+local function Follow(region)
+    if region.IsIgnoringParentAlpha and region:IsIgnoringParentAlpha() then region:SetIgnoreParentAlpha(false) end
+end
+
+local function FollowAll(frame, depth)
+    if frame.IsForbidden and frame:IsForbidden() then return end
+    if frame.GetRegions then
+        for _, region in ipairs({ frame:GetRegions() }) do Follow(region) end
+    end
+    if depth >= DEPTH or not frame.GetChildren then return end
+    for _, child in ipairs({ frame:GetChildren() }) do
+        if not (child.IsForbidden and child:IsForbidden()) then
+            Follow(child)
+            FollowAll(child, depth + 1)
+        end
+    end
+end
+
+local function Compact(frame)
+    local name = frame.GetName and frame:GetName()
+    if type(name) ~= "string" then return false end
+    for _, start in ipairs(COMPACT) do
+        if name:find(start) then return true end
+    end
+    return false
+end
+
+local function FollowNew(frame)
+    if type(frame) ~= "table" or followed[frame] or frame.IsForbidden and frame:IsForbidden() then return end
+    if not Compact(frame) then return end
+    local up = frame:GetParent()
+    for _ = 1, DEPTH do
+        if not up then return end
+        if up.__gonkHidden then
+            followed[frame] = true
+            pcall(FollowAll, frame, 1)
+            return
+        end
+        up = up:GetParent()
+    end
+end
+
+if _G.CompactUnitFrame_SetUpFrame then hooksecurefunc("CompactUnitFrame_SetUpFrame", FollowNew) end
+
 local function Alpha(frame)
     if not frame then return end
     frame.__gonkHidden = true
     frame:SetAlpha(0)
+    if not followed[frame] and Compact(frame) then
+        followed[frame] = true
+        pcall(FollowAll, frame, 0)
+    end
     if frame.EnableMouse and not InCombatLockdown() then pcall(frame.EnableMouse, frame, false) end
     HookAlpha(frame)
 end

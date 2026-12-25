@@ -105,9 +105,15 @@ If you use Plumber and its Loot Window is on, GonkastUI leaves the loot to it. C
 
 To place them, use Show & move in `/gui`, Loot & dialogue (or `/gui test dialogue`) and drag each text; right-click puts it back. `/gui edit` moves them too. The size, and which window to use (GonkastUI, Plumber's Talking Head or the game's own), are on the same page.
 
-## Conversations (DialogueUI)
+## Conversations and books
 
-While a DialogueUI window is open, the camera moves in, tilts towards the NPC and frames the scene in the free side of the screen, then returns to where it was. If the window is on the right, the minimap corner hides until you close it. It steps aside while mounted, in first person, and when DialogueUI's own Camera Movement is on. Turn it off in the options, under Camera.
+While you talk to an NPC, the camera moves in, tilts towards them and frames the scene in the free side of the screen, then returns to where it was. It works with DialogueUI and with the game's own windows. If the window is on the right, the minimap corner hides until you close it. Books and signs get a softer zoom, and the HUD fades while you read, except in combat.
+
+Turn the mouse wheel at any time and the zoom is yours until the next conversation. It steps aside while mounted, in first person, and when DialogueUI's own Camera Movement is on. Turn it off in the options, under Camera.
+
+## Quest tracker
+
+When the game shows its exit button for an event, such as *Leave Catch Up*, it becomes a small X next to the quest title. Failed quests show in red.
 
 ## Minimap badge
 

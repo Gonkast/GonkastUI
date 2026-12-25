@@ -37,6 +37,7 @@ local BOSS_H, BOSS_HEAD_H, BOSS_GAP = 25, 27, 10
 local BOSS_ICON, BOSS_FONT = 42, 14
 local ENCOUNTER_CRITERION = 165
 local READY_TEXT = QUEST_WATCH_QUEST_READY or "Ready for turn-in"
+local FAILED_TEXT = "Failed"
 local NOOP = {}
 
 local function Call(f, ...)
@@ -52,19 +53,31 @@ local function CleanObjective(text)
     return t ~= "" and t or text
 end
 
+local book, timers = {}, nil
+
+local function LogInfo(i)
+    local info = book[i]
+    if info == nil then
+        info = Call(C_QuestLog.GetInfo, i) or false
+        book[i] = info
+    end
+    return info or nil
+end
+
+local function Header(logIndex)
+    for i = (logIndex or 0) - 1, 1, -1 do
+        local info = LogInfo(i)
+        if info and info.isHeader then return info.title end
+    end
+end
+
 local function QuestZone(id, logIndex)
     local mapID = Call(GetQuestUiMapID, id)
     if mapID and mapID ~= 0 and C_Map then
         local info = Call(C_Map.GetMapInfo, mapID)
         if info and info.name and info.name ~= "" then return info.name end
     end
-    if logIndex then
-        for i = logIndex - 1, 1, -1 do
-            local inf = Call(C_QuestLog.GetInfo, i)
-            if inf and inf.isHeader then return inf.title end
-        end
-    end
-    return GetZoneText and GetZoneText() or ""
+    return Header(logIndex) or GetZoneText and GetZoneText() or ""
 end
 
 local function Questie()
@@ -73,15 +86,9 @@ local function Questie()
 end
 
 local function QuestTimer(id)
-    for _, t in ipairs(Call(C_QuestLog.GetQuestTimers) or NOOP) do
+    timers = timers or Call(C_QuestLog.GetQuestTimers) or NOOP
+    for _, t in ipairs(timers) do
         if t.questID == id and API.IsSafeNumber(t.questTimer) then return t.questTimer end
-    end
-end
-
-local function QuestGroup(logIndex)
-    for i = (logIndex or 0) - 1, 1, -1 do
-        local inf = Call(C_QuestLog.GetInfo, i)
-        if inf and inf.isHeader then return inf.title end
     end
 end
 
@@ -92,9 +99,10 @@ local function Entry(id, task)
     if not title or title == "" then return end
     local e = { id = id, title = title, objectives = {}, have = 0, need = 0 }
     e.logIndex = Call(CQ.GetLogIndexForQuestID, id)
-    e.ready = (Call(CQ.ReadyForTurnIn, id) or Call(CQ.IsComplete, id)) and true or false
+    e.failed = Call(CQ.IsFailed, id) and true or false
+    e.ready = not e.failed and (Call(CQ.ReadyForTurnIn, id) or Call(CQ.IsComplete, id)) and true or false
     e.task = task
-    e.group = task == "world" and "World quests" or task and "Bonus objectives" or QuestGroup(e.logIndex) or QuestZone(id)
+    e.group = task == "world" and "World quests" or task and "Bonus objectives" or Header(e.logIndex) or QuestZone(id)
     local objs = Call(CQ.GetQuestObjectives, id)
     if type(objs) == "table" then
         for _, o in ipairs(objs) do
@@ -112,7 +120,7 @@ local function Entry(id, task)
             end
         end
     end
-    local info = e.logIndex and Call(CQ.GetInfo, e.logIndex)
+    local info = e.logIndex and LogInfo(e.logIndex)
     local QC = Enum and Enum.QuestClassification or NOOP
     local cls = Call((C_QuestInfoSystem or NOOP).GetQuestClassification, id)
     if e.ready then e.kind = "ready"
@@ -209,6 +217,30 @@ local function ReadWidgets(e, set)
     end
 end
 
+local EXIT = 22
+local HOSTS = { "UIWidgetBelowMinimapContainerFrame", "UIWidgetTopCenterContainerFrame" }
+
+local function ReadExit(id)
+    local i = Call(C_UIWidgetManager.GetButtonHeaderWidgetVisualizationInfo, id)
+    if type(i) ~= "table" or Num(i.shownState) == 0 or type(i.buttons) ~= "table" or #i.buttons ~= 1 then return end
+    local b, K = i.buttons[1], Enum.UIWidgetButtonIconType or NOOP
+    if not (Num(b.spellID) and b.icon ~= nil and (b.icon == K.Exit or b.icon == K.RedX)) then return end
+    return { id = id, spell = b.spellID, text = Str(i.headerText) or "Leave", tip = Str(b.tooltip) or Str(i.tooltip), on = Num(b.enabledState) ~= 0 }
+end
+
+local function FindExit()
+    local W, T = C_UIWidgetManager, Enum and Enum.UIWidgetVisualizationType
+    if not (W and T and T.ButtonHeader) then return end
+    local step = C_Scenario and C_Scenario.GetStepInfo and select(13, pcall(C_Scenario.GetStepInfo))
+    for _, set in ipairs({ Num(step) or 0, Num(Call(W.GetObjectiveTrackerWidgetSetID)) or 0, Num(Call(W.GetBelowMinimapWidgetSetID)) or 0,
+                           Num(Call(W.GetTopCenterWidgetSetID)) or 0, TOP_SET, BOTTOM_SET }) do
+        for _, w in ipairs(set ~= 0 and Call(W.GetAllWidgetsBySetID, set) or NOOP) do
+            local exit = w.widgetType == T.ButtonHeader and ReadExit(w.widgetID)
+            if exit then return exit end
+        end
+    end
+end
+
 local function WorldTimer(e, challenge)
     local ids = { pcall(GetWorldElapsedTimers) }
     local K = Enum and Enum.WorldElapsedTimerTypes or NOOP
@@ -300,6 +332,8 @@ end
 local function Collect()
     local list, seen = {}, {}
     local CQ = C_QuestLog
+    wipe(book)
+    timers = nil
     for i = 1, (Call(CQ.GetNumQuestWatches) or 0) do
         local id = Call(CQ.GetQuestIDForQuestWatchIndex, i)
         if id and not seen[id] then
@@ -310,7 +344,7 @@ local function Collect()
     end
     local q = Questie()
     for i = 1, q and Call(CQ.GetNumQuestLogEntries) or 0 do
-        local info = Call(CQ.GetInfo, i)
+        local info = LogInfo(i)
         local id = info and not info.isHeader and info.questID
         if id and not seen[id] and q.Tracks(id) then
             seen[id] = true
@@ -412,6 +446,7 @@ local function GoldLine(parent)
 end
 
 local function Green(fs) fs:SetTextColor(TINT.ready[1], TINT.ready[2], TINT.ready[3]) end
+local function Red(fs) fs:SetTextColor(FAILED[1], FAILED[2], FAILED[3]) end
 
 local KEY_SIZE = 1.18
 local function Gem(parent, x, y, w, h)
@@ -533,6 +568,7 @@ local function OnRowEnter(btn)
         local c = C.Color("ready")
         GameTooltip:AddLine(e.doneText or READY_TEXT, c[1], c[2], c[3])
     end
+    if e.failed then GameTooltip:AddLine(FAILED_TEXT, FAILED[1], FAILED[2], FAILED[3]) end
     if e.scenario then GameTooltip:Show() return end
     local left = e.task and Num(Call((C_TaskQuest or NOOP).GetQuestTimeLeftMinutes, e.id))
     if left and left > 0 then
@@ -707,6 +743,72 @@ local function UpdateItems(self, slots, shift)
     if not inCombat then self.itemsPending = false end
 end
 
+local function Mute(f, on)
+    f:SetAlpha(on and 0 or 1)
+    for _, b in ipairs({ (f.ButtonContainer or f):GetChildren() }) do
+        if b:IsObjectType("Button") then b:EnableMouse(not on) end
+    end
+end
+
+local function MuteHeader(self, id)
+    local found
+    for _, name in ipairs(id and HOSTS or NOOP) do
+        local host = _G[name]
+        found = found or host and host.widgetFrames and host.widgetFrames[id]
+    end
+    if self.muted and self.muted ~= found then pcall(Mute, self.muted, false) end
+    self.muted = found
+    if found then pcall(Mute, found, true) end
+end
+
+local function MakeExit(self, right, y)
+    local b = CreateFrame("Button", "GonkastUITrackerLeave", self.group, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type", "spell")
+    b:SetFrameLevel(self.group:GetFrameLevel() + 20)
+    C.Place(b, nil, self.group, { x = right - EXIT, y = y, w = EXIT, h = EXIT })
+    local art = (ns.GetConfig("OptionsArt") or NOOP).close_button_x or NOOP
+    for layer, blend in pairs({ base = "BLEND", hover_add = "ADD" }) do
+        local t, e = b:CreateTexture(nil, blend == "ADD" and "HIGHLIGHT" or "ARTWORK"), art[layer]
+        t:SetTexture(C.SkinFile("options\\close_button_x_" .. layer .. ".tga"))
+        if e then t:SetTexCoord(e.l, e.r, e.t, e.b) end
+        t:SetBlendMode(blend)
+        t:SetAllPoints(b)
+        if layer == "base" then b.art = t end
+    end
+    C.IconShadow(b, b)
+    b:SetScript("OnEnter", function()
+        local x = b.exit
+        if not x then return end
+        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+        GameTooltip:SetText(x.text, 1, 0.82, 0)
+        if x.tip and x.tip ~= x.text then GameTooltip:AddLine(x.tip, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:Hide()
+    self.leave = b
+end
+
+local function UpdateExit(self, exit)
+    local b = self.leave
+    if not b then return end
+    local spell = exit and exit.on and exit.spell or nil
+    if InCombatLockdown() then
+        if b:IsShown() ~= (exit ~= nil) or b.spell ~= spell then self.exitPending = true end
+        b:SetAlpha(exit and b:IsShown() and b.spell == spell and 1 or 0)
+    else
+        self.exitPending = nil
+        b.spell = spell
+        b:SetAttribute("spell", spell)
+        b:SetShown(exit ~= nil)
+        b:SetAlpha(1)
+        b.art:SetDesaturated(spell == nil)
+    end
+    b.exit = exit
+    MuteHeader(self, exit and b:IsShown() and b.spell == spell and exit.id or nil)
+end
+
 local SHADE = { path = "Interface\\AddOns\\GonkastUI\\Media\\FX\\dialogue_shade.tga", slice = 48, x = 44, y = 40 }
 
 M.SetBackground = function(self, v)
@@ -754,6 +856,7 @@ local function Build(self)
         Layer(-3, 2, 0, 0, 0, 0.5)
         Layer(-2, 1, 0.55, 0.43, 0.24, 1)
         Layer(-1, 0, 0.06, 0.045, 0.04, 1)
+        h.track = track
         h.bar = track:CreateTexture(nil, "ARTWORK")
         h.bar:SetTexture("Interface\\Buttons\\WHITE8X8")
         h.bar:SetPoint("TOPLEFT")
@@ -776,6 +879,7 @@ local function Build(self)
     local title = C.Get("tracker-title")
     h.title = Text(holder, "tracker-title", 0, "title", title and (right - title.x))
     if h.title then h.title.fitWidth, h.titleSize = right - title.x, title.font or 19 end
+    if h.title then MakeExit(self, right, title.y - 1) end
     local body = CreateFrame("Frame", nil, holder)
     body:SetSize(1, 1)
     body:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
@@ -1037,10 +1141,32 @@ local function ShowBosses(self, list, most)
     return n
 end
 
+local function RowKey(e) return e.id or e.title end
+
+local function First(self, list)
+    local total, at = #list, self.offset or 0
+    if at ~= 0 and self.anchor then
+        local found
+        for i, e in ipairs(list) do
+            if RowKey(e) == self.anchor then found = i - 1 break end
+        end
+        at = found or math.min(at, total - 1)
+    end
+    at = total > 0 and at % total or 0
+    self.offset = at
+    self.anchor = at > 0 and RowKey(list[at + 1]) or nil
+    return at
+end
+
 local function Update(self)
     self.queued = false
     if self.paused then return end
     local focus, list = Collect()
+    local exit = FindExit()
+    if exit and not focus then
+        focus = { scenario = true, bare = true, kind = "norm", title = exit.text, objectives = {}, have = 0, need = 0 }
+    end
+    UpdateExit(self, exit)
     if not focus then
         RunClocks(self, false)
         self.widgets = nil
@@ -1053,9 +1179,12 @@ local function Update(self)
 
     local h = self.header
     if h.title then
+        h.titleRoom = h.titleRoom or h.title.fitWidth
+        h.title.fitWidth = h.titleRoom - (exit and EXIT + 8 or 0)
+        h.title:SetWidth(h.title.fitWidth)
         FitTitle(h.title, (focus.level or "") .. focus.title, h.titleSize or 19)
         C.Paint(h.title, "title")
-        if focus.ready then Green(h.title) end
+        if focus.ready then Green(h.title) elseif focus.failed then Red(h.title) end
     end
     if h.subtitle then
         h.subtitle:SetText(focus.scenario and (focus.sub or "") or focus.task and focus.group or QuestZone(focus.id, focus.logIndex)
@@ -1089,6 +1218,9 @@ local function Update(self)
     end
     if focus.ready then
         line(focus.doneText or READY_TEXT, nil, "text")
+    elseif focus.failed then
+        line(FAILED_TEXT, nil, "text")
+        if lines[n] then Red(lines[n].text) end
     else
         local goals = {}
         for _, ob in ipairs(focus.objectives) do
@@ -1101,7 +1233,7 @@ local function Update(self)
                 spare = spare - 1
             else
                 line(ob.text, not ob.done and CountText(ob) or nil, ob.done and "done" or "text", ob.ends and ob or nil)
-                if ob.failed then lines[n].text:SetTextColor(FAILED[1], FAILED[2], FAILED[3]) end
+                if ob.failed then Red(lines[n].text) end
             end
         end
     end
@@ -1146,7 +1278,8 @@ local function Update(self)
     if h.bar then
         local frac = focus.ready and 1 or (focus.need > 0 and math.min(1, focus.have / focus.need) or 0)
         h.bar:SetShown(frac > 0)
-        if h.percent then h.percent:SetText(math.floor(frac * 100 + 0.5) .. "%") end
+        if h.percent then h.percent:SetText(focus.bare and "" or math.floor(frac * 100 + 0.5) .. "%") end
+        h.track:SetShown(not focus.bare)
         h.bar:SetWidth(math.max(1, h.barWidth * frac))
         local parts = #bosses > 0 and focus.need or 0
         for i, t in ipairs(h.notches) do
@@ -1169,9 +1302,8 @@ local function Update(self)
     if L then
         local total = #list
         local rows = {}
-        for i = 1, math.min(#self.rows, total) do
-            rows[i] = list[((self.offset or 0) + i - 1) % total + 1]
-        end
+        local from = First(self, list)
+        for i = 1, math.min(#self.rows, total) do rows[i] = list[(from + i - 1) % total + 1] end
         self.floor = Floor(self)
         local room = self.floor - shift - L.top
         local y, shown = L.top, 0
@@ -1197,13 +1329,13 @@ local function Update(self)
                 SetSeal(r.icon, e.kind, e.key)
                 r.title:SetText((e.level or "") .. e.title)
                 C.Paint(r.title, "text")
-                if e.ready then Green(r.title) end
-                local ob = not e.ready and (e.next or e.objectives[1]) or nil
+                if e.ready then Green(r.title) elseif e.failed then Red(r.title) end
+                local ob = not e.ready and not e.failed and (e.next or e.objectives[1]) or nil
                 local cnt = CountText(ob) or ""
                 r.count:SetText(cnt)
-                r.objective:SetText(e.ready and READY_TEXT or ob and ob.text or "")
+                r.objective:SetText(e.ready and READY_TEXT or e.failed and FAILED_TEXT or ob and ob.text or "")
                 C.Paint(r.objective, "sub")
-                if e.ready then Green(r.objective) end
+                if e.ready then Green(r.objective) elseif e.failed then Red(r.objective) end
                 r.objective:SetWidth(L.right - C.Get("tracker-quest1-objective").x - CountRoom(r.count))
                 C.Paint(r.count, ob and ob.cur > 0 and "title" or "sub")
             end
@@ -1232,7 +1364,7 @@ end
 
 OnWheel = function(_, delta)
     local self = M
-    self.offset = (self.offset or 0) - delta
+    self.offset, self.anchor = (self.offset or 0) - delta, nil
     GameTooltip:Hide()
     Update(self)
 end
@@ -1269,6 +1401,7 @@ local function ChooseTracker(self)
         RunClocks(self, false)
         self.holder:Hide()
         UpdateItems(self, nil, 0)
+        UpdateExit(self, nil)
         self.paused = true
     else
         self.paused = false
@@ -1298,17 +1431,20 @@ M.OnEnable = function(self)
         pcall(ev.RegisterEvent, ev, e)
     end
     pcall(ev.RegisterUnitEvent, ev, "UNIT_QUEST_LOG_CHANGED", "player")
-    ev:SetScript("OnEvent", function(_, event)
-        if event == "UPDATE_UI_WIDGET" and not self.widgets then return end
+    local header = Enum and Enum.UIWidgetVisualizationType and Enum.UIWidgetVisualizationType.ButtonHeader
+    ev:SetScript("OnEvent", function(_, event, info)
+        if event == "UPDATE_UI_WIDGET" and not self.widgets
+            and not (header and type(info) == "table" and info.widgetType == header) then return end
         if event == "BAG_UPDATE_COOLDOWN" then
             if not self.paused then UpdateItemCooldowns(self) end
             return
         end
         if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+            self.offset, self.anchor = nil, nil
             ChooseTracker(self)
         elseif event == "PLAYER_REGEN_ENABLED" then
             if self.pendingBlizzard ~= nil then SetBlizzardHidden(self, self.pendingBlizzard) end
-            if self.itemsPending and not self.paused then Queue(self) end
+            if (self.itemsPending or self.exitPending) and not self.paused then Queue(self) end
         elseif not self.paused then
             Queue(self)
         end

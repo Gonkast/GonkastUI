@@ -30,6 +30,22 @@ C.BadgeBox = function(e, size)
     local k = size or C.BADGE
     return { x = e.x + (e.w - k) / 2, y = e.y + (e.h - k) / 2, w = k, h = k }
 end
+C.Draggable = function(handle, win, done)
+    local moving
+    local function Drop()
+        if not moving then return end
+        moving = nil
+        win:StopMovingOrSizing()
+        if done and win:GetLeft() then done() end
+    end
+    handle:RegisterForDrag("LeftButton")
+    handle:SetScript("OnDragStart", function()
+        moving = true
+        win:StartMoving()
+    end)
+    handle:SetScript("OnDragStop", Drop)
+    handle:HookScript("OnHide", Drop)
+end
 C.IconShadow = function(owner, region, layer, sub)
     local tex = owner:CreateTexture(nil, layer or "BACKGROUND", nil, sub or -8)
     tex:SetTexture(ns.Icons.shadow)

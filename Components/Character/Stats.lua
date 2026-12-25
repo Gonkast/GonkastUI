@@ -22,6 +22,16 @@ for g, group in ipairs(GROUPS) do
     for i, key in ipairs(group) do GROUP_OF[key], ORDER[key] = g, g * 100 + i end
 end
 local stats, heads, hall = {}, {}, nil
+local kept, listed, crit, spare = {}, {}, GetCritChance, nil
+local CRITS = { GetRangedCritChance, GetCritChance, function() return (GetSpellCritChance(2)) end }
+local function Base(i) return { "SPELL_STAT" .. i .. "_NAME", "%d", function() return (select(2, UnitStat("player", i))) end } end
+local LIVE = {
+    STRENGTH = Base(1), AGILITY = Base(2), STAMINA = Base(3), INTELLECT = Base(4),
+    ARMOR = { "STAT_ARMOR", "%d", function() return (select(2, UnitArmor("player"))) end },
+    CRITCHANCE = { "STAT_CRITICAL_STRIKE", "%.0f%%", function() return (crit()) end },
+    HASTE = { "STAT_HASTE", "%.0f%%", function() return (GetHaste()) end },
+    MASTERY = { "STAT_MASTERY", "%.0f%%", function() return (GetMasteryEffect()) end },
+}
 
 local function StatFrame(V, kit, i)
     local f = stats[i]
@@ -63,8 +73,9 @@ local function Wanted(stat, spec, role)
         if not found then return false end
     end
     if stat.showFunc then
-        local ok, show = pcall(stat.showFunc)
-        return ok and show and true or false
+        local ok, show = pcall(function() return stat.showFunc() and true or false end)
+        if ok then listed[stat.stat] = show end
+        return listed[stat.stat] or false
     end
     return true
 end
@@ -101,11 +112,37 @@ local function StatList(Call, full)
     return list
 end
 
+local function Keep(f, key)
+    local label, value = f.Label:GetText(), f.Value:GetText()
+    if not (API.IsSafeString(label) and API.IsSafeString(value)) then return end
+    local k = { label = label, value = value }
+    for _, t in ipairs({ "tooltip", "tooltip2", "tooltip3" }) do k[t] = API.IsSafeString(f[t]) and f[t] or nil end
+    kept[key] = k
+    if key ~= "CRITCHANCE" then return end
+    for _, from in ipairs(CRITS) do
+        local ok, same = pcall(function() return from() == f.numericValue end)
+        if ok and same then crit = from return end
+    end
+end
+
+local function Recall(f, key)
+    local k, live = kept[key], LIVE[key]
+    f.onEnterFunc, f.numericValue = nil, nil
+    f.tooltip, f.tooltip2, f.tooltip3 = k and k.tooltip, k and k.tooltip2, k and k.tooltip3
+    local label = k and k.label or live and _G[live[1]]
+    if not label then return false end
+    f.Label:SetText(label)
+    if live and pcall(function() f.Value:SetFormattedText(live[2], live[3]()) end) then return true end
+    if k then f.Value:SetText(k.value) end
+    return k ~= nil
+end
+
 local function Fill(f, stat, brief)
     f.onEnterFunc, f.UpdateTooltip, f.tooltip, f.tooltip2, f.tooltip3, f.numericValue = nil, nil, nil, nil, nil, nil
     f:SetScript("OnUpdate", nil)
     local ok = pcall(PAPERDOLL_STATINFO[stat.stat].updateFunc, f, "player")
     f:SetScript("OnUpdate", nil)
+    if ok then Keep(f, stat.stat) elseif InCombatLockdown() or kept[stat.stat] then ok = Recall(f, stat.stat) end
     if ok and stat.hideAt then
         local safe, eq = pcall(function() return f.numericValue == stat.hideAt end)
         ok = not (safe and eq)
@@ -205,6 +242,18 @@ local function Groups(V, kit, rest, n)
         end
     end
     return n + used
+end
+
+P.LearnStats = function(V, kit)
+    if InCombatLockdown() or V:IsShown() then return end
+    if not spare then
+        spare = CreateFrame("Frame", nil, V)
+        spare:Hide()
+        spare.Label, spare.Value = kit.Text(spare, 13, "sub"), kit.Text(spare, 13, "text")
+        spare.Background = spare:CreateTexture(nil, "BACKGROUND")
+    end
+    for _, stat in ipairs(StatList(kit.Call, true)) do Fill(spare, stat) end
+    spare:Hide()
 end
 
 P.PaintStats = function(V, kit, full, style)

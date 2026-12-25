@@ -110,6 +110,7 @@ end
 
 local function LayoutGrid()
     local total, n, hit = Flow(F, blocks, M.query)
+    F.total = total
     M.gridH = math.max(M.gridH or GRID_MIN, math.min(GRID_MAX, total + 12))
     Resize(GRID_TOP, M.gridH)
     local shown = M.gridH - 12
@@ -129,6 +130,13 @@ local function LayoutGrid()
     Track(shown, total)
     F.empty:SetShown(n == 0)
     F.empty:SetText("Nothing here")
+end
+
+local function Slide(to)
+    local shown, total = M.gridH - 12, F.total
+    B.offset = math.max(0, math.min(math.max(0, total - shown), to))
+    F.scroll:SetVerticalScroll(B.offset)
+    Track(shown, total)
 end
 
 local first
@@ -207,7 +215,7 @@ local function Footer()
     local used, total = Slots()
     local free = total - used
     BagBar()
-    F.free:SetFormattedText("%d of %d slots free", free, total)
+    F.free:SetFormattedText("%d/%d free", free, total)
     if free <= 2 then F.free:SetTextColor(RED[1], RED[2], RED[3]) else C.Paint(F.free, "sub") end
     local money = GetMoney and GetMoney() or 0
     F.money:SetText(Money(money, money >= 1e6 and 2 or 3))
@@ -266,6 +274,11 @@ local function Refresh(keep)
     Layout()
 end
 B.Refresh, B.Layout = Refresh, Layout
+B.ScrollTo = function(to)
+    if IsGrid() and F.total then return Slide(to) end
+    B.offset = to
+    Layout()
+end
 
 local QUIET, LONGEST, SORTING = 0.15, 0.5, 6
 local queued, sortUntil, asked, started = nil, 0, 0, 0
@@ -506,7 +519,7 @@ local function BuildList()
     end
     local function Drag(self)
         local new = math.floor(self.o0 + (self.y0 - CursorY(self)) / math.max(1, self.travel) * self.max + 0.5)
-        if new ~= B.offset then B.offset = new; Layout() end
+        if new ~= B.offset then B.ScrollTo(new) end
     end
     local function Stop(self) self:SetScript("OnUpdate", nil) end
     thumb:SetScript("OnMouseDown", function(self)
@@ -617,6 +630,7 @@ local function BuildFooter()
     F.strip = Kit.Strip(F)
     BuildBagBar()
     BuildViews()
+    F.Room(F.views[1])
     local act = Kit.Medal(F, F.strip, "clean")
     act:SetScript("OnClick", function(b)
         if b.sell then return SellJunk() end

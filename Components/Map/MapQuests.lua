@@ -594,9 +594,14 @@ local function BuildReader()
         Update()
     end)
     R.back = back
+    local narrator = _G.QuestNarratorAPI
+    if narrator and narrator.AttachQuestButton then
+        R.voice = narrator.AttachQuestButton(R, function() return reading end)
+        R.voice:SetPoint("TOPRIGHT", R, "TOPRIGHT", -PAD, -PAD)
+    end
     R.name = Text(R, 15, "title")
     R.name:SetPoint("TOPLEFT", back, "TOPRIGHT", 9, 1)
-    R.name:SetPoint("TOPRIGHT", R, "TOPRIGHT", -PAD, 1 - PAD)
+    R.name:SetPoint("TOPRIGHT", R, "TOPRIGHT", R.voice and -PAD - 36 or -PAD, 1 - PAD)
     R.zone = Text(R, 12, "sub")
     R.zone:SetPoint("TOPLEFT", R.name, "BOTTOMLEFT", 0, -3)
     R.zone:SetPoint("TOPRIGHT", R.name, "BOTTOMRIGHT", 0, -3)

@@ -101,12 +101,7 @@ local function Header(F, name, texture, moved, search)
     head:SetHeight(48)
     head:EnableMouse(true)
     if Pad then Pad.Pass(head) end
-    head:RegisterForDrag("LeftButton")
-    head:SetScript("OnDragStart", function() F:StartMoving() end)
-    head:SetScript("OnDragStop", function()
-        F:StopMovingOrSizing()
-        moved({ "BOTTOMLEFT", "BOTTOMLEFT", F:GetLeft(), F:GetBottom() })
-    end)
+    C.Draggable(head, F, function() moved({ "BOTTOMLEFT", "BOTTOMLEFT", F:GetLeft(), F:GetBottom() }) end)
     local icon = head:CreateTexture(nil, "ARTWORK")
     icon:SetSize(56, 56)
     icon:SetPoint("LEFT", head, "LEFT", 3, -3)
@@ -148,6 +143,15 @@ local function Header(F, name, texture, moved, search)
     edit:SetScript("OnEnterPressed", function() edit:ClearFocus() end)
     edit:SetScript("OnEscapePressed", function() edit:SetText(""); edit:ClearFocus() end)
     F.edit, F.box, F.close = edit, box, close
+    F.Room = function(near)
+        for fs, y in pairs({ [title] = 0, [F.free] = -6 }) do
+            local side = y == 0 and "BOTTOM" or "TOP"
+            fs:ClearAllPoints()
+            fs:SetPoint(side .. "LEFT", icon, "RIGHT", 7, y == 0 and 0 or -3)
+            fs:SetPoint(side .. "RIGHT", near, "LEFT", -10, y == 0 and -3 or y)
+        end
+    end
+    F.Room(box)
 end
 
 local function Window(name, w, h, free, bare)

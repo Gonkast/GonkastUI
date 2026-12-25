@@ -1300,6 +1300,15 @@ local function BuildDialogue(self, page, col)
             { often = "Often", normal = "Sometimes", rare = "Rarely", never = "Never" },
             function() return p.stories end, function(v) m:SetStories(v) end))
     end
+    if m.HasNarrator() then
+        local voice = _G.QuestNarratorAPI
+        col.Add(Toggle(self, page, "Narrator in the same style", function() return p.narrator end,
+            function(v) voice.Stop(); p.narrator = v end, nil, "What it reads. Point at it to pause or stop"))
+        col.Add(ButtonRow(self, page, "Voices and reading", "What it reads, with which voices and how fast", "Open", function() voice.OpenOptions() end))
+        if voice and voice.OpenRecent then
+            col.Add(ButtonRow(self, page, "Recently read", "Hear a quest or a conversation again", "Open", function() voice.OpenRecent() end))
+        end
+    end
     col.Add(Slider(self, page, "Text size", 0.4, 1.5, 0.05, function() return p.scale end,
         function(v) if m:IsEnabled() then m:SetSize(v) else p.scale = v end end, Percent))
     col.Add(ButtonRow(self, page, "Where it goes", "Shows the texts: drag them with the mouse", "Show & move", function() if m:IsEnabled() then m:Test() end end))
@@ -1461,10 +1470,8 @@ local function BuildCamera(self, page, col)
     col.Add(Toggle(self, page, "Dynamic camera", function() return p.on ~= false end,
         function(v) if cam:IsEnabled() and cam.SetOn then cam:SetOn(v) else p.on = v end end,
         nil, "Centered, with pitch; follows your layout"))
-    if ns:IsAddOnEnabled("DialogueUI") then
-        col.Add(Toggle(self, page, "Conversation camera", function() return p.talk ~= false end,
-            function(v) cam:SetTalk(v) end, nil, "Frames the NPC while DialogueUI is open"))
-    end
+    col.Add(Toggle(self, page, "Conversation camera", function() return p.talk ~= false end,
+        function(v) cam:SetTalk(v) end, nil, "Frames the NPC, and eases in while you read a book"))
 end
 
 local function BuildProfiles(self, page, col)
@@ -2367,10 +2374,7 @@ M.Build = function(self)
     head:SetHeight(46)
     head:EnableMouse(true)
     if ns.Pad then ns.Pad.Pass(head) end
-    head:RegisterForDrag("LeftButton")
-    head:SetScript("OnDragStart", function() f:StartMoving() end)
-    head:SetScript("OnDragStop", function()
-        f:StopMovingOrSizing()
+    C.Draggable(head, f, function()
         local a, _, b, x, y = f:GetPoint(1)
         self.db.profile.point = { a, b, x, y }
     end)

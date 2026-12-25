@@ -65,6 +65,26 @@ local defaults = {
     },
 }
 
+local MIGRATIONS = {}
+
+local Migrate = function(self)
+    local sv, global = self.db.sv, self.db.global
+    for version = global.version + 1, ns.SETTINGS_VERSION do
+        local step = MIGRATIONS[version]
+        local ok, err = true, nil
+        if step then
+            local copy = CopyTable(sv)
+            ok, err = pcall(step, copy)
+            if ok then ok, err = pcall(step, sv) end
+        end
+        if not ok then
+            geterrorhandler()(err)
+            return
+        end
+        global.version = version
+    end
+end
+
 local GetAddOnCharacter = function()
     local guid = UnitGUID and UnitGUID("player")
     if type(guid) == "string" and guid ~= "" and not (issecretvalue and issecretvalue(guid)) then
@@ -120,11 +140,7 @@ ns.OnInitialize = function(self)
     self.IsFreshInstall = (self.db.global.version == -1)
     if self.IsFreshInstall then self.db.global.welcome = true end
     if self.db.global.version < ns.SETTINGS_VERSION then
-        if not self.IsFreshInstall then
-            self.db:ResetDB("Default")
-            self:Print("Settings reset: the GonkastUIDB structure changed.")
-        end
-        self.db.global.version = ns.SETTINGS_VERSION
+        if self.IsFreshInstall then self.db.global.version = ns.SETTINGS_VERSION else Migrate(self) end
     end
 
     CheckSecureSnippets(self)

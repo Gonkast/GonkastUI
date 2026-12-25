@@ -2,7 +2,7 @@ local Addon, ns = ...
 
 local M = ns:NewModule("Dialogue")
 M.label = "Dialogue (NPCs and Birdy)"
-M.defaults = { profile = { npc = true, birdy = true, scale = 0.75, stories = "often" } }
+M.defaults = { profile = { npc = true, birdy = true, narrator = true, scale = 0.75, stories = "often" } }
 
 local C = ns.Canvas
 local API = ns.API
@@ -10,6 +10,23 @@ local SHADE = "Interface\\AddOns\\" .. Addon .. "\\Media\\FX\\dialogue_shade.tga
 local SLICE, PAD_X, PAD_Y, DIM = 48, 46, 37, 0.47
 local MID, WIDTH, HEIGHT, SIZE, SPACING = 960, 640, 96, 19, 3
 local NPC_Y, BIRDY_Y = 500, 300
+local MOVE, FAR, AWAY, BACK, DRIFT = 0.5, 120, 0.35, 0.6, 12
+local FLOOR = 0.72
+local EDGE, UNDER, LOWEST, UNDER_TARGET = 40, 26, 300, 385
+local BESIDE, ROOM, AIR, TALL = 0.135, 0.06, 10, 150
+local HEADS, STEPS = { 0.28, 0.4, 0.17 }, { 0, 0.07, -0.08, -0.16 }
+local LENS, BODY, RIDER = 0.889, 0.6, 1.2
+local PANELS = {
+    "DUIQuestFrame", "DUIBookFrame", "GossipFrame", "QuestFrame", "ItemTextFrame", "GonkastUITargetFrame",
+    "GonkastUIBagFrame", "CharacterFrame", "PlayerSpellsFrame", "SpellBookFrame", "WorldMapFrame", "MerchantFrame", "MailFrame",
+    "BankFrame", "AuctionHouseFrame", "ProfessionsFrame", "TradeSkillFrame", "FriendsFrame", "PVEFrame", "CollectionsJournal",
+    "ClassTrainerFrame", "TradeFrame", "QuestLogFrame",
+}
+local PIECES = {
+    "GonkastUITrackerHot", "GonkastUIAurasHot", "GonkGlassFrame", "GonkastUIMinimapHot", "GonkastUIPlayerFrame", "GonkastUIPetFrame",
+    "GonkastUIToTFrame", "GonkastUIFocusFrame", "GonkastUIActionBar", "GonkastUIActionBar2", "GonkastUIBossBar", "GonkastUILootRow",
+}
+local ROWS = { { "GonkastUIPartyFrame", 4 }, { "GonkastUIBossFrame", 5 }, { "GonkastUIArenaFrame", 5 }, { "GonkastUIRaidGroup", 8 } }
 local IN, OUT, LENGTH, PACE = 0.35, 0.6, 30, 45
 local CLEAR, STEP = 0.25, 0.05
 local LINGER, CUT = 1, 2000
@@ -188,6 +205,34 @@ local function Quiet(self, fade)
     self.voice = nil
 end
 
+local function Narrator() return _G.QuestNarratorAPI end
+
+M.HasNarrator = function()
+    local api = Narrator()
+    return api ~= nil and api.SetSubtitleProvider ~= nil
+end
+
+local function Tell(self, line, elapsed, spot)
+    if not (self:IsEnabled() and self.db.profile.narrator) then return false end
+    if self.testing then self:Test(false) end
+    local jump = not self.npc:IsShown()
+    self.told, self.spot = true, not C.Moved("talk") and spot or nil
+    self:Seat(jump)
+    self.npc.box:EnableMouse(true)
+    Say(self.npc, line.first and line.speaker or nil, line.shown,
+        { pace = strlenutf8(line.shown) / line.seconds + 10, color = line.narrate and C.Color("muted") or nil })
+    self.npc.at = elapsed * self.npc.pace
+    if self.npc.typing then self.npc.text:SetAlphaGradient(self.npc.at, LENGTH) end
+    return true
+end
+
+local function Told(self, soft)
+    if not self.told then return end
+    self.told = nil
+    self.npc.box:EnableMouse(false)
+    if soft then self.npc.left = LINGER else Leave(self.npc) end
+end
+
 local EVENTS = {}
 
 EVENTS[REQUEST] = function(self)
@@ -195,6 +240,9 @@ EVENTS[REQUEST] = function(self)
     if not self.mine then return end
     local display, _, vo, time, line, lines, name, text = C_TalkingHead.GetCurrentLineInfo()
     if not display or display == 0 then return end
+    Told(self)
+    self.spot = nil
+    self:Seat(true)
     Quiet(self)
     if vo then
         local ok, voice = PlaySound(vo, "Talking Head", true, true)
@@ -312,6 +360,229 @@ local function BuildBirdy(self)
     self:ApplyBirdy()
 end
 
+M.JoinNarrator = function(self)
+    if not M.HasNarrator() then return end
+    if self.npc.box.SetPassThroughButtons then pcall(self.npc.box.SetPassThroughButtons, self.npc.box, "RightButton") end
+    self.npc.box:SetScript("OnClick", function()
+        if not self.told or self.testing then return end
+        if Narrator().TogglePause then Narrator().TogglePause() else Narrator().Stop() end
+    end)
+    if Narrator().AttachControls then
+        self.controls = Narrator().AttachControls(self.npc.box, { color = C.Color("title"), active = function() return self.told and not self.testing end })
+    end
+    self.npc:HookScript("OnUpdate", function(_, dt) self:Glide(dt) end)
+    self.npc:HookScript("OnHide", function()
+        self.spot = nil
+        self:Seat(true)
+    end)
+    local window = _G.DUIQuestFrame
+    if window and window.HookScript then
+        window:HookScript("OnHide", function()
+            if not (self.told and self.spot) or self.spot.side then return end
+            self.spot = { side = true }
+            self:Seat()
+        end)
+    end
+    Narrator().SetSubtitleProvider({
+        Show = function(line, elapsed, spot) return Tell(self, line, elapsed, spot) end,
+        Width = function() return WIDTH * self.db.profile.scale / C.Root():GetWidth() end,
+        Low = function()
+            local fader = ns:GetModule("Fader", true)
+            return fader and fader:IsEnabled() and not InCombatLockdown() and FLOOR or nil
+        end,
+        Hide = function(soft) Told(self, soft) end,
+        Move = function()
+            if not (self:IsEnabled() and self.db.profile.narrator) then return false end
+            self:Test()
+            return true
+        end,
+    })
+end
+
+local function Seat(self, x, y, side)
+    local k, f = self.db.profile.scale, self.npc
+    if (self.seat and self.seat.side or false) ~= side then
+        local at, hold = side and "TOPLEFT" or "TOP", side or "TOP"
+        f.box:ClearAllPoints()
+        f.box:SetPoint(hold, f, hold, 0, 0)
+        f.text:ClearAllPoints()
+        f.text:SetPoint(at, f.box, at, 0, 0)
+        f.text:SetJustifyH(side and "LEFT" or "CENTER")
+    end
+    self.seat = { x = x, y = y, side = side }
+    f:ClearAllPoints()
+    f:SetPoint("TOP", f:GetParent(), "TOPLEFT", x / k, -y / k)
+end
+
+local function Bounds(f)
+    if f.IsAnchoringRestricted and f:IsAnchoringRestricted() then return end
+    local l, b, w, h = f:GetRect()
+    if not (API.IsSafeNumber(l) and API.IsSafeNumber(b) and API.IsSafeNumber(w) and API.IsSafeNumber(h)) then return end
+    return l, b, l + w, b + h
+end
+
+local function Below(f, root)
+    if not f then return end
+    local ok, _, bottom, right = pcall(Bounds, f)
+    if not ok or not (API.IsSafeNumber(right) and API.IsSafeNumber(bottom)) then return end
+    local k = f:GetEffectiveScale() / root:GetEffectiveScale()
+    if right * k < root:GetWidth() * 0.7 then return end
+    return root:GetHeight() - bottom * k
+end
+
+local function Under(self, root)
+    local y = EDGE
+    local auras = ns:GetModule("Auras", true)
+    local above = { _G.GonkastUIAurasHot }
+    for _, c in ipairs(auras and auras.containers or {}) do above[#above + 1] = c end
+    for _, f in ipairs(above) do
+        local low = Below(f, root)
+        if low and low < LOWEST then y = math.max(y, low + UNDER) end
+    end
+    return y
+end
+
+local function Block(list, f, root)
+    if not (f and f.IsVisible and f.GetRect) or f:IsForbidden() or not f:IsVisible() then return end
+    local ok, l, b, r, t = pcall(Bounds, f)
+    if not ok or not l then return end
+    local k, left = f:GetEffectiveScale() / root:GetEffectiveScale(), MID - root:GetWidth() / 2
+    list[#list + 1] = { left + l * k, 1080 - t * k, left + r * k, 1080 - b * k }
+end
+
+local function Obstacles(root, hud)
+    local list = {}
+    for _, n in ipairs(PANELS) do Block(list, _G[n], root) end
+    if not hud then return list end
+    for _, n in ipairs(PIECES) do Block(list, _G[n], root) end
+    for _, set in ipairs(ROWS) do
+        for i = 1, set[2] do Block(list, _G[set[1] .. i], root) end
+    end
+    return list
+end
+
+local function Body(self, root, list)
+    local cam, h = ns:GetModule("Camera", true), root:GetHeight()
+    local shoulder, zoom = 0, nil
+    if cam and cam.Pose then shoulder, zoom = cam:Pose() end
+    if not zoom or zoom < 1 then return 0, 0 end
+    local middle, half = -LENS * shoulder / zoom, LENS * (IsMounted() and RIDER or BODY) / zoom
+    if self.spot.window then middle = (self.spot.x - 0.5) * root:GetWidth() / h end
+    local top = 1080 - h
+    list[#list + 1] = { MID + (middle - half) * h, top + h * 0.33, MID + (middle + half) * h, top + h * 0.8 }
+    return middle - half, middle + half
+end
+
+local function Places(self, root, list)
+    local half, h, w = WIDTH * self.db.profile.scale / 2, root:GetHeight(), root:GetWidth()
+    local top, edge = 1080 - h, w / 2 - EDGE - half
+    local from, to = Body(self, root, list)
+    local places = {}
+    local function Add(x, y, hold) places[#places + 1] = { x = math.max(MID - edge, math.min(MID + edge, x)), y = y, side = hold } end
+    local function Right(at) Add(MID + math.max(BESIDE, to + ROOM) * h + half, top + h * at, "TOPLEFT") end
+    local function Left(at) Add(MID + math.min(-BESIDE, from - ROOM) * h - half, top + h * at, "TOPRIGHT") end
+    local function Corner() Add(MID + edge, top + Under(self, root), "TOPRIGHT") end
+    if self.spot.window then Corner() end
+    local first, second = Right, Left
+    if from + to > 0.01 then first, second = Left, Right end
+    for _, side in ipairs({ first, second }) do
+        for _, at in ipairs(HEADS) do side(at) end
+    end
+    Corner()
+    Add(MID + edge, top + UNDER_TARGET, "TOPRIGHT")
+    Add(MID, top + h * 0.05, false)
+    return places
+end
+
+local function Covered(self, place, list)
+    local k = self.db.profile.scale
+    local half, sum = WIDTH * k / 2, 0
+    local l, t, r, b = place.x - half - AIR, place.y - AIR, place.x + half + AIR, place.y + TALL * k + AIR
+    for _, o in ipairs(list) do
+        sum = sum + math.max(0, math.min(r, o[3]) - math.max(l, o[1])) * math.max(0, math.min(b, o[4]) - math.max(t, o[2]))
+    end
+    return sum
+end
+
+local function Choose(self, places, list, kind)
+    local held = self.pick
+    if held and held.kind == kind and places[held.at] and Covered(self, places[held.at], list) == 0 then return places[held.at] end
+    local best, least
+    for i, p in ipairs(places) do
+        local over = Covered(self, p, list)
+        if not least or over < least then best, least = i, over end
+        if over == 0 then break end
+    end
+    self.pick = { kind = kind, at = best }
+    return places[best]
+end
+
+local function Target(self)
+    local spot, root = self.spot, C.Root()
+    if not spot then
+        self.pick = nil
+        return MID, NPC_Y, false
+    end
+    local places, list, kind
+    if spot.side then
+        list = Obstacles(root, true)
+        places, kind = Places(self, root, list), spot.window and "page" or "walk"
+    else
+        local fader = ns:GetModule("Fader", true)
+        list = Obstacles(root, not (fader and fader:IsEnabled()) or InCombatLockdown())
+        places, kind = {}, "talk"
+        for _, dy in ipairs(STEPS) do
+            places[#places + 1] = { x = MID + (spot.x - 0.5) * root:GetWidth(), y = 1080 - (1 - spot.y - dy) * root:GetHeight(), side = false }
+        end
+    end
+    local p = Choose(self, places, list, kind)
+    return p.x, p.y, p.side
+end
+
+local function Near(a, x, y, d) return math.abs(a.x - x) < d and math.abs(a.y - y) < d end
+
+M.Seat = function(self, jump)
+    local x, y, side = Target(self)
+    local g, box = self.go, self.npc.box
+    if jump or not self.seat then
+        self.go = nil
+        box:SetAlpha(1)
+        return Seat(self, x, y, side)
+    end
+    if g and Near(g, x, y, 1) then return end
+    if g and g.far and not g.back then
+        g.x, g.y, g.side = x, y, side
+        return
+    end
+    local from = self.seat
+    if not g and Near(from, x, y, 1) then return end
+    local far = not Near(from, x, y, FAR) or from.side ~= side
+    self.go = { x0 = from.x, y0 = from.y, x = x, y = y, side = side, t = 0, far = far, v = box:GetAlpha() }
+end
+
+M.Glide = function(self, dt)
+    local g, box = self.go, self.npc.box
+    if not g then return end
+    dt = math.min(dt, STEP)
+    if not g.far then
+        g.t = math.min(1, g.t + dt / MOVE)
+        local k = g.t * g.t * (3 - 2 * g.t)
+        Seat(self, g.x0 + (g.x - g.x0) * k, g.y0 + (g.y - g.y0) * k, g.side)
+        box:SetAlpha(g.v + (1 - g.v) * k)
+        if g.t == 1 then self.go = nil end
+    elseif not g.back then
+        g.v = math.max(0, g.v - dt / AWAY)
+        box:SetAlpha(g.v)
+        if g.v == 0 then g.back = true end
+    else
+        g.t = math.min(1, g.t + dt / BACK)
+        local rest = (1 - g.t) * (1 - g.t)
+        Seat(self, g.x, g.y - DRIFT * rest, g.side)
+        box:SetAlpha(1 - rest)
+        if g.t == 1 then self.go = nil end
+    end
+end
+
 M.Fit = function(self)
     local k = self.db.profile.scale
     for f, y in pairs(self.spots) do
@@ -319,6 +590,7 @@ M.Fit = function(self)
         f:ClearAllPoints()
         f:SetPoint("TOP", f:GetParent(), "TOPLEFT", MID / k, -y / k)
     end
+    self:Seat(true)
 end
 
 M.SetSize = function(self, v)
@@ -372,6 +644,7 @@ M.OnEnable = function(self)
     end
     self:Fit()
     if self.birdy and self.StartStories then self:StartStories() end
+    self:JoinNarrator()
     local ev = CreateFrame("Frame")
     for e in pairs(EVENTS) do pcall(ev.RegisterEvent, ev, e) end
     ev:SetScript("OnEvent", function(_, event) EVENTS[event](self) end)

@@ -115,23 +115,54 @@ X.Compare = function(tip, new, old)
         tip:AddDoubleLine(e[1], (e[2] > 0 and "+" or "") .. n, 0.85, 0.76, 0.6, c[1], c[2], c[3])
     end
     if #list == 0 then tip:AddLine("Same attributes", 0.85, 0.76, 0.6) end
-    if V.model.TryOn then tip:AddLine(V.trying == new and "Click to take it off" or "Click to try it on", 0.6, 0.55, 0.45) end
+    if V.model.TryOn then tip:AddLine((V.trying == new or V.loading == new) and "Click to take it off" or "Click to try it on", 0.6, 0.55, 0.45) end
     tip:Show()
 end
 
 X.Undress = function()
-    if not V.trying then return end
-    V.trying = nil
+    if not (V.trying or V.loading) then return end
+    V.trying, V.loading = nil, nil
     if V.model.Dress then V.model:Dress() else P.Dress() end
 end
 
-X.Try = function(link)
+local WAIT, TRIES = 0.25, 12
+local turn = 0
+
+local function Refuse(text)
+    if UIErrorsFrame then UIErrorsFrame:AddMessage(text, 1, 0.3, 0.3) end
+end
+
+local function Wear(link, done, left)
+    local R = Enum and Enum.ItemTryOnReason or {}
+    local ok, why = pcall(V.model.TryOn, V.model, link)
+    V.trying, V.loading = nil, nil
+    if ok and (why == nil or why == (R.Success or 0)) then
+        V.trying = link
+    elseif ok and why == (R.DataPending or 3) and left > 0 then
+        V.loading = link
+        local mine = turn
+        C_Timer.After(WAIT, function()
+            if mine ~= turn or V.loading ~= link then return end
+            if not V:IsShown() then V.loading = nil return end
+            Wear(link, done, left - 1)
+            if V.loading ~= link then done() end
+        end)
+    elseif ok and why == (R.DataPending or 3) then
+        Refuse("That item is still loading. Try again in a moment.")
+    else
+        Refuse("That item can't be shown on your character.")
+    end
+end
+
+X.Try = function(link, done)
     local m = V.model
     if not (link and m.TryOn) then return end
-    local same = V.trying == link
+    local same = V.trying == link or V.loading == link
+    turn = turn + 1
     X.Undress()
     if same then return end
-    if pcall(m.TryOn, m, link) then V.trying = link end
+    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, link) end
+    Wear(link, done, TRIES)
 end
 
 local function Titles()

@@ -546,8 +546,9 @@ local function PaintAlts(now)
             r.name:SetTextColor(q[1], q[2], q[3])
             local level = Safe(it.level)
             local on = V.trying ~= nil and V.trying == it.link
-            r.info:SetText(on and "Trying it on" or level and level > 1 and "Item level " .. level or "")
-            C.Paint(r.info, on and "title" or "sub")
+            local wait = V.loading ~= nil and V.loading == it.link
+            r.info:SetText(on and "Trying it on" or wait and "Loading..." or level and level > 1 and "Item level " .. level or "")
+            C.Paint(r.info, (on or wait) and "title" or "sub")
             local d = level and level - (now or 0) or 0
             r.diff:SetText(d > 0 and "+" .. d or d < 0 and d or "")
             if d > 0 then r.diff:SetTextColor(0.36, 0.88, 0.32) else r.diff:SetTextColor(0.92, 0.40, 0.32) end
@@ -773,9 +774,10 @@ local function BuildRight(frame)
         r:SetScript("OnClick", function(self)
             if not self.item then return end
             if IsModifiedClick() then return HandleModifiedItemClick(self.item.link) end
-            P.Extras.Try(self.item.link)
+            local function Show() PaintAlts(picked and picked ~= 0 and Level(picked) or nil) end
+            P.Extras.Try(self.item.link, Show)
             Click()
-            PaintAlts(picked and picked ~= 0 and Level(picked) or nil)
+            Show()
             self:GetScript("OnEnter")(self)
         end)
         V.alts[i] = r
@@ -811,12 +813,7 @@ end
 local function Drag(f)
     f:EnableMouse(true)
     if Pad then Pad.Pass(f) end
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function() V:StartMoving() end)
-    f:SetScript("OnDragStop", function()
-        V:StopMovingOrSizing()
-        M.db.profile.point = { "BOTTOMLEFT", "BOTTOMLEFT", V:GetLeft(), V:GetBottom() }
-    end)
+    C.Draggable(f, V, function() M.db.profile.point = { "BOTTOMLEFT", "BOTTOMLEFT", V:GetLeft(), V:GetBottom() } end)
 end
 
 local function Number(on, x, w, word, role, y)
@@ -1007,6 +1004,17 @@ local function Shut()
     Shrink(false)
 end
 
+local learning
+local LEARN = { PLAYER_EQUIPMENT_CHANGED = true, PLAYER_LEVEL_UP = true, COMBAT_RATING_UPDATE = true, MASTERY_UPDATE = true }
+local function Learn()
+    if learning then return end
+    learning = true
+    C_Timer.After(1, function()
+        learning = nil
+        P.LearnStats(V, K)
+    end)
+end
+
 local EVENTS = { "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "UNIT_STATS", "UNIT_AURA", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER",
     "UNIT_RESISTANCES", "UNIT_MAXHEALTH", "COMBAT_RATING_UPDATE", "MASTERY_UPDATE", "PLAYER_AVG_ITEM_LEVEL_UPDATE", "UPDATE_INVENTORY_DURABILITY",
     "GET_ITEM_INFO_RECEIVED", "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "SKILL_LINES_CHANGED", "BAG_UPDATE_COOLDOWN", "UNIT_MODEL_CHANGED", "CURRENCY_DISPLAY_UPDATE", "ITEM_LOCK_CHANGED" }
@@ -1034,7 +1042,7 @@ local function Ready()
     local ev = CreateFrame("Frame")
     for _, e in ipairs(EVENTS) do pcall(ev.RegisterEvent, ev, e) end
     ev:SetScript("OnEvent", function(_, event, unit)
-        if not V:IsShown() then return end
+        if not V:IsShown() then return LEARN[event] and not InCombatLockdown() and Learn() end
         if event == "PLAYER_XP_UPDATE" then return P.ReadXP() end
         if event:sub(1, 5) == "UNIT_" and unit ~= "player" then return end
         if event == "UNIT_MODEL_CHANGED" or event == "PLAYER_EQUIPMENT_CHANGED" then P.Dress() end
@@ -1043,6 +1051,7 @@ local function Ready()
         if event == "PLAYER_LEVEL_UP" then C_Timer.After(1, Title) end
         Queue()
     end)
+    Learn()
 end
 
 M.OnEnable = function()

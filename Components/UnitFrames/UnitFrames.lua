@@ -220,7 +220,7 @@ end
 
 local function BuildPortrait(b, p)
     local pf = C.Frame(b, "player-portrait")
-    pf:SetFrameLevel(b:GetFrameLevel() + 6)
+    pf:SetFrameLevel(b:GetFrameLevel() + 9)
     local fe = C.Get("player-portrait-frame")
     local _, _, _, _, _, ringTex = C.Texture(fe.tex)
     local hole = ringTex and ringTex.hole or { cx = 0.5, cy = 0.53, r = 0.32 }

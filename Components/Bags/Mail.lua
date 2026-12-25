@@ -25,7 +25,7 @@ local LETTER, NOTE = ns.Icons.mailbox, ns.Icons.letter
 
 local V, K, Call
 local mails, rows, pals = {}, {}, {}
-local query, open, tab, job, sending, sent, waiting
+local query, open, tab, job, sending, sent, waiting, doubt
 local Refresh, Queue, Show
 
 local function Good(ok, ...)
@@ -848,18 +848,24 @@ local function Whole(name)
     return found or name
 end
 
+local function Form()
+    local S = V.send
+    return table.concat({ Trim(S.to):lower(), Trim(S.subject), S.message:GetText() or "", Copper(), S.cod and "cod" or "" }, "\1")
+end
+
 local function Wait()
     local ask = {}
     waiting = ask
     C_Timer.After(PATIENCE, function()
         if waiting ~= ask or not sending then return end
+        doubt = { to = sending, form = Form() }
         sending, waiting = nil, nil
         Say(Surnames() and "No answer. Write the full name, with the surname." or "No answer. Check the name.")
         Queue()
     end)
 end
 
-local function Send()
+local function Send(sure)
     if sending then return end
     local S, items = V.send, Outgoing()
     local to, copper = Trim(S.to), Copper()
@@ -876,6 +882,10 @@ local function Send()
         if copper == 0 then return Say("Set how much to ask for.") end
         if copper > (MAX_COD_AMOUNT or 10000) * 10000 then return Say("That is more than you can ask for.") end
     end
+    if doubt and sure ~= true and doubt.to:lower() == to:lower() then
+        return StaticPopup_Show("GONKASTUI_MAIL_AGAIN", to)
+    end
+    doubt = nil
     SetSendMailCOD(0)
     SetSendMailMoney(0)
     if copper > 0 then
@@ -889,6 +899,13 @@ local function Send()
     Foot()
 end
 
+StaticPopupDialogs["GONKASTUI_MAIL_AGAIN"] = {
+    text = "Your last letter to %s got no answer, so it may have been sent already. Send this one anyway?",
+    button1 = SEND_LABEL or "Send", button2 = CANCEL or "Cancel",
+    OnAccept = function() if V and V:IsShown() and tab == "send" then Send(true) end end,
+    timeout = 0, exclusive = 1, showAlert = 1, hideOnEscape = 1, preferredIndex = 3,
+}
+
 local function Remember(name)
     name = name:sub(1, 1):upper() .. name:sub(2)
     local list = M.db.factionrealm.recent
@@ -899,10 +916,14 @@ local function Remember(name)
 end
 
 local function Sent()
-    if not sending then return end
-    local name = Remember(sending)
-    sending = nil
-    Clear()
+    local late = not sending and doubt
+    if not (sending or late) then return end
+    local name = Remember(sending or late.to)
+    local same = not late or V:IsShown() and Form() == late.form
+    sending, doubt = nil, nil
+    StaticPopup_Hide("GONKASTUI_MAIL_AGAIN")
+    if not V:IsShown() then return end
+    if same then Clear() end
     Refresh()
     sent = name
     Foot()
@@ -1245,6 +1266,7 @@ local function Build()
         Stop()
         StaticPopup_Hide("GONKASTUI_MAIL_PAY")
         StaticPopup_Hide("GONKASTUI_MAIL_DELETE")
+        StaticPopup_Hide("GONKASTUI_MAIL_AGAIN")
         V.edit:SetText("")
         V.edit:ClearFocus()
         Clear()
@@ -1285,6 +1307,7 @@ M.OnEnable = function()
         if event == "SECURE_TRANSFER_CONFIRM_SEND_MAIL" then waiting = nil return end
         if event == "MAIL_SUCCESS" and job then job.n = 0 end
         if event == "MAIL_FAILED" then
+            if not (id or job) then doubt = nil end
             sending = nil
             if job and id then job.failed[id] = true end
         elseif event == "SECURE_TRANSFER_CANCEL" then

@@ -336,8 +336,19 @@ local CLOSES = { GOSSIP_CLOSED = "gossip", QUEST_FINISHED = "quest", MERCHANT_CL
 
 local DIALOG_FRAMES = { "GossipFrame", "QuestFrame", "MerchantFrame", "ClassTrainerFrame", "TaxiFrame", "FlightMapFrame" }
 
+local PAGES = { "DUIBookFrame", "ItemTextFrame" }
+local function Reading()
+    for _, n in ipairs(PAGES) do
+        local f = _G[n]
+        if f and f.IsVisible and f:IsVisible() then return true end
+    end
+    return false
+end
+
 local function DialogOpen(self)
-    if self.dragging or next(self.open) == nil then return false end
+    if self.dragging then return false end
+    if Reading() then return true end
+    if next(self.open) == nil then return false end
     local ok, npc = pcall(UnitExists, "npc")
     if ok and npc == true then return true end
     for _, n in ipairs(DIALOG_FRAMES) do

@@ -172,8 +172,7 @@ end
 local function Scroll(self, delta)
     local win = Owner(self)
     if win ~= B.F then return win.Wheel(delta) end
-    B.offset = B.offset - delta * (IsGrid() and CELL + GAP or 2)
-    B.Layout()
+    B.ScrollTo(B.offset - delta * (IsGrid() and CELL + GAP or 2))
 end
 
 local function ToggleGroup(btn)

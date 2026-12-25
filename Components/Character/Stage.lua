@@ -20,7 +20,9 @@ local EDGE = "Interface\\AddOns\\GonkastUI\\Media\\Masks\\edge"
 local LIP = "Interface\\AddOns\\GonkastUI\\Media\\Masks\\lip"
 local TURN = 0.012
 local ZOOM_STEP, FACE, CLOSEST = 0.25, 0.85, 2.4
-local TOP, EYES, HEAD = 0.296, 0.235, 90
+local TOP, EYES, FEET, HEAD = 0.296, 0.235, 0.377, 90
+local LANDING, STRETCH = 0.11, 2
+local STANDS = { Vulpera = 0.35 }
 local SMALL, TUCK = 0.8, 0.6
 local IRIS_WIDE, IRIS_OPEN = 2.1, 0.12
 local BODY_W, BODY_H, DROP = 370, 460, 20
@@ -52,7 +54,7 @@ local function Shot(m, zoom)
     end
     local mid = z
     if math.abs(x - tx) > 0.01 then mid = z + (tz - z) * x / (x - tx) end
-    return { x = x, y = y, z = z, mid = mid, tx = tx, ty = ty, tz = tz }
+    return { x = x, y = y, z = z, mid = mid, ty = ty }
 end
 
 local function Learn()
@@ -62,38 +64,55 @@ local function Learn()
     local ok, body, face = pcall(function() return Shot(m, 0), Shot(m, 1) end)
     pcall(m.SetPortraitZoom, m, 0)
     if not (ok and body and face) or body.x <= 0.1 then return end
-    local tall = (face.mid - body.mid) / EYES
-    if tall < body.x * 0.1 or tall > body.x * 2 then return end
-    body.tall, body.tilt = tall, (body.z - body.mid) / body.x
+    local tall = face.mid / (EYES + FEET)
+    if tall < body.x * 0.1 or tall > body.x * 2 or body.mid < tall * 0.2 or body.mid > tall * 0.55 then return end
+    body.face, body.tall, body.tilt = face.mid, tall, (body.z - body.mid) / body.x
     V.cam = body
+end
+
+local function Sink()
+    local _, race = UnitRace("player")
+    local feet = API.IsSafeString(race) and STANDS[race]
+    return feet and (FEET - feet) * BODY_H or 0
 end
 
 local function Box(tight)
     V.tight = tight
-    local m, k = V.model, tight and SMALL or 1
+    local box, m, k = V.box, V.model, tight and SMALL or 1
+    local w, h, rise = BODY_W * k, BODY_H * k, tight and 0 or DROP
+    local far = V.cam and not tight
+    local s = far and STRETCH or 1
+    V.heart, V.spread = far and -V.floor or V.cam and rise or rise - Sink(), k * s
+    local y, more = V.heart - rise, (s - 1) / 2
+    box:ClearAllPoints()
+    box:SetPoint("CENTER", V.base, "TOPLEFT", CX, rise - CY)
+    box:SetSize(w, h)
     m:ClearAllPoints()
-    m:SetPoint("CENTER", V.base, "TOPLEFT", CX, tight and -CY or DROP - CY)
-    m:SetSize(BODY_W * k, BODY_H * k)
+    m:SetPoint("CENTER", box, "CENTER", 0, y)
+    m:SetSize(w * s, h * s)
+    m:SetHitRectInsets(w * more, w * more, h * more + y, h * more - y)
 end
 
 local function Zoom(z)
-    local m, cam = V.model, V.cam
+    local m = V.model
     V.zoom = z
-    if cam == nil and z > 0 then
+    if V.cam == nil then
         Learn()
-        cam = V.cam
-        if cam then m:MakeCurrentCameraCustom() end
+        Box(V.tight or false)
+        if V.cam then m:MakeCurrentCameraCustom() end
     end
+    local cam = V.cam
     if cam then
         local near = CLOSEST ^ z
         local k = math.min(1, z / ZOOM_STEP)
-        local rest = TOP * BODY_H + DROP
-        local head = rest + (HEAD - rest) * k - (V.tight and 0 or DROP)
-        local mid = cam.mid + cam.tall * (TOP - head / (BODY_H * near))
-        local x = cam.x / near * (V.tight and SMALL or 1)
-        m:SetCameraPosition(x, cam.y, mid + cam.tilt * x)
+        local rest = (EYES + FEET) * BODY_H - V.floor
+        local eyes = rest + (HEAD - (TOP - EYES) * BODY_H * near - rest) * k
+        local mid = cam.face - (eyes - V.heart) * cam.tall / (BODY_H * near)
+        local lift = cam.mid + (cam.face - mid - cam.mid) * k
+        local x = cam.x / near * V.spread
+        m:SetCameraPosition(x, cam.y, mid + lift + cam.tilt * x)
         m:SetCameraTarget(0, cam.ty, mid)
-    elseif cam == false and V.step ~= V.zoomWant and m.SetPortraitZoom then
+    elseif V.step ~= V.zoomWant and m.SetPortraitZoom then
         V.step = V.zoomWant
         m:SetPortraitZoom(FACE * V.step)
     end
@@ -236,11 +255,11 @@ local function BuildRing()
 end
 
 P.Dress = function()
-    V.trying = nil
+    V.trying, V.loading = nil, nil
     V.cam, V.step = nil, nil
     V.model:SetUnit("player")
     V.model:SetFacing(V.model.turn or 0)
-    if V.zoom > 0 then Zoom(V.zoom) end
+    Zoom(V.zoom)
 end
 
 P.Step = function(el)
@@ -271,9 +290,8 @@ end
 P.OpenStage = function()
     V.zoom, V.zoomWant = 0, 0
     if V.flat then V.stand:SetAlpha(1) end
-    if V.tight then Box(false) end
+    V.tight = false
     P.Dress()
-    if V.model.SetPortraitZoom then V.model:SetPortraitZoom(0) end
 end
 
 P.LightStage = function()
@@ -284,9 +302,12 @@ P.LightStage = function()
 end
 
 P.BuildModel = function()
-    local ok, m = pcall(CreateFrame, "DressUpModel", nil, V.base)
-    if not (ok and m) then m = CreateFrame("PlayerModel", nil, V.base) end
-    V.model = m
+    local box = CreateFrame("Frame", nil, V.base)
+    box:SetFrameLevel(V:GetFrameLevel() + 3)
+    box:SetClipsChildren(true)
+    local ok, m = pcall(CreateFrame, "DressUpModel", nil, box)
+    if not (ok and m) then m = CreateFrame("PlayerModel", nil, box) end
+    V.box, V.model = box, m
     Box(false)
     m:SetFrameLevel(V:GetFrameLevel() + 3)
     m:EnableMouse(true)
@@ -295,9 +316,13 @@ P.BuildModel = function()
     m:SetScript("OnMouseWheel", function(_, d)
         V.zoomWant = math.max(0, math.min(1, V.zoomWant + d * ZOOM_STEP))
     end)
-    m:SetScript("OnModelLoaded", function()
+    local function Settle()
         V.cam, V.step = nil, nil
-        if V.zoom > 0 then Zoom(V.zoom) end
+        Zoom(V.zoom)
+    end
+    m:SetScript("OnModelLoaded", function()
+        Settle()
+        C_Timer.After(0, Settle)
     end)
     m.turn = 0
     local from
@@ -433,6 +458,8 @@ P.BuildStage = function(view, hall)
     V = view
     V.base = V.base or V
     if hall then Bigger(hall.BODY, hall.DROP) end
+    V.floor = FEET * BODY_H - DROP
+    if hall then V.floor = (hall.STAND.y + LANDING * hall.STAND.w - hall.CY) / hall.STAGE end
     if hall and hall.FLAT then
         V.flat, HEAD, CLOSEST, AURA = true, hall.HEAD, hall.CLOSEST, hall.AURA
     end

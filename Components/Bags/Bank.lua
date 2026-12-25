@@ -259,7 +259,7 @@ local function Scan()
         it.new = false
         if (it.maxStack or 1) > 1 then have[it.id] = true end
     end
-    B.free:SetFormattedText("%d of %d slots free", free, total)
+    B.free:SetFormattedText("%d/%d free", free, total)
     if total > 0 and free <= 2 then B.free:SetTextColor(K.RED[1], K.RED[2], K.RED[3]) else C.Paint(B.free, "sub") end
     return #bags
 end

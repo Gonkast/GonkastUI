@@ -126,6 +126,18 @@ local function HasRanged()
     return _G.CharacterRangedSlot ~= nil
 end
 
+local function ArmorType(id)
+    local _, _, _, _, _, _, class, sub = pcall(ItemInstant, id)
+    return class == 4 and API.IsSafeNumber(sub) and sub >= 1 and sub <= 4 and sub or nil
+end
+
+local function Lighter(it, slot)
+    if it.class ~= 4 or slot == 15 then return false end
+    local link = select(2, WornLevel(slot))
+    local mine, new = link and ArmorType(link), ArmorType(it.id)
+    return mine ~= nil and new ~= nil and new < mine
+end
+
 local function IsUpgrade(it)
     local slots = SLOTS[it.equip or ""]
     if not (slots and it.level and it.level > 1 and it.quality > 0) or it.red then return false end
@@ -141,7 +153,7 @@ local function IsUpgrade(it)
     for _, slot in ipairs(slots) do
         local level = WornLevel(slot)
         if slot == 17 and twoHand then level = main end
-        if level and it.level > level then return true end
+        if level and it.level > level and not Lighter(it, slot) then return true end
     end
     return false
 end

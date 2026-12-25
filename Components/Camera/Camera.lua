@@ -21,7 +21,10 @@ local CVARS = {
     { "cameraZoomSpeed", "50" },
 }
 
-local PITCH_CVAR, PITCH_PLATES = "test_cameraDynamicPitchBaseFovPad", "0.7"
+local ON_PLATES = {
+    test_cameraDynamicPitchBaseFovPad = "0.7",
+    test_cameraDynamicPitchBaseFovPadDownScale = "0",
+}
 
 local PLATE_CVARS = {
     { "test_cameraTargetFocusEnemyEnable", "1" },
@@ -49,7 +52,7 @@ local function Apply()
     Silence()
     local function Set(e)
         local name, val = e[1], e[2]
-        if name == PITCH_CVAR and Plates() then val = PITCH_PLATES end
+        if Plates() then val = ON_PLATES[name] or val end
         if Shared(name) then return end
         local cur = GetCVar(name)
         if cur ~= nil then
@@ -105,6 +108,12 @@ local function Resting(self)
     return 0
 end
 
+M.Pose = function(self)
+    local steady = self:IsEnabled() and CameraOn(self) and not Shared("test_cameraOverShoulder")
+    local shoulder = steady and Resting(self) or tonumber(GetCVar("test_cameraOverShoulder")) or 0
+    return shoulder, talk and not talk.yours and talk.base or GetCameraZoom()
+end
+
 local function Patience()
     if UnitExists("target") then return TARGET_GAIN end
     return UnitAffectingCombat("player") and TARGET_LOSS_COMBAT or TARGET_LOSS
@@ -136,11 +145,39 @@ local TALK_YAW, TALK_PITCH, TALK_ZOOM = "test_cameraTargetFocusInteractStrengthY
 local YAW, PITCH, LINGER, FRAMING, REACH = 0.5, 0.6, 0.25, 0.45, 0.85
 local GO_IN, GO_BACK, GIVE_UP, CALM = 0.4, 0.6, 8, 0.15
 local SETTLE, SETTLE_MAX = 0.02, 0.6
+local PAGE_NEAR = 0.75
+local SCENES = {
+    { "DUIQuestFrame", "npc" }, { "GossipFrame", "npc" }, { "QuestFrame", "npc" },
+    { "DUIBookFrame", "page" }, { "ItemTextFrame", "page" },
+}
 local talker = CreateFrame("Frame")
 talker:Hide()
 
-local function Side()
-    local f, w = _G.DUIQuestFrame, GetScreenWidth() * UIParent:GetEffectiveScale()
+local pushing
+local function Push(by)
+    pushing = true
+    if by < 0 then CameraZoomIn(-by) else CameraZoomOut(by) end
+    pushing = nil
+end
+
+local function WatchWheel(self)
+    if self.wheel then return end
+    self.wheel = true
+    local function Yours() if talk and not pushing then talk.yours = true end end
+    hooksecurefunc("CameraZoomIn", Yours)
+    hooksecurefunc("CameraZoomOut", Yours)
+end
+
+local function Scene()
+    if IsMounted() then return end
+    for _, s in ipairs(SCENES) do
+        local f = _G[s[1]]
+        if f and f:IsVisible() and not (s[2] == "page" and UnitAffectingCombat("player")) then return f, s[2] end
+    end
+end
+
+local function Side(f)
+    local w = GetScreenWidth() * UIParent:GetEffectiveScale()
     local l, r = f:GetLeft(), f:GetRight()
     if not (l and r) or w <= 0 then return 0 end
     local k = f:GetEffectiveScale()
@@ -179,16 +216,12 @@ local function TalkZoom(to, time, el)
     local step = Damp("zoom", talk.zoom, to, time, el) - talk.zoom
     if live and step < 0 then step = math.max(step, math.min(0, (to - live) * 0.5)) end
     talk.zoom = talk.zoom + step
-    if step < 0 then CameraZoomIn(-step) else CameraZoomOut(step) end
+    Push(step)
     return false
 end
 
-local function Push(by)
-    if by < 0 then CameraZoomIn(-by) else CameraZoomOut(by) end
-end
-
 local function ZoomBack(el)
-    if talk.home then return true end
+    if talk.home or talk.yours then return true end
     local live = GetCameraZoom()
     if not live then return true end
     if not talk.from then talk.from, talk.sent, talk.calm, talk.speed.zoom = live, 0, 0, 0 end
@@ -220,14 +253,16 @@ local function EndTalk(self, now)
     talker:Hide()
     for name, val in pairs(t.cvars) do SetCVar(name, val) end
     if now or Shared("test_cameraOverShoulder") then SetCVar("test_cameraOverShoulder", t.shoulder) end
-    if now then Push(t.base - GetCameraZoom()) end
+    if now and not t.yours then Push(t.base - GetCameraZoom()) end
     if not now then Shoulder(self) end
 end
 
 local function StartTalk(self)
-    if not (self:IsEnabled() and CameraOn(self) and self.db.profile.talk) or IsMounted() then return end
+    if not (self:IsEnabled() and CameraOn(self) and self.db.profile.talk) then return end
+    local f = Scene()
+    if not f then return end
     local db = _G.DialogueUI_DB
-    if type(db) == "table" and db.CameraMovement ~= 0 then return end
+    if f == _G.DUIQuestFrame and type(db) == "table" and db.CameraMovement ~= 0 then return end
     if talk then talk.closed = nil return end
     local zoom = GetCameraZoom()
     if not zoom or zoom < 1 then return end
@@ -260,15 +295,17 @@ end
 
 local function TalkTick(self, el)
     el = math.min(el, 0.05)
-    if _G.DUIQuestFrame:IsShown() and not IsMounted() then
+    local f, kind = Scene()
+    if f then
         if not Settled(el) then return end
         if talk.from then talk.zoom, talk.speed.zoom = GetCameraZoom() or talk.zoom, 0 end
         talk.closed, talk.live, talk.from, talk.sent, talk.last, talk.home = nil, nil, nil, nil, nil, nil
         local zoom = math.min(talk.base, TALK_ZOOM)
-        TalkZoom(zoom, GO_IN, el)
-        Ease("test_cameraOverShoulder", Side() * REACH * zoom, GO_IN, el)
-        Ease(TALK_YAW, YAW, GO_IN, el)
-        Ease(TALK_PITCH, PITCH, GO_IN, el)
+        if kind == "page" then zoom = math.max(zoom, talk.base * PAGE_NEAR) end
+        if not talk.yours then TalkZoom(zoom, GO_IN, el) end
+        Ease("test_cameraOverShoulder", Side(f) * REACH * zoom, GO_IN, el)
+        Ease(TALK_YAW, kind == "npc" and YAW or 0, GO_IN, el)
+        Ease(TALK_PITCH, kind == "npc" and PITCH or 0, GO_IN, el)
         return
     end
     talk.closed = (talk.closed or 0) + el
@@ -329,15 +366,21 @@ local function WatchClose(self)
 end
 
 local function WatchTalk(self)
-    local f = _G.DUIQuestFrame
-    if not f or self.talkHooked then return end
-    self.talkHooked = true
+    self.watched = self.watched or {}
+    WatchWheel(self)
     talker:SetScript("OnUpdate", function(_, el) TalkTick(self, el) end)
-    WatchClose(self)
-    f:HookScript("OnShow", function() StartTalk(self) end)
-    f:HookScript("OnHide", function()
-        if not talk and self:IsEnabled() and CameraOn(self) then Shoulder(self) end
-    end)
+    for _, s in ipairs(SCENES) do
+        local name = s[1]
+        local f = _G[name]
+        if f and not self.watched[name] then
+            self.watched[name] = true
+            if name == "DUIQuestFrame" then WatchClose(self) end
+            f:HookScript("OnShow", function() StartTalk(self) end)
+            f:HookScript("OnHide", function()
+                if not talk and self:IsEnabled() and CameraOn(self) then Shoulder(self) end
+            end)
+        end
+    end
 end
 
 M.SetTalk = function(self, on)

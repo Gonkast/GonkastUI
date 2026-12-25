@@ -27,9 +27,10 @@ local PLATES = {
 local CORNERS = {
     positionAnchor = { point = "BOTTOMLEFT", xOfs = 212, yOfs = 190 },
     frameWidth = 450,
-    frameHeight = 180,
+    frameHeight = 156,
 }
 local PLATES_GAP, CORNERS_X, TABS_H = 22, 264, 35
+local AURA_LINE, AURA_ROOM, RAID_FLOOR = 5, 8, 70
 local OWNER_GLOBAL = { whispersInTabs = true }
 local MINIMAL = {
     messageFontSize = 13,
@@ -166,6 +167,35 @@ local function CornerNeed(at, Core)
     if at.xOfs > f:GetRight() * k then return 0 end
     return math.floor(f:GetTop() * k + PLATES_GAP + 0.5)
 end
+local function AuraRows()
+    local auras, e = ns:GetModule("Auras", true), C.Get("player-buff-1") or C.Get("target-aura-1")
+    if not (auras and auras:IsEnabled()) then return 0 end
+    local p, h = auras.db.profile, e and e.h or 31
+    local n = (p.playerBuffs ~= false and 1 or 0) + (p.playerDebuffs ~= false and 1 or 0)
+    return n == 0 and 0 or C.AURA_GAP + n * h + (n - 1) * AURA_LINE + AURA_ROOM - PLATES_GAP
+end
+local function CornerSpot(self, at, Core)
+    local p, s = self.db.profile, C.Root():GetScale()
+    local was, near = p.cornerSpot, function(a, b) return math.abs(a - b) < 1.5 end
+    local x = math.floor(CORNERS_X * s + 0.5)
+    local top = CornerNeed({ xOfs = x }, Core)
+    if not top then return end
+    local low = math.max(top, CORNERS.positionAnchor.yOfs)
+    local own = at.xOfs == CORNERS.positionAnchor.xOfs
+        or was and near(at.xOfs, was[1]) and near(at.yOfs, was[2])
+        or not was and near(at.xOfs, x) and near(at.yOfs, low)
+    if not own then return false end
+    local y = low
+    if top > 0 then
+        local roof = UIParent:GetHeight() / 2 - RAID_FLOOR * s
+        local room = roof - Core.db.profile.frameHeight - TABS_H * s
+        y = math.floor(math.max(low, math.min(top + AuraRows() * s, room)) + 0.5)
+    end
+    p.cornerSpot = { x, y }
+    at.xOfs, at.yOfs = x, y
+    Move(at)
+    return true
+end
 local function ClearPlate(self)
     local Core = Engine()
     local at, p = Core and Core.db and Core.db.profile.positionAnchor, self.db.profile
@@ -173,6 +203,14 @@ local function ClearPlate(self)
     local layout = p.chatLayout or C.Layout()
     if layout ~= "plates" and layout ~= "corners" then return end
     p.cleared = p.cleared or {}
+    if layout == "corners" and (at.point or "") == "BOTTOMLEFT" then
+        local put = CornerSpot(self, at, Core)
+        if put then p.cleared[layout] = true return end
+        if put == nil then
+            C_Timer.After(1, function() ClearPlate(self) end)
+            return
+        end
+    end
     if p.cleared[layout] then return end
     local point = at.point or ""
     if not point:find("BOTTOM") or point:find("RIGHT") then p.cleared[layout] = true return end
@@ -191,12 +229,8 @@ local function ClearPlate(self)
         end
     end
     p.cleared[layout] = true
-    local x = at.xOfs
-    if layout == "corners" and x == CORNERS.positionAnchor.xOfs then
-        x = math.max(x, math.floor(CORNERS_X * C.Root():GetScale() + 0.5))
-    end
-    if at.yOfs < need or at.xOfs ~= x then
-        at.xOfs, at.yOfs = x, math.max(at.yOfs, need)
+    if at.yOfs < need then
+        at.yOfs = need
         Move(at)
     end
 end

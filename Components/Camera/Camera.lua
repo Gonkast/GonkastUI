@@ -46,7 +46,7 @@ local function Silence()
     end
 end
 
-local function Apply()
+local function Apply(keep)
     local g = ns.db.global
     g.cameraOrig = g.cameraOrig or {}
     Silence()
@@ -61,7 +61,7 @@ local function Apply()
         end
     end
     for _, e in ipairs(CVARS) do
-        if e[1] ~= "test_cameraOverShoulder" or not Plates() then Set(e)
+        if e[1] ~= "test_cameraOverShoulder" or not (Plates() or keep) then Set(e)
         elseif g.cameraOrig[e[1]] == nil then g.cameraOrig[e[1]] = GetCVar(e[1]) end
     end
     for _, e in ipairs(PLATE_CVARS) do
@@ -119,13 +119,16 @@ local function Patience()
     return UnitAffectingCombat("player") and TARGET_LOSS_COMBAT or TARGET_LOSS
 end
 
+local function Posing() return _G.Narci ~= nil and _G.Narci.isActive == true end
+
 local function Shoulder(self)
-    if Shared("test_cameraOverShoulder") or Talking() then return end
+    if Shared("test_cameraOverShoulder") or Talking() or Posing() then return end
     local want = Resting(self)
     local cur = tonumber(GetCVar("test_cameraOverShoulder")) or 0
     if math.abs(cur - want) < 0.01 then return end
     local from, t = cur, 0
     glider:SetScript("OnUpdate", function(f, el)
+        if Posing() then f:Hide() return end
         t = math.min(1, t + el / GLIDE)
         local k = t * t * (3 - 2 * t)
         Silence()
@@ -383,6 +386,32 @@ local function WatchTalk(self)
     end
 end
 
+local POSE_CHECK, POSE_OVER = 0.25, 1.3
+local function WatchPose(self)
+    local stage = _G.Narci and _G.Narci_Vignette
+    if not stage or self.posed then return end
+    self.posed = true
+    local waiting
+    local function Wait()
+        if Posing() then C_Timer.After(POSE_CHECK, Wait) return end
+        C_Timer.After(POSE_OVER, function()
+            if Posing() then Wait() return end
+            waiting = nil
+            if self:IsEnabled() and CameraOn(self) and not talk then
+                Apply(true)
+                Shoulder(self)
+            end
+        end)
+    end
+    local function Start()
+        if waiting then return end
+        waiting = true
+        Wait()
+    end
+    stage:HookScript("OnShow", Start)
+    Start()
+end
+
 M.SetTalk = function(self, on)
     self.db.profile.talk = on and true or false
     if not on then EndTalk(self) end
@@ -410,6 +439,7 @@ M.OnEnable = function(self)
                 Apply()
                 WatchTalk(self)
                 Shoulder(self)
+                WatchPose(self)
                 return
             end
             local ask = (self.targetAsk or 0) + 1

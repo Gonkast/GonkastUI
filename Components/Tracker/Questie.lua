@@ -115,6 +115,7 @@ end
 Q.Conceal = function()
     local f = _G.Questie_BaseFrame
     if not (f and Q.On()) then return end
+    f:SetAlpha(0)
     if InCombatLockdown() then Q.pending = true return end
     Q.pending = false
     f:SetScale(0.001)
@@ -127,7 +128,13 @@ local function Ready()
     if type(tracker.QueueUpdate) == "function" then
         hooksecurefunc(tracker, "QueueUpdate", function() M:Refresh() end)
     end
-    if _G.Questie_BaseFrame then _G.Questie_BaseFrame:HookScript("OnShow", Q.Conceal) end
+    local base = _G.Questie_BaseFrame
+    if base then
+        base:HookScript("OnShow", Q.Conceal)
+        hooksecurefunc(base, "SetAlpha", function(f, a)
+            if a ~= 0 and Q.On() then f:SetAlpha(0) end
+        end)
+    end
     Q.Conceal()
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("QUEST_LOG_UPDATE")

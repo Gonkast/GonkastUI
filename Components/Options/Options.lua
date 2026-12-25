@@ -2039,6 +2039,50 @@ local function Strap(parent, w, h)
     return b
 end
 
+local NAV_H = 40
+local COLUMNS = {
+    { name = "For the whole HUD", w = 152, "look", "layout", "parts", "explorer", "profiles" },
+    { name = "On your screen", w = 150, "unitframes", "nameplates", "actionbars", "minimap", "chat" },
+    { name = "Windows", w = 144, "character", "windows", "loot", "alerts" },
+}
+
+local function SectionRow(parent, t, w, h)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    local glow = b:CreateTexture(nil, "BACKGROUND")
+    glow:SetAllPoints(b)
+    glow:SetColorTexture(1, 1, 1, 1)
+    glow:SetGradient("HORIZONTAL", CreateColor(1, 0.78, 0.35, 0.28), CreateColor(1, 0.78, 0.35, 0))
+    local edge = b:CreateTexture(nil, "ARTWORK")
+    edge:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+    edge:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+    edge:SetWidth(2)
+    edge:SetColorTexture(1, 0.78, 0.35, 1)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(b)
+    hl:SetColorTexture(1, 0.9, 0.6, 0.1)
+    local icon = b:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(28, 28)
+    icon:SetPoint("CENTER", b, "LEFT", 19, 0)
+    C.ApplyTexture(icon, "icon/" .. t.icon)
+    b.text = Text(b, 12)
+    b.text:SetPoint("LEFT", b, "LEFT", 38, 0)
+    b.text:SetWidth(w - 40)
+    b.text:SetJustifyH("LEFT")
+    b.text:SetWordWrap(false)
+    b.text:SetText(t.label)
+    b.Fit = function()
+        for size = 12, 9, -1 do
+            C.StyleText(b.text, size)
+            if b.text:GetUnboundedStringWidth() <= w - 40 then break end
+        end
+    end
+    b.Fit()
+    b.key = t.key
+    b.on = function(v) glow:SetShown(v); edge:SetShown(v) end
+    return b
+end
+
 M.MAP_HINT = "Click what you want to change"
 
 local VIEWS = { { "screen", "On your screen" }, { "windows", "Windows" } }
@@ -2092,40 +2136,28 @@ local function BuildMap(self, f)
         self.views[i] = b
     end
 
-    local head = Text(f, 14, "title")
-    head:SetPoint("TOP", box, "BOTTOM", 0, -64)
-    head:SetText("For the whole HUD")
-    for _, side in ipairs({ -1, 1 }) do
-        local gem = Piece(f, "skin/05_diamond_badge", 13)
-        gem:SetPoint("CENTER", head, side < 0 and "LEFT" or "RIGHT", side * 16, 0)
-        local line = f:CreateTexture(nil, "ARTWORK")
-        line:SetSize(116, 1)
-        line:SetPoint(side < 0 and "RIGHT" or "LEFT", gem, side < 0 and "LEFT" or "RIGHT", side * 5, 0)
-        C.PaintLine(line, 0.6)
-    end
     self.nav = {}
-    local bw, bh = MAP_W + 8, 48
-    for i = 1, 5 do
-        local t = THEMES[i]
-        local b = Strap(f, bw, bh)
-        b:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -88 - (i - 1) * (bh + 5))
-        local icon = b:CreateTexture(nil, "OVERLAY")
-        icon:SetSize(36, 36)
-        icon:SetPoint("CENTER", b, "LEFT", 78, 0)
-        C.ApplyTexture(icon, "icon/" .. t.icon)
-        local name = Text(b, 15)
-        name:SetPoint("LEFT", b, "LEFT", 104, 0)
-        name:SetText(t.label)
-        local sub = Text(b, 12, "sub")
-        sub:SetPoint("RIGHT", b, "RIGHT", -34, 0)
-        sub:SetPoint("LEFT", name, "RIGHT", 14, 0)
-        sub:SetJustifyH("RIGHT")
-        sub:SetWordWrap(false)
-        sub:SetText(t.sub)
-        b.key, b.text, b.sub = t.key, name, sub
-        b:SetScript("OnClick", function() self:ClearSearch(); self:ShowSection(t.key, t.tabs[1][1]); Click() end)
-        self.nav[i] = b
+    local x = -4
+    for _, col in ipairs(COLUMNS) do
+        local head = Text(f, 13, "title")
+        head:SetPoint("TOPLEFT", box, "BOTTOMLEFT", x + 6, -66)
+        head:SetText(col.name)
+        local line = f:CreateTexture(nil, "ARTWORK")
+        line:SetSize(col.w - 10, 1)
+        line:SetPoint("TOPLEFT", box, "BOTTOMLEFT", x + 4, -86)
+        C.PaintLine(line, 0.6)
+        for i, key in ipairs(col) do
+            local t = Theme(key)
+            local b = SectionRow(f, t, col.w, NAV_H)
+            b:SetPoint("TOPLEFT", box, "BOTTOMLEFT", x, -94 - (i - 1) * (NAV_H + 6))
+            b:SetScript("OnClick", function() self:ClearSearch(); self:ShowSection(t.key, t.tabs[1][1]); Click() end)
+            b:SetScript("OnEnter", function() self.mapHint:SetText(t.sub); C.Paint(self.mapHint, "title") end)
+            b:SetScript("OnLeave", function() self.mapHint:SetText(self.MAP_HINT); C.Paint(self.mapHint, "sub") end)
+            self.nav[#self.nav + 1] = b
+        end
+        x = x + col.w
     end
+    C.OnRestyle(function() for _, b in ipairs(self.nav) do b.Fit() end end)
 end
 
 local TOP = 102

@@ -660,6 +660,63 @@ local function BuildFooter()
     F.money:SetPoint("RIGHT", F.strip, "RIGHT", -12, 0)
 end
 
+local TRAY_ROOM = 200
+local tray
+
+local function PlaceTray()
+    local inside = tray:GetWidth() <= TRAY_ROOM
+    if tray.__gonkInside == inside then return end
+    tray.__gonkInside = inside
+    tray:ClearAllPoints()
+    if inside then
+        tray:SetPoint("LEFT", F, "BOTTOMLEFT", PAD, 28)
+    else
+        tray:SetPoint("TOPLEFT", F, "BOTTOMLEFT", PAD, -4)
+    end
+    tray:SetShowBackground(not inside)
+end
+
+local function FindTray()
+    for _, host in ipairs({ _G.ContainerFrameCombinedBags or false, _G.ContainerFrame1 or false, UIParent }) do
+        for _, f in ipairs(host and { host:GetChildren() } or {}) do
+            local ok, found = pcall(function()
+                return f.ParentTo_ElvUI and f.UpdateTray and f.SetFrameWidth and f.SetShowBackground and f.IsTrackingAnyItems
+            end)
+            if ok and found then return f end
+        end
+    end
+end
+
+local function Fill() if tray:IsTrackingAnyItems() then tray:UpdateTray() end end
+
+local function Adopt()
+    if tray or not ns:IsAddOnEnabled("Plumber") then return end
+    tray = FindTray()
+    if not tray then return end
+    tray.isBlizzardBag = false
+    tray.UpdateAnchor = function() end
+    tray.SetFrameWidth = function(f, w)
+        f:SetWidth(w)
+        PlaceTray()
+    end
+    tray.SearchItemByID = function(_, id)
+        local name = id and Call(C_Item.GetItemNameByID, id)
+        if not name then return end
+        F.edit:SetText(F.edit:GetText() == name and "" or name)
+    end
+    tray:SetParent(F)
+    tray:SetFrameStrata(F:GetFrameStrata())
+    tray:SetFrameLevel(F.strip:GetFrameLevel() + 5)
+    tray:SetClampedToScreen(true)
+    if tray.Border then
+        tray.Border:ClearAllPoints()
+        tray.Border:SetPoint("LEFT", tray, "LEFT", 2, 0)
+    end
+    PlaceTray()
+    tray:HookScript("OnShow", Fill)
+    Fill()
+end
+
 local function Build()
     F = Kit.Window("GonkastUIBagFrame", W, LIST_TOP + LIST_H + FOOT)
     B.F = F
@@ -671,6 +728,7 @@ local function Build()
         ApplyScale()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_OPEN or 862)
         Refresh()
+        Adopt()
     end)
     F:SetScript("OnHide", function()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_CLOSE or 863)

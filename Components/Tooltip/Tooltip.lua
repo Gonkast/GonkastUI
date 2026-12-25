@@ -251,8 +251,7 @@ local function Edges(f)
     end
 end
 
-local function BesideTalk(self, home)
-    local k = C.Root():GetEffectiveScale()
+local function BesideTalk(home, k)
     for _, name in ipairs(TALKS) do
         local f = _G[name]
         if f and f:IsShown() then
@@ -262,15 +261,43 @@ local function BesideTalk(self, home)
                 local wide = UIParent:GetWidth() * UIParent:GetEffectiveScale()
                 local x = l - TALK_GAP * k
                 if x < ROOM_W * k then x = r + (TALK_GAP + ROOM_W) * k end
-                if x > wide then return home end
-                self.beside:ClearAllPoints()
-                self.beside:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", x / self.beside:GetEffectiveScale(),
-                    math.max(b, TALK_GAP * k) / self.beside:GetEffectiveScale())
-                return self.beside
+                if x > wide then return end
+                return x, math.max(b, TALK_GAP * k)
             end
         end
     end
-    return home
+end
+
+local function AboveText(x, y, k)
+    local talk = ns:GetModule("Dialogue", true)
+    local f = talk and talk.npc
+    if not (f and f.box and f:IsShown()) then return end
+    local l, b, r, t = Edges(f.box)
+    if not l or x <= l or x - ROOM_W * k >= r or y >= t or y + ROOM_H * k <= b then return end
+    local up = t + TALK_GAP * k
+    if up + ROOM_H * k > UIParent:GetHeight() * UIParent:GetEffectiveScale() then return end
+    return up
+end
+
+local function Spot(self)
+    local home = ColumnBusy() and self.aside or self.anchor
+    local k = C.Root():GetEffectiveScale()
+    local x, y = BesideTalk(home, k)
+    local hx, hy
+    if not x then
+        local _, low, right = Edges(home)
+        hx, hy = right, low
+    end
+    local up = (x or hx) and AboveText(x or hx, y or hy, k)
+    if not (x or up) then return home end
+    local s = self.beside:GetEffectiveScale()
+    x, y = (x or hx) / s, (up or y) / s
+    if self.besideX ~= x or self.besideY ~= y then
+        self.besideX, self.besideY = x, y
+        self.beside:ClearAllPoints()
+        self.beside:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", x, y)
+    end
+    return self.beside
 end
 
 local function WatchTalk(self)
@@ -288,8 +315,26 @@ local function Anchor(self, tt)
     if tt ~= GameTooltip or not self.anchor then return end
     LayoutFrame(self, tt)
     local out = tt.__gonkOut or { x = 0, y = 0 }
+    self.spot = Spot(self)
     tt:ClearAllPoints()
-    tt:SetPoint("BOTTOMRIGHT", BesideTalk(self, ColumnBusy() and self.aside or self.anchor), "BOTTOMRIGHT", -out.x, out.y)
+    tt:SetPoint("BOTTOMRIGHT", self.spot, "BOTTOMRIGHT", -out.x, out.y)
+end
+
+local FOLLOW = 0.1
+local function WatchText(self)
+    local talk = ns:GetModule("Dialogue", true)
+    local f = talk and talk.npc
+    if not f or self.watching then return end
+    self.watching = true
+    local wait = 0
+    f:HookScript("OnUpdate", function(_, dt)
+        wait = wait + dt
+        if wait < FOLLOW then return end
+        wait = 0
+        if not (self:IsEnabled() and self.spot and GameTooltip:IsShown()) then return end
+        local _, _, at = pcall(GameTooltip.GetPoint, GameTooltip, 1)
+        if at == self.spot and Spot(self) ~= at then Anchor(self, GameTooltip) end
+    end)
 end
 
 M.OnEnable = function(self)
@@ -344,6 +389,7 @@ M.OnEnable = function(self)
     ev:RegisterEvent("PLAYER_ENTERING_WORLD")
     local function Refresh()
         C_Timer.After(0, function()
+            WatchText(self)
             for _, n in ipairs(TIPS) do
                 local tt = _G[n]
                 if tt then tt.__gonkK = nil; LayoutFrame(self, tt) end

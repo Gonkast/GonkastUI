@@ -157,16 +157,22 @@ local function Guard(row)
     if on then b:RegisterForClicks("LeftButtonUp") else b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
 end
 
-local function GuardNotice(btn, mouse)
-    if mouse ~= "RightButton" or not btn.guarded then return end
+local function GuardUse(btn)
+    local item = btn.row and btn.row.item
     local win = btn.row and btn.row.win
     if win then
-        if btn:IsMouseOver() and btn.row.item then win.Use(btn.row.item) end
+        if item then win.Use(item) end
     elseif M.Deposit then
-        if btn:IsMouseOver() and btn.row and btn.row.item then M.Deposit(btn.row.item) end
+        if item then M.Deposit(item) end
     elseif UIErrorsFrame then
         UIErrorsFrame:AddMessage("Favorite: remove the star to sell it.", GOLD[1], GOLD[2], GOLD[3])
     end
+end
+
+local function GuardNotice(btn, mouse)
+    if mouse ~= "RightButton" or not btn.guarded then return end
+    if (btn.row and btn.row.win or M.Deposit) and not btn:IsMouseOver() then return end
+    GuardUse(btn)
 end
 
 local function Scroll(self, delta)
@@ -193,8 +199,13 @@ local function MakeGem(parent, w, h)
     return t
 end
 
+local TEMPLATE = "ContainerFrameItemButtonTemplate"
+if C_XMLUtil and C_XMLUtil.GetTemplateInfo and C_XMLUtil.GetTemplateInfo("GonkastUIItemButtonTemplate") then
+    TEMPLATE = "GonkastUIItemButtonTemplate, " .. TEMPLATE
+end
+
 local function MakeButton(holder, name, slot)
-    local b = CreateFrame("Button", name, holder, "ContainerFrameItemButtonTemplate")
+    local b = CreateFrame("Button", name, holder, TEMPLATE)
     b:SetID(slot)
     for _, v in pairs(b) do
         if type(v) == "table" and v ~= holder and type(v.Hide) == "function" and type(v.ClearAllPoints) == "function" then
@@ -215,6 +226,7 @@ local function MakeButton(holder, name, slot)
     b:EnableMouseWheel(true)
     b:SetScript("OnMouseWheel", Scroll)
     b:HookScript("OnMouseUp", GuardNotice)
+    b.padUse = GuardUse
     return b
 end
 

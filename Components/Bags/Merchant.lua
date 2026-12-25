@@ -514,6 +514,7 @@ local function Build()
     solid:SetColorTexture(0.05, 0.045, 0.04, 1)
     list.rows = {}
     list:Hide()
+    list.padModal = true
     V.list = list
 
     local r = K.Medal(V, back, "repair")

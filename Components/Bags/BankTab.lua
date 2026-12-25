@@ -163,7 +163,7 @@ local function Build()
     local title = K.Text(head, 18, "title")
     title:SetPoint("LEFT", head, "LEFT", 0, 0)
     title:SetText("Tab settings")
-    local close = K.ArtButton(head, "close_button_x", 26, 26)
+    local close = C.CloseButton(head)
     close:SetPoint("RIGHT", head, "RIGHT", 2, 0)
     close:SetScript("OnClick", function() f:Hide() end)
 

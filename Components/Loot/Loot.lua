@@ -417,6 +417,8 @@ local function BuildRow(self)
         end
     end)
     ns.EscClose(keep)
+    f.padWhen = function() return self.open == true end
+    f.padClose = function() keep:Hide() end
     if ns.Pad then ns.Pad.Window(f) end
     self.curtain = CreateFrame("Frame")
     self.curtain.v, self.curtain.row, self.curtain.rest = 0, 0, 0

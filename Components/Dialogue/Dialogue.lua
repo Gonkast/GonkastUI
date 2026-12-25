@@ -2,7 +2,7 @@ local Addon, ns = ...
 
 local M = ns:NewModule("Dialogue")
 M.label = "Dialogue (NPCs and Birdy)"
-M.defaults = { profile = { npc = true, birdy = true, narrator = true, scale = 0.75, stories = "often" } }
+M.defaults = { profile = { npc = true, birdy = true, narrator = true, follow = true, voices = {}, scale = 0.75, stories = "often" } }
 
 local C = ns.Canvas
 local API = ns.API
@@ -31,6 +31,10 @@ local IN, OUT, LENGTH, PACE = 0.35, 0.6, 30, 45
 local CLEAR, STEP = 0.25, 0.05
 local SWEEP, MIDWAY = 0.7, 0.4
 local LINGER, CUT = 1, 2000
+local CATCH = 3
+local PAGES = { "DUIQuestFrame", "DUIBookFrame", "GossipFrame", "QuestFrame", "ItemTextFrame" }
+local DUCK, RISE, REST = 0.12, 0.35, 0.25
+local seen = 0
 local SHOW, CENTERED = 30, 10
 local READ, GLANCE, SHORTEST = 20, 1.5, 2.5
 local REQUEST = "TALKINGHEAD_REQUESTED"
@@ -65,8 +69,40 @@ local function Drag(f)
     C.SetMove(f.piece, math.floor(x + 0.5), math.floor(y + 0.5))
 end
 
+M.PageOpen = function()
+    for _, name in ipairs(PAGES) do
+        local page = _G[name]
+        if type(page) == "table" and page.IsVisible and page:IsVisible() then
+            seen = GetTime()
+            return true
+        end
+    end
+    return GetTime() - seen < REST
+end
+
+local function Yields()
+    if M.testing then return false end
+    local db = M.told == "narrator" and _G.QuestNarratorDB
+    return not (db and db.subtitles == "always") and M.PageOpen()
+end
+
+local function Fade(f, v)
+    f.fade = v
+    f:SetAlpha(v * f.veil)
+end
+
+local function Veil(f, dt)
+    local to = Yields() and 0 or 1
+    if f.veil == to then return end
+    f.veil = to == 0 and math.max(0, f.veil - dt / DUCK) or math.min(1, f.veil + math.min(dt, STEP) / RISE)
+    f.box:EnableMouse(f.veil > 0 and M.told ~= nil)
+    Fade(f, f.fade)
+end
+
 local function Tick(f, dt)
+    if f.yields then Veil(f, dt) end
     if f.grab then Drag(f) end
+    if f.read then M.ReadOn(f, dt) end
     if f.typing and f.leaving then
         f.v = f.v - dt / CLEAR
         if f.v <= 0 then f:Hide() return end
@@ -76,12 +112,15 @@ local function Tick(f, dt)
     end
     if f.typing then
         f.at = f.at + math.min(dt, STEP) * f.pace
+        local reach = f.read and f.read.reach
+        if reach and f.at < reach then f.at = math.min(reach, f.at + math.min(dt, STEP) * f.pace * CATCH) end
         local at = f.at
         if f.sweep then
             f.sweep = math.min(1, f.sweep + math.min(dt, STEP) / SWEEP)
             at = math.min(at, f.long) * (1 - (1 - f.sweep) ^ 3)
             if f.sweep == 1 then f.sweep = nil end
         end
+        f.seen = at
         if not f.text:SetAlphaGradient(at, LENGTH) and not f.sweep then f.typing = false end
     end
     if f.left then
@@ -94,7 +133,7 @@ local function Tick(f, dt)
     if f.leaving then
         f.v = f.v - dt / OUT
         if f.v <= 0 then f:Hide() return end
-        f:SetAlpha(f.v)
+        Fade(f, f.v)
     elseif f.v < 1 then
         f.v = math.min(1, f.v + dt / IN)
         f.shade:SetAlpha(DIM * f.v)
@@ -106,7 +145,8 @@ local function Build(name, group, anchor, piece)
     local f = CreateFrame("Frame", name, C.Group(group, anchor, "DIALOG"))
     f:SetSize(WIDTH, HEIGHT)
     f:Hide()
-    f.v, f.piece = 0, piece
+    f.v, f.piece, f.size, f.spacing = 0, piece, SIZE, SPACING
+    f.veil, f.fade = 1, 1
     local box = CreateFrame("Button", nil, f)
     f.box = box
     box:SetPoint("TOP", f, "TOP", 0, 0)
@@ -135,7 +175,7 @@ local function Build(name, group, anchor, piece)
     f.text:SetSpacing(SPACING)
     C.StyleText(f.text, SIZE)
     f:SetScript("OnUpdate", Tick)
-    f:SetScript("OnHide", function() f.v, f.left, f.leaving, f.typing, f.grab = 0, nil, nil, false, nil end)
+    f:SetScript("OnHide", function() f.v, f.left, f.leaving, f.typing, f.grab = 0, nil, nil, false, nil; M.Dim(f) end)
     return f
 end
 
@@ -152,15 +192,17 @@ local function Say(f, name, text, o)
         fs:SetFont(o.font, px, flags)
     end
     if o.color then fs:SetTextColor(o.color[1], o.color[2], o.color[3]) else C.Paint(fs, "text") end
+    local size = #text
     if name then
         local c = C.Color("title")
         text = ("|cff%02x%02x%02x%s:|r %s"):format(c[1] * 255, c[2] * 255, c[3] * 255, name, text)
     end
+    text = M.Follow(f, text, { seconds = o.seconds, at = o.from, cues = o.cues, held = o.held, skip = #text - size })
     fs:SetText(text)
     f.box:SetSize(math.min(WIDTH, Measure(fs, "GetWrappedWidth") or WIDTH), Measure(fs, "GetStringHeight") or fs:GetHeight())
-    f.at, f.pace, f.left, f.leaving, f.sweep = 0, o.pace or PACE, o.stay, nil, nil
+    f.seen, f.at, f.pace, f.left, f.leaving, f.sweep = 0, 0, o.pace or PACE, o.stay, nil, nil
     f.typing = fs.SetAlphaGradient ~= nil
-    f:SetAlpha(1)
+    Fade(f, 1)
     f.shade:SetAlpha(DIM * f.v)
     f:Show()
     if f.typing then fs:SetAlphaGradient(0, LENGTH) end
@@ -220,14 +262,15 @@ M.HasNarrator = function()
 end
 
 local function Tell(self, line, elapsed, spot)
-    if not (self:IsEnabled() and self.db.profile.narrator) then return false end
+    if not (self:IsEnabled() and (line.guest or self.db.profile.narrator)) then return false end
     if self.testing then self:Test(false) end
     local jump = not self.npc:IsShown()
-    self.told, self.spot = true, not C.Moved("talk") and spot or nil
+    self.told, self.spot = line.guest and "guest" or "narrator", not C.Moved("talk") and spot or nil
     self:Seat(jump)
     self.npc.box:EnableMouse(true)
     Say(self.npc, line.first and line.speaker or nil, line.shown,
-        { pace = strlenutf8(line.shown) / line.seconds + 10, color = line.narrate and C.Color("muted") or nil })
+        { pace = strlenutf8(line.shown) / line.seconds + 10, color = line.narrate and C.Color("muted") or nil,
+            seconds = line.seconds, from = elapsed, cues = line.cues, held = line.guest and line.held or not line.guest and Narrator().IsPaused or nil })
     self.npc.at = elapsed * self.npc.pace
     local late = jump and elapsed > MIDWAY
     if late then
@@ -241,12 +284,15 @@ local function Tell(self, line, elapsed, spot)
     return true
 end
 
-local function Told(self, soft)
-    if not self.told then return end
+local function Told(self, soft, who)
+    if not self.told or who and self.told ~= who then return end
     self.told = nil
     self.npc.box:EnableMouse(false)
     if soft then self.npc.left = LINGER else Leave(self.npc) end
 end
+
+M.ShowGuest = Tell
+M.HideGuest = function(self, soft) Told(self, soft, "guest") end
 
 local EVENTS = {}
 
@@ -272,7 +318,7 @@ EVENTS[REQUEST] = function(self)
     self.speaker = name
     local last = not (line and lines) or line + 1 >= lines
     Say(self.npc, not again and name ~= "" and name or nil, text,
-        { pace = strlenutf8(text) / time + 10, stay = time + (last and LINGER or 0) })
+        { pace = strlenutf8(text) / time + 10, stay = time + (last and LINGER or 0), seconds = time })
 end
 
 EVENTS.TALKINGHEAD_CLOSE = function(self)
@@ -288,6 +334,9 @@ EVENTS.LOADING_SCREEN_ENABLED = function(self)
     Quiet(self)
     self.npc:Hide()
 end
+
+local function Closed() seen = GetTime() end
+EVENTS.GOSSIP_CLOSED, EVENTS.QUEST_FINISHED, EVENTS.ITEM_TEXT_CLOSED = Closed, Closed, Closed
 
 local function Bubble() return _G.BirdyBubble end
 
@@ -307,6 +356,8 @@ local function ReadingTime(text)
     return math.max(SHORTEST, GLANCE + strlenutf8(plain) / READ) * (API.IsSafeNumber(k) and k or 1)
 end
 
+local function ReadingPace(text) return math.max(0.5, ReadingTime(text) - GLANCE) end
+
 local function BirdySays(self)
     local bub = Bubble()
     if not (self.db.profile.birdy and bub:IsVisible()) then return end
@@ -318,12 +369,12 @@ local function BirdySays(self)
     Say(self.birdy, not text:find("^|cffffd100") and "Birdy" or nil, text, {
         color = (r < 0.99 or g < 0.99 or b < 0.99) and { r, g, b } or nil,
         font = font ~= self.birdyFont and font or nil,
-        stay = ReadingTime(text),
+        stay = ReadingTime(text), seconds = ReadingPace(text),
     })
 end
 
 M.SayBirdy = function(self, text)
-    Say(self.birdy, "Birdy", text, { stay = ReadingTime(text) })
+    Say(self.birdy, "Birdy", text, { stay = ReadingTime(text), seconds = ReadingPace(text) })
 end
 
 M.ApplyBirdy = function(self)
@@ -375,16 +426,15 @@ local function BuildBirdy(self)
     self:ApplyBirdy()
 end
 
-M.JoinNarrator = function(self)
-    if not M.HasNarrator() then return end
+local function Join(self)
+    if self.joined then return end
+    self.joined = true
     if self.npc.box.SetPassThroughButtons then pcall(self.npc.box.SetPassThroughButtons, self.npc.box, "RightButton") end
     self.npc.box:SetScript("OnClick", function()
         if not self.told or self.testing then return end
+        if self.told == "guest" then return self.PauseGuest() end
         if Narrator().TogglePause then Narrator().TogglePause() else Narrator().Stop() end
     end)
-    if Narrator().AttachControls then
-        self.controls = Narrator().AttachControls(self.npc.box, { color = C.Color("title"), active = function() return self.told and not self.testing end })
-    end
     self.npc:HookScript("OnUpdate", function(_, dt) self:Glide(dt) end)
     self.npc:HookScript("OnHide", function()
         self.spot = nil
@@ -398,6 +448,16 @@ M.JoinNarrator = function(self)
             self:Seat()
         end)
     end
+end
+
+M.JoinGuest = Join
+
+M.JoinNarrator = function(self)
+    if not M.HasNarrator() then return end
+    Join(self)
+    if Narrator().AttachControls then
+        self.controls = Narrator().AttachControls(self.npc.box, { color = C.Color("title"), active = function() return self.told == "narrator" and not self.testing end })
+    end
     Narrator().SetSubtitleProvider({
         Show = function(line, elapsed, spot) return Tell(self, line, elapsed, spot) end,
         Width = function() return WIDTH * self.db.profile.scale / C.Root():GetWidth() end,
@@ -405,7 +465,7 @@ M.JoinNarrator = function(self)
             local fader = ns:GetModule("Fader", true)
             return fader and fader:IsEnabled() and not InCombatLockdown() and FLOOR or nil
         end,
-        Hide = function(soft) Told(self, soft) end,
+        Hide = function(soft) Told(self, soft, "narrator") end,
         Move = function()
             if not (self:IsEnabled() and self.db.profile.narrator) then return false end
             self:Test()
@@ -642,7 +702,7 @@ M.Test = function(self, on)
     end
     if not on then return end
     self:KeepTest()
-    Say(self.npc, "Wandering Sage", "Drag this text wherever you want it, traveler. Right-click puts it back in its place.", {})
+    Say(self.npc, "Wandering Sage", "Drag this text wherever you want it, traveler. Right-click puts it back in its place.", { seconds = 6 })
     if self.birdy and self.db.profile.birdy then
         Say(self.birdy, "Birdy", "Drag me too! I will talk to you from wherever you leave me.", {})
     end
@@ -650,6 +710,7 @@ end
 
 M.OnEnable = function(self)
     self.npc = Build("GonkastUITalk", "DialogueGroup", "BOTTOM", "talk")
+    self.npc.yields = true
     self.spots = { [self.npc] = NPC_Y }
     if M.HasBirdy() then
         C.Rebase("birdy", 0, C.TopDrop())

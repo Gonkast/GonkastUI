@@ -9,9 +9,18 @@ M.defaults = { profile = { on = true, talk = true } }
 local GetCVar = (C_CVar and C_CVar.GetCVar) or GetCVar
 local SetCVar = (C_CVar and C_CVar.SetCVar) or SetCVar
 
+local PAD_CVARS = { CameraKeepCharacterCentered = "1", CameraReduceUnexpectedMovement = "0" }
+local function PadUI()
+    local on = _G.InputUtil and _G.InputUtil.IsGamepadUIEnabled
+    return C_CVar and C_CVar.SetTempCVar and on and API.SafeBool(on) or false
+end
+local function Held(name) return PAD_CVARS[name] ~= nil and PadUI() end
+local function Put(name, val)
+    if Held(name) then pcall(C_CVar.SetTempCVar, name, tostring(val)) else SetCVar(name, val) end
+end
+
 local CVARS = {
     { "CameraKeepCharacterCentered", "0" },
-    { "test_cameraOverShoulder", "0" },
     { "test_cameraDynamicPitch", "1" },
     { "test_cameraDynamicPitchBaseFovPad", "0.99" },
     { "test_cameraDynamicPitchBaseFovPadDownScale", "1" },
@@ -46,7 +55,7 @@ local function Silence()
     end
 end
 
-local function Apply(keep)
+local function Apply()
     local g = ns.db.global
     g.cameraOrig = g.cameraOrig or {}
     Silence()
@@ -54,16 +63,16 @@ local function Apply(keep)
         local name, val = e[1], e[2]
         if Plates() then val = ON_PLATES[name] or val end
         if Shared(name) then return end
+        if Held(name) then return Put(name, val) end
         local cur = GetCVar(name)
         if cur ~= nil then
             if g.cameraOrig[name] == nil then g.cameraOrig[name] = cur end
             if cur ~= val then SetCVar(name, val) end
         end
     end
-    for _, e in ipairs(CVARS) do
-        if e[1] ~= "test_cameraOverShoulder" or not (Plates() or keep) then Set(e)
-        elseif g.cameraOrig[e[1]] == nil then g.cameraOrig[e[1]] = GetCVar(e[1]) end
-    end
+    for _, e in ipairs(CVARS) do Set(e) end
+    local side = "test_cameraOverShoulder"
+    if g.cameraOrig[side] == nil and not Shared(side) then g.cameraOrig[side] = GetCVar(side) end
     for _, e in ipairs(PLATE_CVARS) do
         local old = not Shared(e[1]) and g.cameraOrig[e[1]] or nil
         if Plates() then Set(e)
@@ -83,10 +92,13 @@ local function Restore()
             kept[name] = val
         elseif GetCVar(name) ~= nil then SetCVar(name, val) end
     end
+    for name, val in pairs(PAD_CVARS) do
+        if PadUI() and not Shared(name) then Put(name, val) end
+    end
     g.cameraOrig = kept
 end
 
-local SHOULDER, GLIDE = 0.45, 0.35
+local SHOULDER, GLIDE, FRAME_MAX = 0.45, 0.35, 0.05
 local SHOULDER_CORNERS, SHOULDER_PLATES = 1.0, 1.2
 local TARGET_GAIN, TARGET_LOSS, TARGET_LOSS_COMBAT = 0.1, 0.35, 1
 
@@ -101,10 +113,16 @@ local function Talking()
     return talk ~= nil or f and f:IsShown() or false
 end
 
+local function Joined()
+    if not UnitExists("target") then return false end
+    local fader = ns:GetModule("Fader", true)
+    return not (fader and fader.Joins) or fader:Joins()
+end
+
 local function Resting(self)
     if Corners() then return SHOULDER_CORNERS end
     if Plates() then return SHOULDER_PLATES end
-    if self.db.profile.on and ns.Canvas.Layout() == "split" and not UnitExists("target") then return SHOULDER end
+    if self.db.profile.on and ns.Canvas.Layout() == "split" and not Joined() then return SHOULDER end
     return 0
 end
 
@@ -121,21 +139,38 @@ end
 
 local function Posing() return _G.Narci ~= nil and _G.Narci.isActive == true end
 
-local function Shoulder(self)
+local function Shoulder(self, now)
     if Shared("test_cameraOverShoulder") or Talking() or Posing() then return end
     local want = Resting(self)
     local cur = tonumber(GetCVar("test_cameraOverShoulder")) or 0
-    if math.abs(cur - want) < 0.01 then return end
-    local from, t = cur, 0
+    local moving = glider:IsShown()
+    if now then
+        glider:Hide()
+        if math.abs(cur - want) > 0.001 then
+            Silence()
+            SetCVar("test_cameraOverShoulder", string.format("%.3f", want))
+        end
+        return
+    end
+    if moving and glider.want == want or not moving and math.abs(cur - want) < 0.01 then return end
+    local from, push, t = moving and glider.at or cur, moving and glider.speed * GLIDE or 0, 0
+    glider.want, glider.at, glider.speed = want, from, push / GLIDE
+    Silence()
     glider:SetScript("OnUpdate", function(f, el)
         if Posing() then f:Hide() return end
-        t = math.min(1, t + el / GLIDE)
-        local k = t * t * (3 - 2 * t)
-        Silence()
-        SetCVar("test_cameraOverShoulder", string.format("%.3f", from + (want - from) * k))
+        t = math.min(1, t + math.min(el, FRAME_MAX) / GLIDE)
+        local k, rest = t * t * (3 - 2 * t), 1 - t
+        f.at = from + (want - from) * k + push * t * rest * rest
+        f.speed = ((want - from) * 6 * t * rest + push * rest * (1 - 3 * t)) / GLIDE
+        f.stamp = GetTime()
+        SetCVar("test_cameraOverShoulder", string.format("%.3f", f.at))
         if t >= 1 then f:Hide() end
     end)
     glider:Show()
+end
+
+M.Follow = function(self)
+    if self:IsEnabled() and CameraOn(self) and not talk and not self.asking then Shoulder(self) end
 end
 
 local TALK_CVARS = {
@@ -147,7 +182,7 @@ local TALK_CVARS = {
 local TALK_YAW, TALK_PITCH, TALK_ZOOM = "test_cameraTargetFocusInteractStrengthYaw", "test_cameraTargetFocusInteractStrengthPitch", 4.5
 local YAW, PITCH, LINGER, FRAMING, REACH = 0.5, 0.6, 0.25, 0.45, 0.85
 local GO_IN, GO_BACK, GIVE_UP, CALM = 0.4, 0.6, 8, 0.15
-local SETTLE, SETTLE_MAX = 0.02, 0.6
+local SETTLE, SETTLE_MAX = 0.8, 0.6
 local PAGE_NEAR = 0.75
 local SCENES = {
     { "DUIQuestFrame", "npc" }, { "GossipFrame", "npc" }, { "QuestFrame", "npc" },
@@ -155,6 +190,8 @@ local SCENES = {
 }
 local talker = CreateFrame("Frame")
 talker:Hide()
+
+M.Moving = function() return glider:IsShown() or talker:IsShown() end
 
 local pushing
 local function Push(by)
@@ -254,8 +291,9 @@ local function EndTalk(self, now)
     if not t then return end
     talk = nil
     talker:Hide()
-    for name, val in pairs(t.cvars) do SetCVar(name, val) end
-    if now or Shared("test_cameraOverShoulder") then SetCVar("test_cameraOverShoulder", t.shoulder) end
+    for name, val in pairs(t.cvars) do Put(name, val) end
+    if Shared("test_cameraOverShoulder") then SetCVar("test_cameraOverShoulder", t.shoulder)
+    elseif now then Shoulder(self, true) end
     if now and not t.yours then Push(t.base - GetCameraZoom()) end
     if not now then Shoulder(self) end
 end
@@ -269,12 +307,11 @@ local function StartTalk(self)
     if talk then talk.closed = nil return end
     local zoom = GetCameraZoom()
     if not zoom or zoom < 1 then return end
-    glider:Hide()
     Silence()
     talk = { cvars = {}, at = {}, speed = {}, base = zoom, zoom = zoom, shoulder = GetCVar("test_cameraOverShoulder") or "0" }
     for name, val in pairs(TALK_CVARS) do
         local cur = GetCVar(name)
-        if cur ~= nil then talk.cvars[name] = cur; SetCVar(name, val) end
+        if cur ~= nil then talk.cvars[name] = cur; Put(name, val) end
     end
     for _, name in ipairs({ TALK_YAW, TALK_PITCH }) do
         local cur = GetCVar(name)
@@ -287,7 +324,7 @@ local function Settled(el)
     if talk.ready then return true end
     local live = GetCameraZoom()
     talk.wait = (talk.wait or 0) + el
-    if live and talk.prev and math.abs(live - talk.prev) < SETTLE or talk.wait >= SETTLE_MAX then
+    if live and talk.prev and math.abs(live - talk.prev) < SETTLE * el or talk.wait >= SETTLE_MAX then
         talk.ready = true
         if live and live >= 1 then talk.base, talk.zoom = live, live end
         return true
@@ -296,11 +333,18 @@ local function Settled(el)
     return false
 end
 
+local function TakeOver()
+    if not glider:IsShown() then return end
+    talk.speed.test_cameraOverShoulder = glider.speed
+    glider:Hide()
+    return glider.stamp == GetTime()
+end
+
 local function TalkTick(self, el)
-    el = math.min(el, 0.05)
+    el = math.min(el, FRAME_MAX)
     local f, kind = Scene()
     if f then
-        if not Settled(el) then return end
+        if not Settled(el) or TakeOver() then return end
         if talk.from then talk.zoom, talk.speed.zoom = GetCameraZoom() or talk.zoom, 0 end
         talk.closed, talk.live, talk.from, talk.sent, talk.last, talk.home = nil, nil, nil, nil, nil, nil
         local zoom = math.min(talk.base, TALK_ZOOM)
@@ -312,7 +356,7 @@ local function TalkTick(self, el)
         return
     end
     talk.closed = (talk.closed or 0) + el
-    if talk.closed < LINGER then return end
+    if talk.closed < LINGER or TakeOver() then return end
     if not Shared("test_cameraOverShoulder") then talk.shoulder = Resting(self) end
     local there = ZoomBack(el)
     local a = Ease("test_cameraOverShoulder", tonumber(talk.shoulder) or 0, GO_BACK, el)
@@ -398,7 +442,7 @@ local function WatchPose(self)
             if Posing() then Wait() return end
             waiting = nil
             if self:IsEnabled() and CameraOn(self) and not talk then
-                Apply(true)
+                Apply()
                 Shoulder(self)
             end
         end)
@@ -426,6 +470,14 @@ M.OnEnable = function(self)
     if CameraOn(self) then Apply(); Shoulder(self)
     elseif ns.db.global.cameraOrig then Restore() end
     WatchTalk(self)
+    if ns.Pad and not self.padded then
+        self.padded = true
+        ns.Pad.OnChange(function()
+            if talk or not (self:IsEnabled() and CameraOn(self)) then return end
+            Apply()
+            Shoulder(self)
+        end)
+    end
     if not self.ev then
         self.ev = CreateFrame("Frame")
         self.ev:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -438,13 +490,14 @@ M.OnEnable = function(self)
                 EndTalk(self, true)
                 Apply()
                 WatchTalk(self)
-                Shoulder(self)
+                Shoulder(self, true)
                 WatchPose(self)
                 return
             end
             local ask = (self.targetAsk or 0) + 1
-            self.targetAsk = ask
+            self.targetAsk, self.asking = ask, true
             C_Timer.After(Patience(), function()
+                if self.targetAsk == ask then self.asking = nil end
                 if self.targetAsk == ask and self:IsEnabled() and CameraOn(self) then Shoulder(self) end
             end)
         end)

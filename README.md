@@ -22,19 +22,51 @@ Six skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mo
 | `/gui font` | Live text style: `outline` or `soft`; font `friz`, `morpheus`, `arial`, `skurri`; color `parchment`, `gold`, `bone`, `white`; `bigger` / `smaller` / `default` (or `+` / `-`); opacity with a number from 30 to 100 (`/gui font 90`); `s` cycles the styles and `p` the colors. `/gui color` does the same |
 | `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster), `hunter` (Hunter Survival) or `winter` (Winter Veil). Also in Options > Look > Skin. Needs `/reload` |
 | `/gui layout` | HUD layout: `classic` (target at the top, default), `split` (the right side of your frame is the target), `plates` (your frame follows your character and the target's sits on its nameplate; right-click the frame for the menu, Alt + right-click in combat; shoulder camera that follows the enemy) or `corners` (you at the bottom left, the target mirrored at the top right with its portrait; shoulder camera). Needs `/reload` |
-| `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (three bars of 12), `dynamic` (hold Shift, Ctrl or mouse button 4 or 5 to show another bar; with a controller, hold LT, LB, RT or RB) or `pad` (like `paged`, played with a controller; only with ConsolePort). Needs `/reload` |
+| `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (three bars of 12), `dynamic` (hold Shift, Ctrl or mouse button 4 or 5 to show another bar; with a controller, hold LT, LB, RT or RB) or `pad` (like `paged`, played with a controller; for ConsolePort, not for the game's own controller interface). Needs `/reload` |
 | `/gui radial` | Radial menu shape: `arc` (default, above your bars) or `crown` (a small circle in the center) |
 | `/gui combo` | Combo / class points: `gems` (default) or `classic` (diamonds). Needs `/reload` |
 | `/gui castfill` | `on`: the cast runs over the health bar (yours and the target's), with no separate bar. `off` (default): normal cast bar. Also in Options > Unit Frames |
 | Alt + mouse wheel | Changes the action bar page ("Paged" mode) with the mouse anywhere, also in combat. Over the bar, the wheel alone is enough |
 | `/gchat` | Chat options (Glass Forever engine inside GonkastUI: tabs, edit box, messages, whispers, history). The chat only starts with Glass and Glassy disabled. To keep it on screen at all times: `/gui`, Chat, Messages, *Always visible* |
-| `/gui test` | Made-up units to check the interface: `party`, `boss`, `raid`, `arena`, `loot`, `dialogue` or `off`. |
-| `/gui explorer` | Explorer Mode (hides the HUD while you explore): `on`, `off`, `show` (everything visible until you reload) or `auto`. What is hidden and what brings it back is set on its `/gui` page. `/gui fade` does the same |
+| `/gui test` | Made-up units to check the interface: `party`, `boss`, `raid`, `arena`, `loot`, `dialogue` or `off` |
+| `/gui explorer` | Explorer Mode (hides the HUD while you explore): `on`, `off`, `show` (everything visible until you reload) or `auto`. What is hidden and what brings it back is set on its `/gui` page. It comes back in combat, with a target you can attack, and in dungeons, raids, battlegrounds and arenas; once the last boss is dead it hides again. `/gui fade` does the same |
 | `/gui allies` | Friendly nameplates: `name` (class-colored name only) or `bar` (full bar); with no argument it toggles |
 | `/gui camera` | Centered dynamic camera: `on` / `off` (restores your previous camera); with no argument it toggles |
 | `/gui bags` | Opens or closes the bag window (also with B), all together, by type or as a list (buttons at the top); all together puts the newest items first; `scale <0.6-1.4>` changes its size and `reset` puts it back in place. It does not start if Sorted is enabled |
 
 `/gonkastui` does the same as `/gui`.
+
+## With a controller (WoW Forever)
+
+Turn on the game's own controller interface and GonkastUI joins in, with nothing to set up. Its bar, windows and cursor follow the controller; touch the keyboard and everything goes back to normal. Buttons are named as on an Xbox controller: the icons on screen match yours.
+
+| Button | What it does |
+|---|---|
+| Menu | Opens the radial menu: point with the right stick and release. Inside, left is your favorites, right the GonkastUI options, up emotes, and B closes it |
+| LT, RT or both | Another action bar while you hold them |
+| LB + RB, then left or right | Changes the page of the bar |
+| LB + RB + B | Bags |
+| LB + RB + up | Quests |
+| LB / RB | Targets an ally / an enemy |
+| Y, with a target | Its menu |
+| B | Cancels your spell; with nothing to cancel, clears the target |
+
+In the GonkastUI windows (bags, bank, merchants, mail, character, loot, options and the welcome window):
+
+| Button | What it does |
+|---|---|
+| D-pad | Moves the cursor |
+| A / X | Chooses / uses (X on a piece of gear or an item in your bags uses it) |
+| Right stick | Scrolls |
+| LT / RT | Previous / next window |
+| View | Lets go of the window so you can play, and takes it back |
+| B | Closes it |
+
+- In combat the buttons stay with the game, so the cursor is put away.
+- The controller has its own spell slots, apart from the keyboard ones. Place spells there with the game's own bar editor.
+- Explorer Mode has its own rules with a controller: hold LB + RB to see the interface; your bar also shows with a target.
+
+`/gui welcome` shows these controls on its last page. With ConsolePort on, the next section applies instead.
 
 ## With a controller (ConsolePort)
 
@@ -103,7 +135,11 @@ If you use Plumber and its Loot Window is on, GonkastUI leaves the loot to it. C
 - **NPCs**: when a character talks to you in the game's portrait window, you see only the words, soft and centered, with the voice as always.
 - **Birdy**: with the Birdy addon, what the bird says uses the same style instead of its bubble. Everything else is still Birdy's: click the text to close it, right-click for its menu. It goes away at once when combat starts. The bird itself hides and comes back with your frame: if your frame stays in Explorer Mode, so does Birdy; what it says still shows. When Birdy has a story about the zone or someone in it, his speech icon appears next to him: click it (or Birdy) to hear it. Besides Birdy's own zone stories there are new ones about characters and raids. The options set how often, or never.
 
-To place them, use Show & move in `/gui`, Loot & dialogue (or `/gui test dialogue`) and drag each text; right-click puts it back. `/gui edit` moves them too. The size, and which window to use (GonkastUI, Plumber's Talking Head or the game's own), are on the same page.
+- **Spoken** (Forever): its recorded voices use the same text beside your character. The first time each character logs in, it becomes Spoken's narrator style; if you had picked another one, yours stays. Click the text to pause, or point at it for previous, next and close. Inside DialogueUI, Spoken's buttons follow your skin.
+
+The words light up one after another as they are read. Turn it off on the same page.
+
+To place them, use Show & move in `/gui`, Loot & dialogue (or `/gui test dialogue`) and drag each text; right-click puts it back. `/gui edit` moves them too. The size, and which window to use (GonkastUI, Plumber's Talking Head or the game's own), are on the same page. Birdy has its own settings under *Voices*.
 
 ## Conversations and books
 
@@ -114,6 +150,16 @@ Turn the mouse wheel at any time and the zoom is yours until the next conversati
 ## Quest tracker
 
 When the game shows its exit button for an event, such as *Leave Catch Up*, it becomes a small X next to the quest title. Failed quests show in red.
+
+## Minimap
+
+The time is under the zone name. Click it to change between your own time and the realm's; hover it to see both. Turn it off in `/gui`, Minimap & quests.
+
+In Retail, on your own plot, the HUD steps aside and the house buttons go around the minimap, with the name and level of your house. It all comes back when you leave or when combat starts. Turn *House layout* off on the same page.
+
+## Elite and rare targets
+
+A gold or blue skull beside the name of your target tells you it is elite or rare.
 
 ## Minimap badge
 

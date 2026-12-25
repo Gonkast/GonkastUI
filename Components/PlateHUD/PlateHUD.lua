@@ -346,7 +346,7 @@ local function Under()
     end
     if not Free() then return end
     for _, z in ipairs(zones) do
-        if not z.onPlate and z.owner:IsVisible() then
+        if not z.onPlate and z.owner:IsVisible() and z.owner:GetEffectiveAlpha() > 0.05 then
             local ok, over = pcall(z.owner.IsMouseOver, z.owner)
             if ok and over then return z end
         end
@@ -731,9 +731,10 @@ M.OnEnable = function(self)
             self:Check(event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_ENTERING_WORLD")
         end
     end)
-    local acc = 0
+    local acc, cam = 0, ns:GetModule("Camera", true)
     ev:SetScript("OnUpdate", function(_, el)
         acc = acc + el
+        if cam and cam.Moving and cam.Moving() then ReadShoulder() end
         if acc >= 0.1 then
             Separate(self, acc)
             acc = 0

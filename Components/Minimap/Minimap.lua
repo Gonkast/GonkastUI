@@ -3,13 +3,14 @@ local addonName, ns = ...
 local M = ns:NewModule("Minimap")
 M.label = "Minimap"
 M.standDowns = { "MyCustomFrames", "SexyMap", "BasicMinimap" }
-M.defaults = { profile = {} }
+M.defaults = { profile = { clock = true } }
 
 local C = ns.Canvas
 local MASK = "Interface\\AddOns\\" .. addonName .. "\\Media\\Masks\\circle"
 local MAP_BLEED = 8
 local ABOVE_ROUTE = 9000
 local NOTE_GAP, NOTE_TRIES = 3, 30
+local CLOCK_FONT, CLOCK_GAP = 12, 3
 
 local function MapBox()
     local e = C.Get("minimap-map")
@@ -85,6 +86,46 @@ local function UpdateZone(self)
     C.Paint(self.zone, "title")
 end
 
+local function UpdateClock(self)
+    if not (self.clock and self.clock:IsShown()) then return end
+    local ok, text = false, nil
+    if GameTime_GetTime then ok, text = pcall(GameTime_GetTime, true) end
+    self.clock:SetText(ok and text or date("%H:%M"))
+end
+
+local function StyleClock(self)
+    C.StyleText(self.clock, CLOCK_FONT)
+    C.Paint(self.clock, "sub")
+end
+
+local function ClockTip(b)
+    GameTooltip:SetOwner(b, "ANCHOR_LEFT")
+    local mine = GetCVarBool("timeMgrUseLocalTime")
+    for _, t in ipairs({ { _G.TIMEMANAGER_TOOLTIP_LOCALTIME or "Local time:", GameTime_GetLocalTime, mine },
+                         { _G.TIMEMANAGER_TOOLTIP_REALMTIME or "Realm time:", GameTime_GetGameTime, not mine } }) do
+        local v = t[3] and 1 or 0.6
+        GameTooltip:AddDoubleLine(t[1], (t[2](true)), v, v * 0.82, 0, v, v, v)
+    end
+    GameTooltip:AddLine(mine and "Click to show realm time" or "Click to show local time", 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+end
+
+local function ClockButton(self)
+    if not (_G.GameTime_GetLocalTime and _G.GameTime_GetGameTime) then return end
+    local b = CreateFrame("Button", nil, self.deco)
+    b:SetPoint("TOPLEFT", self.clock, "TOPLEFT", -8, 2)
+    b:SetPoint("BOTTOMRIGHT", self.clock, "BOTTOMRIGHT", 8, -4)
+    b:SetScript("OnEnter", function() C.Paint(self.clock, "title") ClockTip(b) end)
+    b:SetScript("OnLeave", function() C.Paint(self.clock, "sub") GameTooltip:Hide() end)
+    b:SetScript("OnClick", function()
+        SetCVar("timeMgrUseLocalTime", GetCVarBool("timeMgrUseLocalTime") and "0" or "1")
+        PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+        UpdateClock(self)
+        ClockTip(b)
+    end)
+    self.clockButton = b
+end
+
 local function UpdateStats(self)
     if self.fps then self.fps:SetFormattedText("%d FPS", math.floor((GetFramerate() or 0) + 0.5)) end
     if self.ms then
@@ -99,12 +140,25 @@ local function OnMap(f)
     return rel == Minimap and (point == "TOP" and to == "BOTTOM" or point == "BOTTOM" and to == "TOP")
 end
 
+local function Seated(self, f)
+    local _, rel = f:GetPoint(1)
+    return rel ~= nil and (rel == self.zone or rel == self.clock)
+end
+
 local function SeatNote(self, f)
-    if self.seating or not OnMap(f) then return end
+    if self.seating or not (OnMap(f) or Seated(self, f)) then return end
     self.seating = true
     f:ClearAllPoints()
-    f:SetPoint("TOP", self.zone, "BOTTOM", 0, -NOTE_GAP)
+    f:SetPoint("TOP", self.clock and self.clock:IsShown() and self.clock or self.zone, "BOTTOM", 0, -NOTE_GAP)
     self.seating = false
+end
+
+M.ShowClock = function(self)
+    if not self.clock then return end
+    self.clock:SetShown(self.db.profile.clock ~= false and self.zone:IsShown())
+    if self.clockButton then self.clockButton:SetShown(self.clock:IsShown()) end
+    UpdateClock(self)
+    if self.note then SeatNote(self, self.note) end
 end
 
 local function FindNote(self)
@@ -561,6 +615,12 @@ M.OnEnable = function(self)
     self.medallion = C.Image(deco, "minimap-medallion", "OVERLAY")
     C.Image(deco, "info-frame", "ARTWORK")
     self.zone = C.Text(deco, "minimap-zone")
+    self.clock = self.zone and deco:CreateFontString(nil, "OVERLAY")
+    if self.clock then
+        self.clock:SetPoint("TOP", self.zone, "BOTTOM", 0, -CLOCK_GAP)
+        StyleClock(self)
+        ClockButton(self)
+    end
     self.fps = C.Text(deco, "info-fps")
     self.ms = C.Text(deco, "info-ms")
 
@@ -584,12 +644,16 @@ M.OnEnable = function(self)
 
     UpdateZone(self)
     UpdateStats(self)
+    self:ShowClock()
     SetupEye(self)
     SetupMail(self)
     SetupDrawer(self)
     if self.OpenMapReady then self.OpenMapReady() end
-    C.OnRestyle(function() UpdateZone(self) end)
-    C_Timer.NewTicker(1, function() UpdateStats(self) FindNote(self) end)
+    C.OnRestyle(function()
+        UpdateZone(self)
+        if self.clock then StyleClock(self) end
+    end)
+    C_Timer.NewTicker(1, function() UpdateStats(self) UpdateClock(self) FindNote(self) end)
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA",

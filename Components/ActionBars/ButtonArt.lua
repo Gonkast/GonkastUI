@@ -127,10 +127,7 @@ local function PressPop(btn, back, over, frame, key)
             if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false); t:SetTexelSnappingBias(0) end
         end
     end
-    btn:HookScript("PostClick", function(_, _, down)
-        local again = held and not down
-        held = down and true or false
-        if again or not icon:IsShown() then return end
+    local function Pop()
         if not p then Build() end
         local cx, cy = btn:GetCenter()
         if not cx then return end
@@ -142,6 +139,12 @@ local function PressPop(btn, back, over, frame, key)
         end
         pressed[p] = 0
         presser:Show()
+    end
+    btn.gkPop = Pop
+    btn:HookScript("PostClick", function(_, _, down)
+        local again = held and not down
+        held = down and true or false
+        if not again and icon:IsShown() then Pop() end
     end)
 end
 
@@ -375,6 +378,17 @@ local function BindKey(binding)
     return (GetBindingKey(binding))
 end
 
+local function OwnKey(binding, name)
+    local board = ns.Pad and not ns.Pad.InUse()
+    for _, key in ipairs({ GetBindingKey(binding) }) do
+        if key ~= "" and not (board and (key:find("^PAD") or key:find("%-PAD"))) then
+            local owner = (GetBindingAction(key, true) or ""):match("^CLICK (GonkastUI[^:]+)")
+            if not owner or owner == name then return ShortKey(key) end
+        end
+    end
+    return ""
+end
+
 local function KeyText(fs, binding)
     local pad = ns.Pad and ns.Pad.Key(binding)
     if fs.__gonkFixed then fs:SetWidth(pad and 0 or fs.__gonkFixed) end
@@ -394,4 +408,5 @@ Kit.CooldownTicker = CooldownTicker
 Kit.IconBox = IconBox
 Kit.ShortKey = ShortKey
 Kit.BindKey = BindKey
+Kit.OwnKey = OwnKey
 Kit.KeyText = KeyText

@@ -50,7 +50,8 @@ local Ring = {
 }
 P.Styles = { hall = Hall, ring = Ring }
 
-local function File(name) return C.SkinFile("hall_" .. name .. ".tga", C.Art("hall") or "walnut") end
+local SCENE = "Interface\\AddOns\\GonkastUI\\Media\\FX\\hall_scene.tga"
+local function File(name) return name == "scene" and SCENE or C.SkinFile("hall_" .. name .. ".tga", C.Art("hall") or "walnut") end
 
 local function Piece(owner, name, w, layer, sub, h)
     local a = ART[name]

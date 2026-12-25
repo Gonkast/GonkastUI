@@ -211,7 +211,7 @@ M.StartCasts = function(self)
         pcall(ev.RegisterEvent, ev, e)
     end
     for _, e in ipairs(STOP) do pcall(ev.RegisterEvent, ev, e) end
-    ev:SetScript("OnEvent", function(_, event, unit)
+    ev:SetScript("OnEvent", function(_, event, unit, _, _, a, b)
         if not API.IsSafeString(unit) then return end
         local f = M.plates[unit]
         if not f or not Wanted(f) then return end
@@ -219,6 +219,6 @@ M.StartCasts = function(self)
         if not c and starts[event] then c = Cast(f) end
         if not c or not starts[event] and c.unit ~= unit then return end
         c.unit = unit
-        c.Event(event)
+        c.Event(event, a, b)
     end)
 end

@@ -9,7 +9,6 @@ local Piece, Shade, Head = Parts.Piece, Parts.Shade, Parts.Head
 ART.alcove = { w = 459, h = 494, cw = 512, ch = 512 }
 ART.ledger = { w = 487, h = 182, cw = 512, ch = 256 }
 ART.badge = { w = 162, h = 90, cw = 256, ch = 128, m = 21, u = 0.7969, v = 0.5156 }
-ART.shut = { w = 64, h = 63, cw = 64, ch = 64, m = 15, u = 0.7344, v = 0.7266 }
 
 local FRAME = "skin/aura_frame"
 local PANEL = { art = "panel", x = 20, y = 52, w = 560, h = 728, cut = 112, edge = 55 }
@@ -179,21 +178,10 @@ Look.ArmPlace = function(i, n)
     return Look.CX + (i - (n + 1) / 2) * ARM_STEP, Look.ARM_Y + Look.ARM / 2
 end
 
-Look.CloseButton = function(right, V, K)
-    local b = CreateFrame("Button", nil, right)
-    b:SetSize(36, 36)
+Look.CloseButton = function(right, V)
+    local b = C.CloseButton(right)
     b:SetPoint("CENTER", V, "TOPLEFT", PANEL.x + PANEL.w - 19, -PANEL.y - 19)
     b:SetFrameLevel(V:GetFrameLevel() + 12)
-    local art = Piece(b, "shut", 32)
-    art:SetPoint("CENTER")
-    Shade(b, art, "shut")
-    local cross = K.Text(b, 17, "title", "CENTER")
-    cross:SetPoint("CENTER", b, "CENTER", 0, 1)
-    cross:SetText("×")
-    local warm = Piece(b, "shut", 32, "HIGHLIGHT")
-    warm:SetPoint("CENTER")
-    warm:SetBlendMode("ADD")
-    warm:SetAlpha(0.4)
     return b
 end
 

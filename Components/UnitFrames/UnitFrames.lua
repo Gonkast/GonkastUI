@@ -824,6 +824,17 @@ local function ShowSplitSide(t, shown)
     if not shown and t.mark then t.mark:Hide() end
 end
 
+M.FadeSplitTarget = function(self, own, alpha)
+    local t = self.target
+    if not (t and t.split) then return end
+    for _, piece in ipairs({ t.health, t.name, t.power, t.button }) do
+        if piece.SetIgnoreParentAlpha then
+            piece:SetIgnoreParentAlpha(own)
+            piece:SetAlpha(own and alpha or 1)
+        end
+    end
+end
+
 local function ClearSplitTarget(t)
     ShowSplitSide(t, false)
     if t.name then t.name:SetText("") end
@@ -941,6 +952,12 @@ M.PaintClass = function(t, cls, wide)
     C.ClassEmblem(t.class, cls, { x = be.x + (be.w - k) / 2, y = be.y + be.h * 0.97 - k / 2, w = k, h = k })
 end
 
+local function TargetTag(t, boss)
+    if t.plates or boss or API.SafeBool(UnitIsPlayer, "target") then return "" end
+    local ok, cls = pcall(UnitClassification, "target")
+    return C.ClassTag(API.UnitIsBoss("target") and "worldboss" or ok and API.IsSafeString(cls) and cls or nil)
+end
+
 local function UpdateTargetInfo(t, sameFace)
     if not UnitExists("target") then
         if t and t.split then ClearSplitTarget(t) end
@@ -951,7 +968,7 @@ local function UpdateTargetInfo(t, sameFace)
     UpdateTargetMark(t)
     local isBoss = t.boss and TargetIsBoss()
     SetTargetMode(t, isBoss)
-    local fs = t.name
+    local fs, tag = t.name, TargetTag(t, isBoss)
     local okN, name = pcall(UnitName, "target")
     local okL, level = pcall(UnitLevel, "target")
     if okL and API.IsSafeNumber(level) and level < 0 then level = "??" end
@@ -959,11 +976,11 @@ local function UpdateTargetInfo(t, sameFace)
     if okN and okL then
         if UnitExists("targettarget") and not t.split and (t.plates or not t.corner) then
             local okT, tot = pcall(UnitName, "targettarget")
-            if okT then done = pcall(fs.SetFormattedText, fs, "|cff%s%s|r %s  » |cff9fd88a%s|r", LevelHex(level), level, name, tot) end
+            if okT then done = pcall(fs.SetFormattedText, fs, tag .. "|cff%s%s|r %s  » |cff9fd88a%s|r", LevelHex(level), level, name, tot) end
         end
-        if not done then done = pcall(fs.SetFormattedText, fs, "|cff%s%s|r %s", LevelHex(level), level, name) end
+        if not done then done = pcall(fs.SetFormattedText, fs, tag .. "|cff%s%s|r %s", LevelHex(level), level, name) end
     end
-    if not done and okN then pcall(fs.SetText, fs, name) end
+    if not done and okN then pcall(fs.SetFormattedText, fs, tag .. "%s", name) end
 
     local c = t.hostile
     if API.SafeBool(UnitIsPlayer, "target") and not API.SafeBool(UnitCanAttack, "player", "target") then
@@ -2158,7 +2175,7 @@ M.OnEnable = function(self)
 
     if self.db.profile.hideBlizzard then
         ns.Blizzard.Hide("PlayerFrame", "unit")
-        ns.Blizzard.Hide("TargetFrame", "unit")
+        ns.Blizzard.Lend("TargetFrame", "target", function() return _G.GonkastUITargetFrame end)
         ns.Blizzard.Hide("TargetFrameToT", "unit")
         ns.Blizzard.Hide("FocusFrame", "unit")
         ns.Blizzard.Hide("FocusFrameToT", "unit")

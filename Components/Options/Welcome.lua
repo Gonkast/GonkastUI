@@ -118,6 +118,9 @@ local CONTROLS = {
         if w.bar == "stacked" then
             return "Not needed", "The three bars are always visible.", "Paged and Dynamic use one small bar that changes."
         elseif w.bar == "pad" then
+            if not _G.ConsolePort then
+                return "D-pad", "Left and right turn the page; up goes back to the first.", "Hold LT with X, Y or B for buttons 6, 7 and 8."
+            end
             return "ConsolePort", "The buttons and modifiers are the ones you set in ConsolePort.", "Each button shows the controller button that casts it."
         elseif w.bar == "dynamic" then
             return "Hold a key", MouseHold() and "Shift: bar 2. Ctrl: bar 3. Mouse button 4: bar 4. Mouse button 5: bar 5."
@@ -144,6 +147,47 @@ local CONTROLS = {
     end },
     { "all", "Options", function()
         return Bound("GONKASTUI_OPTIONS") or "/gui", "Everything you chose here, and much more.", "/gui welcome opens this window again."
+    end },
+}
+local function Native() return ns.Pad and ns.Pad.Native() or false end
+
+local WORDS = { PADFORWARD = "Menu", PAD4 = "Y", PADLSHOULDER = "LB", PADRSHOULDER = "RB", PADLTRIGGER = "LT", PADRTRIGGER = "RT",
+    PADDUP = "Up", PAD2 = "B", PADDRIGHT = "Right" }
+local function Keys(...)
+    local out = {}
+    for i, key in ipairs({ ... }) do out[i] = ns.Pad.Icon(key) or WORDS[key] end
+    return table.concat(out, " + ")
+end
+
+local PAD_CONTROLS = {
+    [1] = { "Radial menu", function()
+        return Keys("PADFORWARD"), "Point with the right stick and release: character, bags, map, spells and more.",
+            "Inside: left for favorites, right for the GonkastUI options, up for emotes, B to close."
+    end },
+    [2] = { "Menu of your target", function()
+        return Keys("PAD4"), "With a target: invite, whisper, trade, inspect, set focus...", "For yourself or an ally, target them first."
+    end },
+    [3] = { "Pick a target", function()
+        return Keys("PADLSHOULDER") .. " / " .. Keys("PADRSHOULDER"), "The left one picks allies, the right one enemies.",
+            "B cancels your spell. With nothing to cancel, it clears the target."
+    end },
+    [4] = { "Change bar", function()
+        return Keys("PADLTRIGGER") .. " / " .. Keys("PADRTRIGGER"), "Hold one, or both, and the buttons show another bar.",
+            "Hold LB and RB, then left or right, to turn the page."
+    end },
+    [5] = { "Bags", function()
+        return Keys("PADLSHOULDER", "PADRSHOULDER", "PAD2"), "Opens your bags. They are in the radial menu too.",
+            "In a window: D-pad to move, A to choose, X to use, B to close."
+    end },
+    [6] = { "Quests", function()
+        return Keys("PADLSHOULDER", "PADRSHOULDER", "PADDUP"), "Opens your quests.", "The map is in the radial menu."
+    end },
+    [8] = { "Show the interface", function()
+        return Keys("PADLSHOULDER", "PADRSHOULDER"), "Explorer Mode hides the interface. Hold both to see it.",
+            "Your bar also shows with a target, and in combat."
+    end },
+    [10] = { "Options", function()
+        return Keys("PADFORWARD", "PADDRIGHT"), "Everything you chose here, and much more.", "/gui welcome opens this window again."
     end },
 }
 local TITLES = { "Where do you want your frames?", "How do you want your action bar?", "How do you want to see casts?", "Turn off what you don't need", "How to use it" }
@@ -425,13 +469,15 @@ local function Refresh(w)
         if w.step == LAST then
             local c = CONTROLS[i]
             local off = w.on[c[1]] == false
-            local key, desc, why = c[3](w)
+            local pad = Native() and PAD_CONTROLS[i]
+            local key, desc, why = (pad and pad[2] or c[3])(w)
+            r.text:SetText(pad and pad[1] or c[2])
             r.back:SetShown(i == w.control)
             r.key:SetText(off and "Off" or key)
             C.Paint(r.text, i == w.control and "title" or off and "muted" or "text")
             C.Paint(r.key, off and "muted" or "title")
             if i == w.control then
-                w.name:SetText(c[2])
+                w.name:SetText(pad and pad[1] or c[2])
                 w.desc:SetText(desc)
                 w.why:SetText(off and "Turned off in the Features step." or why)
             end
@@ -443,7 +489,7 @@ local function Refresh(w)
         w.why:SetText(not w.on[cur] and (def[6] or "Off: the game shows its own.")
             or w.blocked[cur] and ("Not running while " .. w.blocked[cur] .. " is on.") or def[5])
     end
-    local asks = w.step == LAST and w.control == 1 and w.on.radial ~= false
+    local asks = w.step == LAST and w.control == 1 and w.on.radial ~= false and not Native()
     w.bind:SetShown(asks)
     if not asks then w.catch:Hide() end
     w.bind.label:SetText(w.catch:IsShown() and "Press a key..." or Bound(RADIAL_KEY) and "Change key" or "Set key")
@@ -617,7 +663,7 @@ local function Build(self)
 
     w.title = Text(w, 17)
     w.title:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, -90)
-    w.bars = { BARS[1], BARS[2], BARS[3], _G.ConsolePort and PAD_BAR or nil }
+    w.bars = { BARS[1], BARS[2], BARS[3], (C.BarMode() == "pad" or _G.ConsolePort or ns.Pad and ns.Pad.Connected() and not Native()) and PAD_BAR or nil }
     for i = 1, 4 do
         local b = Kit.Strap(w, SIDE_W, 41)
         b:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, -130 - (i - 1) * 58)
@@ -636,6 +682,7 @@ local function Build(self)
             Refresh(w)
             Kit.Click()
         end)
+        if ns.Pad then ns.Pad.First(b) end
         w.straps[i] = b
     end
     local limits = CreateFrame("Frame", nil, w)
@@ -722,6 +769,12 @@ local function Build(self)
     skip:SetScript("OnLeave", function() C.Paint(words, "sub") end)
     skip:SetScript("OnClick", function() w:Hide() end)
     w.skip = skip
+
+    w.padSays = function() return w.catch:IsShown() and "Cancel" or w.step > 1 and "Back" or "Close" end
+    w.padClose = function()
+        if w.catch:IsShown() then return StopAsking(w) end
+        if w.step > 1 then w.back:Click() else w:Hide() end
+    end
 
     w:RegisterEvent("UPDATE_BINDINGS")
     w:SetScript("OnEvent", function() if w:IsShown() and w.was then Refresh(w) end end)

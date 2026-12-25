@@ -83,7 +83,7 @@ end
 
 Kit.PetKeys = function(self)
     for i, b in ipairs(self.petButtons or {}) do
-        if b.HotKey then b.HotKey:SetText(ns.Pad and ns.Pad.Key("BONUSACTIONBUTTON" .. i) or Kit.ShortKey(Kit.BindKey("BONUSACTIONBUTTON" .. i))) end
+        if b.HotKey then b.HotKey:SetText(ns.Pad and ns.Pad.Key("BONUSACTIONBUTTON" .. i) or Kit.OwnKey("BONUSACTIONBUTTON" .. i, b:GetName())) end
     end
 end
 
@@ -237,7 +237,7 @@ end
 Kit.StanceKeys = function(self)
     for i, b in ipairs(self.stanceButtons or {}) do
         local cmd = "SHAPESHIFTBUTTON" .. i
-        b.keyText:SetText(ns.Pad and ns.Pad.Key(cmd) or Kit.ShortKey(Kit.BindKey(cmd)))
+        b.keyText:SetText(ns.Pad and ns.Pad.Key(cmd) or Kit.OwnKey(cmd, b:GetName()))
     end
 end
 

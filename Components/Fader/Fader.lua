@@ -8,7 +8,8 @@ M.defaults = { profile = {
     hiddenAlpha = 0,
     hold = 0.5,
     lowHealth = 0.9,
-    combat = true, target = true, friendly = true, mouseover = true, dungeons = true, casting = true, power = true, flying = true,
+    combat = true, target = true, friendly = false, mouseover = true, dungeons = true, cleared = true, pvp = true, casting = true, power = true, flying = true,
+    pad = true,
     parts = { bars = true, player = true, pet = true, buffs = true, feet = true, birdy = true, tracker = false, chat = false, minimap = false, micro = false },
 } }
 
@@ -26,6 +27,8 @@ local SPLIT = { GonkastUITargetAurasGroup = true, GonkastUITotGroup = true, Gonk
 local SPLIT_HOVER = { "GonkastUITargetFrame", "GonkastUIToTFrame" }
 local FADE_IN, FADE_OUT = 0.2, 0.3
 local CHAT_HOLD = 10
+local NEAR = { "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE", "CHAT_MSG_TEXT_EMOTE" }
+for _, e in ipairs(NEAR) do NEAR[e] = true end
 local REACH = 14
 local UNITS = {
     GonkastUIPlayerGroup = true, GonkastUIPlayerAurasGroup = true, GonkastUIPlayerCastGroup = true, GonkastUIPetGroup = true,
@@ -35,7 +38,15 @@ local UNITS = {
 local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true, GonkastUIStanceBar = true }
 local TICK = 0.1
 
-local MAP = { GonkastUIMinimapGroup = "minimap", GonkastUIMicroMenuGroup = "micro", GonkastUIXPWheelGroup = "minimap" }
+local MAP = { GonkastUIMinimapGroup = "minimap", GonkastUIMicroMenuGroup = "micro", GonkastUIXPWheelGroup = "minimap",
+    GonkastUIHousingGroup = "minimap" }
+local HOUSE = {
+    GonkastUIActionBarGroup = true, GonkastUIPlayerGroup = true, GonkastUIPlayerAurasGroup = true, GonkastUIAurasGroup = true,
+    GonkastUIPetGroup = true, GonkastUITrackerGroup = true, GonkastUIFocusGroup = true, GonkastUIPartyGroup = true,
+    GonkastUIPartyAurasGroup = true, GonkastUIRaidGroup = true,
+}
+local HOUSE_HOVER = { bars = true, player = true, pet = true, buffs = true, tracker = true }
+local HOUSE_HOLD = 0.5
 local MAP_REACH = 20
 local CAST_HOLD = 1
 local REST_EMPTY = { [1] = true, [6] = true, [8] = true, [11] = true, [13] = true, [17] = true, [18] = true }
@@ -44,11 +55,14 @@ local CAST_OFF = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = tru
                    UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_FAILED = true }
 
 local KEEP = {
-    GonkastUIMinimapGroup = true, GonkastUIMicroMenuGroup = true, GonkastUIXPWheelGroup = true,
-    GonkastUITargetGroup = true, GonkastUICornerTargetGroup = true, GonkastUIBossGroup = true, GonkastUIBossBarGroup = true, GonkastUITargetAurasGroup = true, GonkastUITargetCastGroup = true,
-    GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true, GonkastUITargetReserveGroup = true,
+    GonkastUIMinimapGroup = true, GonkastUIMicroMenuGroup = true, GonkastUIXPWheelGroup = true, GonkastUIHousingGroup = true,
+    GonkastUIBossGroup = true, GonkastUIBossBarGroup = true, GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true,
     GonkastUILootGroup = true, GonkastUILootFeedGroup = true, GonkastUILootRollsGroup = true,
     GonkastUIDialogueGroup = true, GonkastUIBirdyDialogueGroup = true,
+}
+local PLATED = {
+    GonkastUITargetGroup = true, GonkastUICornerTargetGroup = true, GonkastUITargetAurasGroup = true, GonkastUITargetCastGroup = true,
+    GonkastUITargetReserveGroup = true,
 }
 local LOOTING = {
     GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true, GonkastUILootGroup = true, GonkastUILootFeedGroup = true, GonkastUILootRollsGroup = true,
@@ -127,20 +141,168 @@ end
 
 local function Flying() return IsFlying and IsFlying() or false end
 
-local function InDungeon()
-    local _, kind = IsInInstance()
-    return kind == "party" or kind == "raid"
+local BOSS, ASK, DELVE = 165, 1, 208
+local PROGRESS = { "PLAYER_ENTERING_WORLD", "BOSS_KILL", "ENCOUNTER_END", "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "SCENARIO_COMPLETED",
+    "LFG_COMPLETION_REWARD", "CHALLENGE_MODE_START", "CHALLENGE_MODE_COMPLETED", "UPDATE_INSTANCE_INFO" }
+local ENDS = { SCENARIO_COMPLETED = true, LFG_COMPLETION_REWARD = true, CHALLENGE_MODE_COMPLETED = true }
+local run = { fallen = {} }
+
+local function Ask(fn, ...)
+    if not fn then return end
+    local r = { pcall(fn, ...) }
+    if r[1] then return unpack(r, 2, 16) end
 end
 
-local function Wanted(self)
-    if self.forced ~= nil then return self.forced end
+local function ByStage()
+    local CS, CI = _G.C_Scenario, _G.C_ScenarioInfo
+    if not CS then return end
+    local _, stage, stages = Ask(CS.GetInfo)
+    if not (Safe(stage) and Safe(stages) and stages > 0) then return end
+    if stage > stages then return true end
+    if stage < stages or not (CI and CI.GetCriteriaInfo) then return end
+    local _, _, count = Ask(CS.GetStepInfo)
+    local bosses, down = 0, 0
+    for i = 1, Safe(count) and count or 0 do
+        local c = Ask(CI.GetCriteriaInfo, i)
+        if type(c) == "table" and Safe(c.criteriaType) and c.criteriaType == BOSS then
+            bosses = bosses + 1
+            if API.IsSafeBool(c.completed) and c.completed then down = down + 1 end
+        end
+    end
+    if bosses > 0 then return down == bosses end
+end
+
+local function ByJournal()
+    local EJ, locks = _G.C_EncounterJournal, _G.C_RaidLocks
+    if not (EJ and EJ.GetInstanceForGameMap and _G.EJ_GetEncounterInfoByIndex) then return end
+    local _, _, difficulty, _, _, _, _, map = GetInstanceInfo()
+    local journal = Safe(map) and Ask(EJ.GetInstanceForGameMap, map)
+    if not (Safe(journal) and journal > 0) then return end
+    for i = 1, 30 do
+        local name, _, _, _, _, _, id = Ask(_G.EJ_GetEncounterInfoByIndex, i, journal)
+        if not name then
+            if i == 1 then return end
+            return true
+        end
+        if not Safe(id) then return end
+        if not (run.fallen[id] or locks and Ask(locks.IsEncounterComplete, map, id, difficulty) == true) then return false end
+    end
+end
+
+local function ByLock()
+    local _, _, total, down = Ask(_G.GetInstanceLockTimeRemaining)
+    if Safe(total) and Safe(down) and total > 0 then return down >= total end
+end
+
+local function Cleared()
+    if not run.asked then
+        run.asked = true
+        local done = run.ended or false
+        for _, By in ipairs({ ByStage, ByJournal, ByLock }) do
+            if done then break end
+            local known = By()
+            if known ~= nil then done = known break end
+        end
+        run.done = done
+    end
+    return run.done
+end
+
+local function Track(event, id, _, _, _, won)
+    if event == "PLAYER_ENTERING_WORLD" then
+        local _, _, _, _, _, _, _, map = GetInstanceInfo()
+        if map ~= run.map then run = { fallen = {}, map = map } end
+        if _G.RequestRaidInfo and select(2, IsInInstance()) ~= "none" then RequestRaidInfo() end
+    elseif event == "CHALLENGE_MODE_START" then
+        run = { fallen = {}, map = run.map }
+    elseif Safe(id) and (event == "BOSS_KILL" or event == "ENCOUNTER_END" and won == 1) then
+        run.fallen[id] = true
+    end
+    if ENDS[event] then run.ended = true end
+    if run.due then return end
+    run.due = true
+    C_Timer.After(ASK, function() run.due, run.asked = nil, nil end)
+end
+
+local function InDungeon(p)
+    local _, kind = IsInInstance()
+    if kind == "pvp" or kind == "arena" then return p.pvp ~= false end
+    local delve = kind == "scenario" and select(3, GetInstanceInfo()) == DELVE
+    if not p.dungeons or not delve and kind ~= "party" and kind ~= "raid" then return false end
+    return p.cleared == false or not Cleared()
+end
+
+local function PadHeld() return ns.Pad and ns.Pad.Held() or false end
+
+local PAD_PARTS = { "bars", "player", "pet", "buffs", "feet", "birdy", "tracker", "chat", "minimap", "micro" }
+local PAD_ALSO = { tracker = true, chat = true, micro = true }
+local PAD_FIGHT = { "bars", "player", "pet", "buffs", "feet" }
+
+local function Shares(v)
+    local out = {}
+    for _, part in ipairs(PAD_PARTS) do out[part] = v end
+    return out
+end
+
+local function PadMode(self)
+    local P, p = ns.Pad, self.db.profile
+    return p.explorer and p.pad ~= false and P and P.Theirs and P.Theirs() or false
+end
+
+local function OwnPad(self)
+    local P = ns.Pad
+    return self.db.profile.explorer and P and P.InUse and P.InUse() and not (P.Native and P.Native()) or false
+end
+
+local function Attackable() return UnitExists("target") and UnitCanAttack("player", "target") or false end
+
+M.Joins = function(self)
     local p = self.db.profile
-    if not p.explorer then return true end
+    if self.joined or p.enabled == false or not p.explorer or p.friendly then return true end
+    self.joined = p.combat ~= false and InCombat() or p.target and Attackable() or InDungeon(p) or nil
+    return self.joined or false
+end
+
+local function PartOn(self, part)
+    return self.db.profile.parts[part] or PAD_ALSO[part] and (self.also or 0) > 0 or false
+end
+
+local function PadWanted(self)
+    local P, p = ns.Pad, self.db.profile
+    if self.peek or self.dragging or GetCursorInfo() then return true end
+    local set = {}
+    local fight = p.combat ~= false and InCombat() or Vehicle()
+    if not (p.flying ~= false and Flying()) then
+        if InDungeon(p) then fight, set.tracker = true, true end
+        if UnitExists("target") then set.bars = true end
+        if p.target and UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") then fight = true end
+    end
+    if fight then
+        for _, part in ipairs(PAD_FIGHT) do set[part] = true end
+    end
+    if p.casting ~= false and (self.casting or GetTime() - (self.castPulse or 0) < CAST_HOLD) then set.bars = true end
+    if P.menu then
+        set.minimap, set.tracker, set.player = true, true, true
+    elseif not (P.Focused and P.Focused()) then
+        local lt, rt, lb, rb = P.Down("PADLTRIGGER"), P.Down("PADRTRIGGER"), P.Down("PADLSHOULDER"), P.Down("PADRSHOULDER")
+        if lt or rt or lb or rb then set.bars = true end
+        if lb and rb then set.buffs, set.feet, set.tracker, set.chat, set.minimap, set.player = true, true, true, true, true, true end
+        if _G.SpellFlyout and _G.SpellFlyout:IsShown() then set.bars = true end
+    end
+    if p.friendly and UnitExists("target") then set.player = true end
+    if p.power ~= false and PowerAway() then set.player = true end
+    if p.lowHealth > 0 and LowHealth(p.lowHealth) then set.player, set.pet = true, true end
+    if set.player then set.birdy = true end
+    return next(set) ~= nil, set
+end
+
+local function Usual(self)
+    local p = self.db.profile
     if self.peek then return true end
     if p.combat ~= false and InCombat() then return true end
     if not (p.flying ~= false and Flying()) then
-        if p.dungeons and InDungeon() then return true end
-        if p.friendly ~= false and ns.Canvas.Layout() == "split" and UnitExists("target") then return true end
+        if InDungeon(p) then return true end
+        if p.friendly and UnitExists("target") then return true end
         if p.target and UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") then return true end
     end
     if Vehicle() or self.dragging or GetCursorInfo() then return true end
@@ -148,7 +310,25 @@ local function Wanted(self)
     if p.casting ~= false and (self.casting or GetTime() - (self.castPulse or 0) < CAST_HOLD) then return true end
     if p.power ~= false and PowerAway() then return true end
     if p.lowHealth > 0 and LowHealth(p.lowHealth) then return true end
+    if p.mouseover and PadHeld() then return true end
     return p.mouseover and Hovered(p.parts) or false
+end
+
+local function Wanted(self)
+    if self.forced ~= nil then return self.forced end
+    local p = self.db.profile
+    if not p.explorer then return true end
+    if self.padMode then return PadWanted(self) end
+    if Usual(self) then return true end
+    if self.mode == "own" and UnitExists("target") and not (p.flying ~= false and Flying()) then return true, { bars = true } end
+    return false
+end
+
+local function HouseWanted(self)
+    if self.forced ~= nil then return self.forced end
+    if self.peek or InCombat() or Vehicle() or self.dragging or GetCursorInfo() then return true end
+    if _G.SpellFlyout and _G.SpellFlyout:IsShown() then return true end
+    return PadHeld() or Hovered(HOUSE_HOVER)
 end
 
 local function ChatWanted(self, now)
@@ -163,6 +343,10 @@ local function PlayerModel()
     return uf and uf.player and uf.player.model
 end
 
+local function TargetModel()
+    local uf = ns:GetModule("UnitFrames", true)
+    return uf and uf.target and uf.target.model
+end
 local function PetModel()
     local hud = ns:GetModule("PlateHUD", true)
     return hud and hud.pet and hud.pet.model
@@ -216,13 +400,15 @@ local function FindBird()
         if f:GetObjectType() == "PlayerModel" then bird = { perch = perch, model = f } break end
     end
     if not bird then return bird end
-    Lower(perch, BIRD_LEVEL)
+    local mm = ns:GetModule("Minimap", true)
+    local level = math.max(BIRD_LEVEL, mm and mm.deco and mm.deco:GetFrameLevel() + 50 or 0)
+    Lower(perch, level)
     for _, f in ipairs({ UIParent:GetChildren() }) do
         if not (f.IsForbidden and f:IsForbidden()) and f:GetObjectType() == "Button" and not f:GetName() then
             local ok, _, to = pcall(f.GetPoint, f, 1)
             if ok and to == perch then
                 bird.icon = f
-                Lower(f, BIRD_LEVEL + 10)
+                Lower(f, level + 10)
                 f:HookScript("OnShow", function() if bird.away then f:Hide() end end)
                 break
             end
@@ -263,45 +449,102 @@ local function FadeBird(a)
     end
 end
 
+local function Share(self, part, a)
+    local m = self.mode and self.share and self.share[part] or 1
+    local low = self.db.profile.hiddenAlpha or 0
+    a = m >= 1 and a or math.min(a, low + math.max(0, a - low) * m)
+    if self.db.profile.parts[part] or not PAD_ALSO[part] then return a end
+    return 1 - (self.also or 0) * (1 - a)
+end
+
+local muted, late = {}, false
+local function Collect(f, skip, list)
+    if f == skip or f.IsForbidden and f:IsForbidden() or not f.IsMouseClickEnabled then return end
+    local click, motion = f:IsMouseClickEnabled(), f:IsMouseMotionEnabled()
+    if click or motion then list[#list + 1] = { f, click, motion } end
+    for _, child in ipairs({ f:GetChildren() }) do Collect(child, skip, list) end
+end
+
+local function Mute(g, key, skip)
+    local was = muted[g]
+    if (was and was.key) == key then return end
+    if InCombatLockdown() then late = true return end
+    for _, e in ipairs(was or {}) do
+        e[1]:SetMouseClickEnabled(e[2])
+        e[1]:SetMouseMotionEnabled(e[3])
+    end
+    muted[g] = nil
+    if not key then return end
+    local list = { key = key }
+    Collect(g, skip, list)
+    for _, e in ipairs(list) do
+        e[1]:SetMouseClickEnabled(false)
+        e[1]:SetMouseMotionEnabled(false)
+    end
+    muted[g] = list
+end
+
+local function Unmute()
+    for g in pairs(muted) do Mute(g) end
+end
+
 local function Apply(self, a)
     self.alpha = a
     local clear = 1 - (self.loot or 0)
     local d = (self.dlg or 1) * clear
     local u = 1 - (self.radial or 0)
+    local home = self.home or 0
+    local out = 1 - home
     local parts = self.db.profile.parts
     local root = ns.Canvas.Root()
-    local split = ns.Canvas.Layout() == "split"
+    local split, plates = ns.Canvas.Layout() == "split", ns.Canvas.Layout() == "plates"
+    local ally = split and (self.ally or 0) * d or 0
+    local deaf = self.db.profile.explorer and self.db.profile.mouseover == false and self.forced == nil
+    if split then
+        local uf = ns:GetModule("UnitFrames", true)
+        local own = (PartOn(self, "player") and Share(self, "player", a) or 1) * d * out
+        if uf and uf.FadeSplitTarget then uf:FadeSplitTarget(ally > own, ally * u) end
+    end
     for _, g in ipairs({ root:GetChildren() }) do
         local n = g:GetName()
         if n then
             local mine = split and SPLIT[n]
-            local ctx = parts[mine and "player" or CONTEXT[n] or ""] and a or 1
-            if MAP[n] then ctx = (parts[MAP[n]] and a or 1) * (self.corner or 1) end
-            if (KEEP[n] and not mine) and not LOOTING[n] then ctx = ctx * clear end
+            local kept = KEEP[n] or plates and PLATED[n]
+            local part = mine and "player" or CONTEXT[n] or ""
+            local ctx = PartOn(self, part) and Share(self, part, a) or 1
+            if HOUSE[n] then ctx = ctx * out end
+            if MAP[n] then ctx = math.max(PartOn(self, MAP[n]) and Share(self, MAP[n], a) or 1, MAP[n] == "minimap" and home or 0) * (self.corner or 1) end
+            if kept and not LOOTING[n] then ctx = ctx * clear end
             if n == "GonkastUIMinimapGroup" then ShowMap(ctx > 0.01) end
-            g:SetAlpha(ctx * ((KEEP[n] and not mine) and 1 or d) * (UNITS[n] and u or 1))
+            if part ~= "" or MAP[n] == "micro" then
+                local skip = part == "player" and ally > 0.01 and _G.GonkastUITargetFrame or nil
+                Mute(g, deaf and (mine and math.max(ctx, ally) or ctx) <= 0.01 and (skip and "part" or "all") or nil, skip)
+            end
+            ctx = ctx * (kept and 1 or d)
+            if mine then ctx = math.max(ctx, ally) end
+            g:SetAlpha(ctx * (UNITS[n] and u or 1))
         end
     end
     local hud = ns:GetModule("PlateHUD", true)
     for _, set in ipairs(hud and hud.mine and { "buffs", "debuffs" } or {}) do
         local row = hud.mine[set]
         if row then
-            local fa = parts.feet ~= false and math.max(a, self.feetAlpha or 1) or 1
-            if fa >= 1 and a >= 1 and d >= 1 and u >= 1 then
+            local fa = parts.feet ~= false and math.max(Share(self, "feet", a), self.feetAlpha or 1) or 1
+            if fa >= 1 and a >= 1 and d >= 1 and u >= 1 and out >= 1 then
                 if row.SetIgnoreParentAlpha then pcall(row.SetIgnoreParentAlpha, row, false) end
                 pcall(row.SetAlpha, row, 1)
             else
                 if row.SetIgnoreParentAlpha then pcall(row.SetIgnoreParentAlpha, row, true) end
-                pcall(row.SetAlpha, row, fa * d * u)
+                pcall(row.SetAlpha, row, fa * d * u * out)
             end
         end
     end
-    local chat = d * (parts.chat and math.max(a, self.chatAlpha or 1) or 1)
+    local chat = d * (PartOn(self, "chat") and math.max(Share(self, "chat", a), self.chatAlpha or 1) or 1) * (1 - (self.homeChat or 0))
     if self.chatTouched or chat < 1 then
         self.chatTouched = chat < 1
         for _, cf in ipairs(ChatFrames()) do cf:SetAlpha(chat) end
     end
-    a = (parts.player and a or 1) * d * u
+    a = (parts.player and Share(self, "player", a) or 1) * d * u * out
     FadeBird((self.birdBusy or parts.birdy == false) and 1 or a)
     local m = PlayerModel()
     if m then
@@ -310,6 +553,18 @@ local function Apply(self, a)
             if m:IsShown() then m:Hide() end
         elseif not m:IsShown() then
             m:Show()
+        end
+    end
+    local tm = TargetModel()
+    if tm then
+        local ta = (plates and clear or d) * u
+        tm:SetAlpha(ta)
+        if ta <= 0.01 and tm:IsShown() then
+            tm.__gonkFaded = true
+            tm:Hide()
+        elseif ta > 0.01 and tm.__gonkFaded then
+            tm.__gonkFaded = nil
+            tm:Show()
         end
     end
     local pm = PetModel()
@@ -359,6 +614,14 @@ local function DialogOpen(self)
     return false
 end
 
+local function Slide(self, key, to, dt)
+    local at = self[key] or 0
+    if at == to then return false, false end
+    local step = dt / (to == 1 and FADE_OUT or FADE_IN)
+    self[key] = at < to and math.min(to, at + step) or math.max(to, at - step)
+    return true, self[key] ~= to
+end
+
 M.OnEnable = function(self)
     self.alpha = 1
     self.chatAlpha = 1
@@ -375,9 +638,42 @@ M.OnEnable = function(self)
         local dt = self.moving and acc or math.min(acc, 1 / 30)
         acc = 0
         local now = GetTime()
-        if Wanted(self) then self.lastWanted = now end
+        local pad = PadMode(self)
+        local mode = pad and "theirs" or OwnPad(self) and "own" or false
+        if mode ~= (self.mode or false) then self.mode, self.padMode, self.share, self.moving, self.want = mode, pad, Shares(1), true, nil end
+        local wanted, set = Wanted(self)
+        if wanted then
+            self.lastWanted = now
+            self.want = set
+        end
+        local sharing = false
+        if mode then
+            for _, part in ipairs(PAD_PARTS) do
+                local to = (not self.want or self.want[part]) and 1 or 0
+                local at = self.share[part] or 0
+                if at ~= to then
+                    if self.alpha <= 0.01 or to == 0 and not wanted then
+                        if wanted then self.share[part] = to end
+                    else
+                        local step = dt / (to == 1 and FADE_IN or FADE_OUT)
+                        self.share[part] = at < to and math.min(to, at + step) or math.max(to, at - step)
+                    end
+                    sharing = sharing or self.share[part] ~= at
+                end
+            end
+        end
         local dTarget = (DialogOpen(self) and not InCombatLockdown()) and 0 or 1
-        local dMoving, dirty = false, false
+        local also, alsoMoving = Slide(self, "also", pad and 1 or 0, dt)
+        local ally, allyMoving = false, false
+        if ns.Canvas.Layout() == "split" then
+            ally, allyMoving = Slide(self, "ally", UnitExists("target") and 1 or 0, dt)
+            if not self.joined and UnitExists("target") and self:Joins() and self.joined then
+                local cam = ns:GetModule("Camera", true)
+                if cam and cam.Follow then cam:Follow() end
+            end
+        end
+        local dMoving, dirty = sharing or alsoMoving or allyMoving, sharing or also or ally or late and not InCombatLockdown()
+        if late and not InCombatLockdown() then late = false end
         if _G.BirdyPerch then
             local busy = BirdBusy()
             if busy ~= (self.birdBusy or false) then self.birdBusy, dirty = busy, true end
@@ -398,8 +694,8 @@ M.OnEnable = function(self)
         if self.corner < 1 or next(dimmedTips) then pcall(FadeTips, self.corner) end
         local show = (now - self.lastWanted) < math.max(TICK * 2, self.db.profile.hold)
         local low = self.db.profile.hiddenAlpha or 0
-        if self.db.profile.parts.chat then
-            local ct = (show or ChatWanted(self, now)) and 1 or low
+        if PartOn(self, "chat") then
+            local ct = (show and (not mode or not self.want or self.want.chat) or ChatWanted(self, now)) and 1 or low
             if self.chatAlpha ~= ct then
                 local step = dt / (ct == 1 and FADE_IN or FADE_OUT)
                 self.chatAlpha = (self.chatAlpha < ct) and math.min(ct, self.chatAlpha + step) or math.max(ct, self.chatAlpha - step)
@@ -410,7 +706,7 @@ M.OnEnable = function(self)
         local hud = ns:GetModule("PlateHUD", true)
         if self.db.profile.parts.feet ~= false and hud and hud.auraHot then
             local p = self.db.profile
-            local ft = (show or (p.mouseover ~= false and Free() and (Over(hud.auraHot) or Over(hud.debuffHot)))) and 1 or low
+            local ft = (show and (not mode or not self.want or self.want.feet) or (p.mouseover ~= false and Free() and (Over(hud.auraHot) or Over(hud.debuffHot)))) and 1 or low
             if self.feetAlpha ~= ft then
                 local fa = self.feetAlpha or 1
                 local step = dt / (ft == 1 and FADE_IN or FADE_OUT)
@@ -418,6 +714,15 @@ M.OnEnable = function(self)
                 dMoving = dMoving or self.feetAlpha ~= ft
                 dirty = true
             end
+        end
+        if self.house or (self.home or 0) > 0 or (self.homeChat or 0) > 0 then
+            if self.house and HouseWanted(self) then self.houseWanted = now end
+            local away = self.house and now - (self.houseWanted or 0) >= HOUSE_HOLD
+            local talk = ChatWanted(self, now) or now < (self.nearUntil or 0) or (Free() and Over(_G.GonkGlassFrame or _G.ChatFrame1))
+            local h, hMoving = Slide(self, "home", away and 1 or 0, dt)
+            local t, tMoving = Slide(self, "homeChat", away and not talk and 1 or 0, dt)
+            dirty = dirty or h or t
+            dMoving = dMoving or hMoving or tMoving
         end
         local target = show and 1 or low
         local a = self.alpha
@@ -431,6 +736,9 @@ M.OnEnable = function(self)
             if dirty then Apply(self, a) end
         end
     end)
+    local progress = CreateFrame("Frame")
+    for _, e in ipairs(PROGRESS) do pcall(progress.RegisterEvent, progress, e) end
+    progress:SetScript("OnEvent", function(_, ...) Track(...) end)
     f:RegisterEvent("PLAYER_REGEN_DISABLED")
     f:RegisterEvent("PLAYER_TARGET_CHANGED")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -441,17 +749,24 @@ M.OnEnable = function(self)
                          "INSTANCE_CHAT_LEADER", "GUILD", "OFFICER" }) do
         pcall(f.RegisterEvent, f, "CHAT_MSG_" .. e)
     end
+    for _, e in ipairs(NEAR) do pcall(f.RegisterEvent, f, e) end
     for e in pairs(CAST_ON) do pcall(f.RegisterUnitEvent, f, e, "player") end
     for e in pairs(CAST_OFF) do pcall(f.RegisterUnitEvent, f, e, "player") end
     pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "player")
     pcall(f.RegisterEvent, f, "ACTIONBAR_SHOWGRID")
     pcall(f.RegisterEvent, f, "ACTIONBAR_HIDEGRID")
     f:SetScript("OnEvent", function(_, event, arg)
+        if event == "PLAYER_TARGET_CHANGED" then self.joined = nil end
+        if event == "PLAYER_REGEN_DISABLED" then
+            Unmute()
+            late = true
+        end
         if CAST_ON[event] then self.casting = true return end
         if CAST_OFF[event] then self.casting = false return end
         if event == "UNIT_SPELLCAST_SUCCEEDED" then self.castPulse = GetTime() return end
         if event == "ACTIONBAR_HIDEGRID" then self.dragging = nil return end
         if event == "ACTIONBAR_SHOWGRID" then self.dragging = true end
+        if NEAR[event] then self.nearUntil = GetTime() + CHAT_HOLD return end
         if event:find("^CHAT_MSG_") then self.chatUntil = GetTime() + CHAT_HOLD return end
         if event == "PLAYER_ENTERING_WORLD" then wipe(self.open) return end
         if event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then self.open["pim" .. tostring(arg)] = true return end
@@ -459,8 +774,21 @@ M.OnEnable = function(self)
         local kind = OPEN_EVENTS[event]
         if kind then self.open[kind] = true return end
         if CLOSES[event] then self.open[CLOSES[event]] = nil return end
-        if Wanted(self) then
-            self.lastWanted = GetTime()
+        if self.house and HouseWanted(self) then
+            self.houseWanted, self.home, self.homeChat = GetTime(), 0, 0
+            Apply(self, self.alpha)
+        end
+        local wanted, set = Wanted(self)
+        if wanted then
+            self.lastWanted, self.want = GetTime(), set
+            if self.mode then
+                if not set then
+                    self.share = Shares(1)
+                else
+                    if self.alpha <= 0.01 then self.share = Shares(0) end
+                    for part in pairs(set) do self.share[part] = 1 end
+                end
+            end
             Apply(self, 1)
         end
     end)
@@ -484,6 +812,11 @@ M.SetRadial = function(self, hidden)
     Apply(self, self.alpha or 1)
 end
 
+M.SetHouse = function(self, on)
+    self.house = on and true or nil
+    self.houseWanted = nil
+end
+
 M.SetLoot = function(self, hidden)
     self.loot = hidden > 0 and hidden or nil
     Apply(self, self.alpha or 1)
@@ -491,6 +824,9 @@ end
 
 M.Reapply = function(self)
     if self.alpha then Apply(self, self.alpha) end
+    self.joined = nil
+    local cam = ns:GetModule("Camera", true)
+    if cam and cam.Follow then cam:Follow() end
 end
 
 M.SetExplorer = function(self, on)

@@ -1,5 +1,7 @@
 local Core, Constants, Utils = unpack(select(2, ...).Chat)
 local EscClose = select(2, ...).EscClose
+local ns = select(2, ...)
+local C = ns.Canvas
 local Whispers = Core:GetModule("Whispers")
 
 local LSM = Core.Libs.LSM
@@ -52,6 +54,10 @@ local function Profile() return Core.db.profile end
 
 local function ChatLook()
   return Profile().whisperLook == "chat"
+end
+
+local function TrackerLook()
+  return Profile().whisperLook == "tracker"
 end
 
 local function Choice(key, boxes, chat)
@@ -204,6 +210,18 @@ local SCROLL_STEP = 30
 local BUBBLE_TEXTURE = ASSETS.."whisperBubble"
 
 local ViewMixin = {}
+local HEAD = { height = 44, icon = 30, column = 40, gap = 9, under = 4, ask = 10 }
+local SHADE = { path = "Interface\\AddOns\\GonkastUI\\Media\\FX\\dialogue_shade.tga", slice = 48, x = 34, y = 30, strength = 1.2 }
+
+local function Upper(text)
+  if not Readable(text) or type(text) ~= "string" or text:find("|", 1, true) then return text end
+  return (text:upper():gsub("\195([\160-\182\184-\190])", function (c) return "\195"..string.char(c:byte() - 32) end))
+end
+
+local function Paint(fontString, role)
+  local color = C.Color(role)
+  fontString:SetTextColor(color[1], color[2], color[3])
+end
 
 local function Number(value)
   if value == nil or not Readable(value) then return nil end
@@ -219,8 +237,8 @@ local function SetFonts(view, line)
   local font = view.font
   if not font then return end
   line.text:SetFont(font[1], font[2], font[3])
-  line.name:SetFont(font[1], font[2], font[3])
-  line.time:SetFont(font[1], math.max(8, font[2] - 3), font[3])
+  line.name:SetFont(font[1], line.side == "tracker" and math.max(8, font[2] - 2) or font[2], font[3])
+  line.time:SetFont(font[1], math.max(8, font[2] - (line.side == "tracker" and 2 or 3)), font[3])
 end
 
 function ViewMixin:SetFont(file, size, flags)
@@ -360,6 +378,29 @@ local function NewLine(view)
   return line
 end
 
+function ViewMixin:DressLine(line, tracker)
+  if (line.dressed or false) == tracker then return end
+  line.dressed = tracker
+  line.name:ClearAllPoints()
+  line.time:ClearAllPoints()
+  if tracker then
+    line.name:SetPoint("TOPLEFT")
+    line.time:SetPoint("TOPRIGHT")
+    Paint(line.time, "muted")
+    if not line.rule then
+      line.rule, line.ruleBack = ns:GetModule("Tracker").GoldLine(line)
+    end
+  else
+    line.name:SetPoint("TOPLEFT", PAD_X, -PAD_Y)
+    line.time:SetPoint("BOTTOMRIGHT", -PAD_X, PAD_Y - 1)
+    line.time:SetTextColor(0.6, 0.6, 0.6)
+  end
+  if line.rule then
+    line.rule:SetShown(tracker)
+    line.ruleBack:SetShown(tracker)
+  end
+end
+
 function ViewMixin:AddMessage(message)
   local line
   if #self.lines >= VIEW_MAX_LINES then
@@ -371,18 +412,23 @@ function ViewMixin:AddMessage(message)
   local side = message.side or "left"
   line.side = side
   local previous = self.lines[#self.lines]
+  local tracker = side == "tracker"
+  line.out, line.stamp, line.rest = message.out, message.time, message.rest
   line.first = not previous or previous.side ~= side
+    or tracker and (line.rest or previous.rest or previous.out ~= line.out or previous.stamp ~= line.stamp) or false
+  self:DressLine(line, tracker)
+  SetFonts(self, line)
   line.text:SetText(message.text)
   line.text:SetTextColor(Constants.Tint(message.r or 1, message.g or 1, message.b or 1))
-  local showName = line.first and side == "left" and message.name ~= nil
+  local showName = line.first and (side == "left" or tracker) and message.name ~= nil
   line.name:SetText(showName and message.name or "")
   line.name:SetShown(showName)
   if showName then line.name:SetTextColor(message.nameR or 1, message.nameG or 1, message.nameB or 1) end
   line.time:SetText(message.time or "")
-  line.time:SetShown(message.time ~= nil and side ~= "center")
+  line.time:SetShown(message.time ~= nil and side ~= "center" and (line.first or not tracker))
 
   local chatLook = side == "chat"
-  line.bg:SetShown(not chatLook)
+  line.bg:SetShown(not chatLook and not tracker)
   if line.leftBg and not chatLook then
     line.leftBg:Hide()
     line.rightBg:Hide()
@@ -392,7 +438,7 @@ function ViewMixin:AddMessage(message)
   local dark = Constants.COLORS.codGray
   if chatLook then
     if not line.SetGradientBackground then Mixin(line, Core.Components.GradientBackgroundMixin) end
-  else
+  elseif not tracker then
     BubbleShape(line)
     if side == "center" then
       line.bg:SetVertexColor(dark.r, dark.g, dark.b, 0.7)
@@ -435,6 +481,8 @@ function ViewMixin:Layout()
     local line = self.lines[i]
     if line.side == "chat" then
       line.room = self:LayoutChatLine(line, viewWidth, size, y)
+    elseif line.side == "tracker" then
+      line.room = self:LayoutTracker(line, viewWidth, size, y)
     else
       line.room = self:LayoutBox(line, maxBox, size, y)
     end
@@ -479,6 +527,40 @@ function ViewMixin:LayoutChatLine(line, viewWidth, size, y)
   line.rightBg:Show()
   line.centerBg:Show()
   return height
+end
+
+function ViewMixin:LayoutTracker(line, viewWidth, size, y)
+  local text, name, time = line.text, line.name, line.time
+  local head = line.first and size + HEAD.under or 0
+  text:SetJustifyH("LEFT")
+  text:SetShadowColor(0, 0, 0, 1)
+  text:SetShadowOffset(1, -1)
+  text:SetSpacing(2)
+  text:SetWidth(math.max(20, viewWidth))
+  text:ClearAllPoints()
+  text:SetPoint("TOPLEFT", 0, -head)
+  local rule = line.rule
+  rule:SetShown(line.first)
+  line.ruleBack:SetShown(line.first)
+  if line.first then
+    local middle = -(size - 2) * 0.55
+    rule:ClearAllPoints()
+    if name:IsShown() then
+      rule:SetPoint("LEFT", name, "RIGHT", 8, 0)
+    else
+      rule:SetPoint("LEFT", line, "TOPLEFT", 0, middle)
+    end
+    if time:IsShown() then
+      rule:SetPoint("RIGHT", time, "LEFT", -8, 0)
+    else
+      rule:SetPoint("RIGHT", line, "TOPRIGHT", 0, middle)
+    end
+  end
+  local height = head + (line.rest and 0 or Number(text:GetStringHeight()) or size * 2.4)
+  line:SetSize(viewWidth, height)
+  line:ClearAllPoints()
+  line:SetPoint("BOTTOMLEFT", self.content, "BOTTOMLEFT", 0, y)
+  return height + (line.first and HEAD.gap or GAP)
 end
 
 function ViewMixin:LayoutBox(line, maxBox, size, y)
@@ -547,6 +629,7 @@ local One = {}
 local function UpdateFade(conversation, elapsed)
   local window = conversation.window
   window.sinceCheck = (window.sinceCheck or 0) + elapsed
+  if (window.aboutAt or 0) < GetTime() then One.Describe(conversation) end
   if window.sinceCheck < FADE_CHECK then
     if window.alpha ~= window.target then
       local step = elapsed / math.max(0.05, Profile().chatFadeOutDuration or 0.6)
@@ -602,7 +685,9 @@ end
 local function ApplyFonts(window)
   local file, size, flags = Font()
   if not file then return end
-  window.title:SetFont(file, size, flags)
+  local head = TrackerLook()
+  window.title:SetFont(file, head and size + 2 or size, flags)
+  window.about:SetFont(file, math.max(8, size - 2), flags)
   window.messages:SetFont(file, size, flags)
   window.input:SetFont(file, size, flags)
   window.placeholder:SetFont(file, size, flags)
@@ -622,7 +707,7 @@ local BAND_FOOT = 8
 
 function ApplyBackground(window)
   local profile = Profile()
-  local style = Choice("whisperWindowStyle", "rounded", "none")
+  local style = Choice("whisperWindowStyle", TrackerLook() and "shade" or "rounded", "none")
   local color = BACKGROUND_COLORS[profile.whisperWindowColor or "dark"] or BACKGROUND_COLORS.dark
   local alpha = WindowOpacity()
   local bg = window.bg
@@ -638,6 +723,18 @@ function ApplyBackground(window)
 
   if style == "none" then
     bg:Hide()
+  elseif style == "shade" then
+    bg:ClearAllPoints()
+    bg:SetPoint("TOPLEFT", -SHADE.x, SHADE.y)
+    bg:SetPoint("BOTTOMRIGHT", SHADE.x, -SHADE.y)
+    bg:SetTexture(SHADE.path)
+    bg:SetVertexColor(1, 1, 1, math.min(1, alpha * SHADE.strength))
+    if bg.SetTextureSliceMargins then
+      bg:SetTextureSliceMargins(SHADE.slice, SHADE.slice, SHADE.slice, SHADE.slice)
+      if bg.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
+        bg:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+      end
+    end
   elseif style == "rounded" then
     bg:SetTexture(BUBBLE_TEXTURE)
     bg:SetVertexColor(color.r, color.g, color.b, alpha)
@@ -687,16 +784,75 @@ function ApplyBackground(window)
     end
   end
   if window.bandFrame then
-    window.bandFrame:SetShown(window.bandOn and bg:IsShown() or false)
+    window.bandFrame:SetShown(window.bandOn and not TrackerLook() and bg:IsShown() or false)
   end
 end
 
 local function PlaceMessages(window, messages)
   messages = messages or window.messages
-  local inset = Profile().whisperLook == "chat" and 0 or 8
+  local tracker = TrackerLook()
+  local inset = ChatLook() and 0 or 8
+  local left = tracker and not One.On() and HEAD.column or inset
   messages:ClearAllPoints()
-  messages:SetPoint("TOPLEFT", inset, -TITLE_HEIGHT - 4)
-  messages:SetPoint("BOTTOMRIGHT", -inset, INPUT_HEIGHT + 12)
+  messages:SetPoint("TOPLEFT", left, -(tracker and not One.On() and HEAD.height or TITLE_HEIGHT) - 4)
+  messages:SetPoint("BOTTOMRIGHT", -inset, INPUT_HEIGHT + (tracker and 18 or 12))
+  if window.input then
+    window.input:SetPoint("BOTTOMLEFT", tracker and left - 6 or 6, 6)
+  end
+end
+
+function One.Dress(window)
+  local tracker, on = TrackerLook(), One.On()
+  local head = tracker and not on
+  window.emblem:SetShown(head)
+  window.about:SetShown(head)
+  window.line:SetShown(not on and not tracker)
+  window.rule:SetShown(on and tracker)
+  window.ruleBack:SetShown(on and tracker)
+  window.titleBar:SetHeight(head and HEAD.height or TITLE_HEIGHT)
+  window.title:ClearAllPoints()
+  window.close:ClearAllPoints()
+  if head then
+    window.title:SetPoint("TOPLEFT", HEAD.column, -4)
+    window.title:SetPoint("TOPRIGHT", -50, -4)
+    window.close:SetPoint("TOPRIGHT", -3, -2)
+  else
+    window.title:SetPoint("LEFT", 8, 0)
+    window.title:SetPoint("RIGHT", -50, 0)
+    window.close:SetPoint("RIGHT", -3, 0)
+  end
+  PlaceMessages(window)
+end
+
+function One.About(conversation)
+  local parts = {}
+  if conversation.bn then
+    parts[1] = "Battle.net"
+    local info = FindBNetFriend(conversation.tag)
+    local game = info and info.gameAccountInfo
+    if game and game.isOnline then
+      local who = Readable(game.characterName) and game.characterName
+      local where = Readable(game.areaName) and game.areaName
+      if game.clientProgram == _G.BNET_CLIENT_WOW and who and who ~= "" then
+        parts[2] = who..(where and where ~= "" and ", "..where or "")
+      end
+    elseif info then
+      parts[2] = _G.FRIENDS_LIST_OFFLINE or "Offline"
+    end
+  else
+    local names = _G.LOCALIZED_CLASS_NAMES_MALE
+    parts[1] = conversation.class and names and names[conversation.class] or _G.WHISPER or "Whisper"
+    local target = conversation.target
+    parts[2] = Readable(target) and type(target) == "string" and target:match("%-(.+)$") or nil
+  end
+  return table.concat(parts, "  -  ")
+end
+
+function One.Describe(conversation)
+  local window = conversation.window
+  if not window then return end
+  window.aboutAt = GetTime() + HEAD.ask
+  if TrackerLook() then window.about:SetText(One.About(conversation)) end
 end
 
 local INPUT_SHAPES = "Interface\\AddOns\\GonkastUI\\Components\\Chat\\Glass\\Assets\\Tabs\\"
@@ -740,9 +896,12 @@ local function StyleInput(window)
   end
 
   local minimal = style ~= "solid" and style ~= "framed"
+  local ruled = minimal and TrackerLook()
+  window.inputRule:SetShown(ruled)
+  window.inputBack:SetShown(ruled)
   input:SetGradientBackground(20, 120, dark, opacity)
   for _, texture in ipairs({ input.leftBg, input.centerBg, input.rightBg, input.lineLeft, input.lineRight }) do
-    texture:SetShown(minimal)
+    texture:SetShown(minimal and not ruled)
   end
   input.lineLeft:SetGradient("HORIZONTAL", _G.CreateColor(r, g, b, 0), _G.CreateColor(r, g, b, INPUT_LINE_ALPHA))
   input.lineRight:SetGradient("HORIZONTAL", _G.CreateColor(r, g, b, INPUT_LINE_ALPHA), _G.CreateColor(r, g, b, 0))
@@ -911,6 +1070,12 @@ local function CreateWindow(conversation)
   local lr, lg, lb = WhisperColor(conversation.bn, false)
   window.line:SetGradient("HORIZONTAL", _G.CreateColor(lr, lg, lb, 0.6), _G.CreateColor(lr, lg, lb, 0))
 
+  local Rule = ns:GetModule("Tracker").GoldLine
+  window.rule, window.ruleBack = Rule(window)
+  window.rule:SetPoint("LEFT", window, "TOPLEFT", 8, -TITLE_HEIGHT)
+  window.rule:SetPoint("RIGHT", window, "TOPRIGHT", -8, -TITLE_HEIGHT)
+  window.inputRule, window.inputBack = Rule(window)
+
   local titleBar = CreateFrame("Frame", nil, window)
   window.titleBar = titleBar
   titleBar:SetPoint("TOPLEFT")
@@ -937,8 +1102,22 @@ local function CreateWindow(conversation)
   window.title:SetWordWrap(false)
   window.title:SetTextColor(gold.r, gold.g, gold.b)
 
-  local close = IconButton(titleBar, "close", 16)
-  close:SetPoint("RIGHT", -4, 0)
+  window.emblem = CreateFrame("Frame", nil, titleBar)
+  window.emblem:SetSize(HEAD.icon, HEAD.icon)
+  window.emblem:SetPoint("TOPLEFT", 4, -4)
+  local seal = window.emblem:CreateTexture(nil, "ARTWORK")
+  seal:SetTexture(ns.Icons.letter)
+  seal:SetAllPoints()
+  C.IconShadow(window.emblem, seal)
+  window.about = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  window.about:SetPoint("TOPLEFT", window.title, "BOTTOMLEFT", 0, -2)
+  window.about:SetPoint("TOPRIGHT", window.title, "BOTTOMRIGHT", 0, -2)
+  window.about:SetJustifyH("LEFT")
+  window.about:SetWordWrap(false)
+  Paint(window.about, "muted")
+
+  local close = C.CloseButton(titleBar, 18)
+  close:SetPoint("RIGHT", -3, 0)
   close:SetScript("OnClick", function () Remove(conversation) end)
   window.close = close
 
@@ -963,6 +1142,8 @@ local function CreateWindow(conversation)
   input.bg:SetAllPoints()
   window.conversation = conversation
   window.input = input
+  window.inputRule:SetPoint("LEFT", input, "TOPLEFT", 6, 2)
+  window.inputRule:SetPoint("RIGHT", input, "TOPRIGHT", 12, 2)
   StyleInput(window)
   window.placeholder = input:CreateFontString(nil, "OVERLAY", "GameFontDisable")
   window.placeholder:SetPoint("LEFT", 6, 0)
@@ -1028,7 +1209,11 @@ local TEXT_COLORS = {
 }
 
 local function TextColor(conversation, entry)
-  local choice = Choice("whisperTextColor", "white", "whisper")
+  local choice = Choice("whisperTextColor", TrackerLook() and "text" or "white", "whisper")
+  if choice == "text" then
+    local color = C.Color("text")
+    return color[1], color[2], color[3]
+  end
   if choice == "gold" then
     local gold = Gold()
     return gold.r, gold.g, gold.b
@@ -1084,7 +1269,17 @@ local function AddToWindow(conversation, entry, animate)
   if style == "hm" or style == "hms" then
     message.time = date(style == "hms" and "%H:%M:%S" or "%H:%M", entry.time or time())
   end
-  if Profile().whisperLook == "chat" then
+  if TrackerLook() then
+    message.side, message.out = "tracker", entry.out and true or false
+    if message.name then
+      if entry.out then
+        message.name = UnitName("player") or "?"
+        local color = C.Color("title")
+        message.nameR, message.nameG, message.nameB = color[1], color[2], color[3]
+      end
+      message.name = Upper(message.name)
+    end
+  elseif ChatLook() then
     message.side = "chat"
     local text = ColorLinks(entry.text)
     if Readable(text) and type(text) == "string" then
@@ -1109,14 +1304,28 @@ local function AddToWindow(conversation, entry, animate)
   window.messages:AddMessage(message)
 end
 
+function One.PaintTitle(conversation)
+  if TrackerLook() then
+    Paint(conversation.window.title, "title")
+  else
+    conversation.window.title:SetTextColor(PersonColor(conversation, false))
+  end
+  One.Describe(conversation)
+end
+
 local function FillWindow(conversation)
-  conversation.window.title:SetTextColor(PersonColor(conversation, false))
+  One.PaintTitle(conversation)
   conversation.window.messages:Clear()
   local lines = conversation.earlier or {}
   if #lines > 0 then
     local gray = 0.5
     for _, entry in ipairs(lines) do AddToWindow(conversation, entry) end
-    conversation.window.messages:AddMessage({ text = "Previous session", r = gray, g = gray, b = gray, side = "center" })
+    if TrackerLook() then
+      local color = C.Color("muted")
+      conversation.window.messages:AddMessage({ text = "", name = Upper("Previous session"), nameR = color[1], nameG = color[2], nameB = color[3], side = "tracker", rest = true })
+    else
+      conversation.window.messages:AddMessage({ text = "Previous session", r = gray, g = gray, b = gray, side = "center" })
+    end
   end
   for _, entry in ipairs(conversation.session) do AddToWindow(conversation, entry) end
 end
@@ -1204,9 +1413,9 @@ function One.ApplyMode(window)
   local on = One.On()
   window.title:SetShown(not on)
   window.close:SetShown(not on)
-  window.line:SetShown(not on)
   window.bandOn = on
-  window.bandFrame:SetShown(on and window.bg:IsShown())
+  window.bandFrame:SetShown(on and not TrackerLook() and window.bg:IsShown())
+  One.Dress(window)
   window.minimize:ClearAllPoints()
   if on then
     window.minimize:SetPoint("RIGHT", -4, 0)
@@ -1563,16 +1772,6 @@ local LIST_HIDE_AFTER = 1.5
 
 local envelope, list
 local rows = {}
-
-local function NameColor(conversation)
-  if conversation.bn then
-    local info = _G.ChatTypeInfo and _G.ChatTypeInfo.BN_WHISPER
-    if info and info.r then return info.r, info.g, info.b end
-  end
-  local color = conversation.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[conversation.class]
-  if color then return color.r, color.g, color.b end
-  return WhisperColor(false, false)
-end
 
 local function UnreadCount()
   local count = 0
@@ -2350,7 +2549,7 @@ local function StartWhisper(name)
   })
   if conversation.window then
     conversation.window.title:SetText(Title(conversation))
-    conversation.window.title:SetTextColor(PersonColor(conversation, false))
+    One.PaintTitle(conversation)
   end
   local Util = _G.ChatFrameUtil
   local Active = (Util and Util.GetActiveWindow) or _G.ChatEdit_GetActiveWindow
@@ -2377,7 +2576,7 @@ local function ClassFromLink(link)
   if not conversation or conversation.class == class then return end
   conversation.class = class
   if conversation.saved then conversation.saved.class = class end
-  if conversation.window then conversation.window.title:SetTextColor(PersonColor(conversation, false)) end
+  if conversation.window then One.PaintTitle(conversation) end
   One.Refresh()
 end
 
@@ -2449,7 +2648,8 @@ function Whispers:OnEnable()
       for _, conversation in pairs(conversations) do
         if conversation.window then
           ApplyBackground(conversation.window)
-          PlaceMessages(conversation.window)
+          One.ApplyMode(conversation.window)
+          StyleInput(conversation.window)
           ApplyFonts(conversation.window)
           FillWindow(conversation)
         end

@@ -156,6 +156,53 @@ B.Hide = function(frame, how)
     if UnitAffectingCombat("player") then Run() else C_Timer.After(0, Run) end
 end
 
+local function Auras(frame)
+    local ok, list = pcall(function() return frame:GetAuraContainer() end)
+    return ok and type(list) == "table" and list.Hide and list or nil
+end
+
+local function Beside(to)
+    local menu = _G.Menu.GetManager():GetOpenMenu()
+    if not menu then return end
+    local x = to:GetCenter() * to:GetEffectiveScale()
+    local right = x > UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2
+    menu:ClearAllPoints()
+    menu:SetPoint(right and "RIGHT" or "LEFT", to, right and "LEFT" or "RIGHT", right and -8 or 8, 0)
+    menu:SetClampedToScreen(true)
+end
+
+B.Lend = function(name, unit, ours)
+    B.Hide(name, "unit")
+    local Pad, frame = ns.Pad, _G[name]
+    if not (frame and Pad and Pad.Native and _G.TargetFrame_OpenMenu) then return end
+    local lent, late = false, false
+    local function Apply()
+        late = InCombatLockdown() and true or false
+        if late then return end
+        local on = Pad.Native()
+        if on == lent then return end
+        lent = on
+        pcall(RegisterStateDriver, frame, "visibility", on and ("[@%s,exists] show; hide"):format(unit) or "hide")
+        pcall(frame.EnableMouse, frame, not on)
+        frame:SetAlpha(0)
+        local list = on and Auras(frame)
+        if list then list:Hide() end
+    end
+    local list = Auras(frame)
+    if list then
+        hooksecurefunc(list, "Show", function(self) if lent then self:Hide() end end)
+    end
+    hooksecurefunc("TargetFrame_OpenMenu", function(owner)
+        local to = owner == frame and lent and ours()
+        if to and to:IsVisible() then pcall(Beside, to) end
+    end)
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:SetScript("OnEvent", function() if late then Apply() end end)
+    Pad.OnChange(function() C_Timer.After(0, Apply) end)
+    C_Timer.After(0.1, Apply)
+end
+
 local function NoMouse(f)
     if InCombatLockdown() and f.IsProtected and f:IsProtected() then return end
     if f.EnableMouse then pcall(f.EnableMouse, f, false) end

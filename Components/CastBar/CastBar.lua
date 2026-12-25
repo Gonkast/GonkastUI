@@ -303,9 +303,9 @@ local function Start(c)
     local unit = c.unit
     local ok = pcall(function()
         local name, _, icon, startMS, endMS, _, _, notInterruptible = UnitCastingInfo(unit)
-        local channel = false
+        local channel, empowered = false, false
         if not name then
-            name, _, icon, startMS, endMS, _, notInterruptible = UnitChannelInfo(unit)
+            name, _, icon, startMS, endMS, _, notInterruptible, _, empowered = UnitChannelInfo(unit)
             channel = true
         end
         if not name then Stop(c) return end
@@ -318,15 +318,20 @@ local function Start(c)
         if c.tone and API.IsSecret(notInterruptible) then Tone(c, notInterruptible) end
         c.flashing = nil
         c:SetAlpha(1)
+        empowered = channel and API.IsSafeBool(empowered) and empowered
+        if empowered then channel = false end
         c.channel = channel
         c.duration, c.endTime = nil, nil
-        local duration = channel and UnitChannelDuration and UnitChannelDuration(unit)
-            or (not channel and UnitCastingDuration and UnitCastingDuration(unit))
+        local duration = empowered and UnitEmpoweredChannelDuration and UnitEmpoweredChannelDuration(unit, true)
+            or channel and UnitChannelDuration and UnitChannelDuration(unit)
+            or (not channel and not empowered and UnitCastingDuration and UnitCastingDuration(unit))
         if duration and c.bar.SetTimerDuration then
             local dir = Enum.StatusBarTimerDirection
             c.bar:SetTimerDuration(duration, nil, dir and (channel and dir.RemainingTime or dir.ElapsedTime))
             c.duration = duration
         elseif API.IsSafeNumber(startMS) and API.IsSafeNumber(endMS) then
+            local hold = empowered and GetUnitEmpowerHoldAtMaxTime and GetUnitEmpowerHoldAtMaxTime(unit)
+            if API.IsSafeNumber(hold) then endMS = endMS + hold end
             c.startTime, c.endTime = startMS / 1000, endMS / 1000
             c.bar:SetMinMaxValues(0, c.endTime - c.startTime)
         end
@@ -388,9 +393,16 @@ local START = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = true
 local STOP = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_FAILED = true,
     UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_EMPOWER_STOP = true }
 
-local function OnCastEvent(c, event)
+local function CutShort(event, a, b)
+    if event == "UNIT_SPELLCAST_INTERRUPTED" then return true end
+    if event == "UNIT_SPELLCAST_CHANNEL_STOP" then return type(a) ~= "nil" end
+    if event ~= "UNIT_SPELLCAST_EMPOWER_STOP" then return false end
+    return type(b) ~= "nil" or (API.IsSafeBool(a) and not a)
+end
+
+local function OnCastEvent(c, event, a, b)
     if START[event] then Start(c)
-    elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+    elseif CutShort(event, a, b) then
         if not c.flashing then FlashInterrupted(c) end
     elseif STOP[event] and not c.flashing then
         Start(c)
@@ -401,7 +413,7 @@ local function Watch(c)
     local f = CreateFrame("Frame")
     for ev in pairs(START) do pcall(f.RegisterUnitEvent, f, ev, c.unit) end
     for ev in pairs(STOP) do pcall(f.RegisterUnitEvent, f, ev, c.unit) end
-    f:SetScript("OnEvent", function(_, event) OnCastEvent(c, event) end)
+    f:SetScript("OnEvent", function(_, event, _, _, _, a, b) OnCastEvent(c, event, a, b) end)
     return f
 end
 
@@ -409,7 +421,7 @@ M.Adopt = function(c)
     c.alone = true
     c.Start = function() Start(c) end
     c.Stop = function() Stop(c) end
-    c.Event = function(event) OnCastEvent(c, event) end
+    c.Event = function(event, a, b) OnCastEvent(c, event, a, b) end
     return c
 end
 

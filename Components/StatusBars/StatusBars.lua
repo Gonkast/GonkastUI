@@ -377,6 +377,14 @@ local function BuildWheel(self)
         GameTooltip:Hide()
     end)
 
+    if ns.Pad and ns.Pad.OnMenu then
+        ns.Pad.OnMenu(function(open)
+            if over then return end
+            if open then Update(self) end
+            FadeTo(w, open and 1 or 0)
+        end)
+    end
+
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_EXHAUSTION",
         "ENABLE_XP_GAIN", "DISABLE_XP_GAIN", "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED",

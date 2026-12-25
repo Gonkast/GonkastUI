@@ -1,5 +1,6 @@
 local Core, Constants = unpack(select(2, ...).Chat)
 local EscClose = select(2, ...).EscClose
+local C = select(2, ...).Canvas
 local OptionsPanel = Core:GetModule("OptionsPanel")
 
 local LSM = Core.Libs.LSM
@@ -542,10 +543,11 @@ local function BuildWhispers(category, layout)
   local lookSetting = ProfileSetting(category, "whisperLook", Settings.VarType.String, "Look", "whisperLook")
   Dropdown(category, lookSetting, function ()
     return {
+      { "tracker", "Quest tracker" },
       { "boxes", "Phone chat" },
       { "chat", "Glass" },
     }
-  end, "Phone chat: received messages on the left and your own on the right, each in a box with its time.\nGlass: lines in the style of the Glass chat (\"time Name: message\") with the chat's fading background.\nOptions set to Auto follow this choice.")
+  end, "Quest tracker: a soft shade, the name in gold and each message under its own golden line, like your quests.\nPhone chat: received messages on the left and your own on the right, each in a box with its time.\nGlass: lines in the style of the Glass chat (\"time Name: message\") with the chat's fading background.\nOptions set to Auto follow this choice.")
   local styleSetting = ProfileSetting(category, "whisperWindowStyle", Settings.VarType.String, "Background", "whisperWindowOpacity")
   Dropdown(category, styleSetting, function ()
     return {
@@ -555,7 +557,7 @@ local function BuildWhispers(category, layout)
       { "fade", "Fading edges" },
       { "none", "None" },
     }
-  end, "The style of the whisper window background. Auto uses rounded corners, or no background with the Glass look. Fading edges fades out to the left and right, like the chat.")
+  end, "The style of the whisper window background. Auto uses a soft shade with the Quest tracker look, rounded corners with Phone chat and no background with Glass. Fading edges fades out to the left and right, like the chat.")
   local bgColorSetting = ProfileSetting(category, "whisperWindowColor", Settings.VarType.String, "Background color", "whisperWindowOpacity")
   Dropdown(category, bgColorSetting, function ()
     return {
@@ -570,7 +572,7 @@ local function BuildWhispers(category, layout)
 
   local function PhoneOnly(initializer)
     if initializer and initializer.AddShownPredicate then
-      initializer:AddShownPredicate(function () return Core.db.profile.whisperLook ~= "chat" end)
+      initializer:AddShownPredicate(function () return Core.db.profile.whisperLook == "boxes" end)
     end
   end
   PhoneOnly(Header(layout, "Phone chat"))
@@ -818,9 +820,10 @@ local function OpenImport()
     bg:SetPoint("TOPLEFT", 7, -3)
     bg:SetPoint("BOTTOMRIGHT", -3, 3)
     bg:SetColorTexture(0.08, 0.08, 0.08, 1)
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+    local close = C.CloseButton(frame, 22)
     close:SetFrameLevel((frame.TitleContainer or frame):GetFrameLevel() + 10)
-    close:SetPoint("TOPRIGHT")
+    close:SetPoint("TOPRIGHT", -2, 0)
+    close:SetScript("OnClick", function() frame:Hide() end)
     local hint = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     hint:SetPoint("TOPLEFT", 18, -34)
     hint:SetPoint("TOPRIGHT", -18, -34)

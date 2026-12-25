@@ -27,6 +27,7 @@ local UIParent = UIParent
 local TABS_CHECK_EVERY = 0.03
 local IDLE_CHECK_EVERY = 0.1
 local HIDE_CHECK_EVERY = 0.25
+local FRAME_EVERY = 0.03
 
 function UIManager:OnInitialize()
   self.state = {
@@ -1021,7 +1022,7 @@ function UIManager:OnEnable()
 
     self.timeElapsed = self.timeElapsed + elapsed
 
-    if self.timeElapsed >= 0.01 then
+    if self.timeElapsed >= FRAME_EVERY then
       self.timeElapsed = 0
 
       self.container:OnFrame()

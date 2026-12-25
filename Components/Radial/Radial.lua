@@ -24,6 +24,8 @@ local TAP, NOTE = 0.3, 1.2
 local FADE_IN, FADE_OUT, GROW, STAGGER = 0.14, 0.2, 0.16, 0.012
 local LIVELY, GLOW, LEAVE, SWELL = 16, 0.7, 1.7, 0.14
 local RETURN = 0.25
+local PAD_SIZE, PAD_HOT, PAD_R, PAD_X, PAD_Y = 56, 70, 122, 1220, 510
+local PAD_DOTS, PAD_HELP, PAD_NAME, PAD_WIDE, PAD_SHADE = -194, 192, 21, 160, 520
 local STICK, STICK_KEEP, WAKE = 0.5, 0.35, 0.1
 
 local MICRO = {
@@ -207,7 +209,7 @@ local function Put(obj, parent, x, y)
 end
 
 local function Blocked(item)
-    return item.noCombat and InCombatLockdown() and true or false
+    return item.off or item.noCombat and InCombatLockdown() and true or false
 end
 
 local function Safe(v) return ns.API.IsSafeNumber(v) end
@@ -247,7 +249,8 @@ local function NewOption(f)
 end
 
 local function Size(o)
-    local size = SIZE + (HOT - SIZE) * o.warm
+    local rest, hot = o.big and PAD_SIZE or SIZE, o.big and PAD_HOT or HOT
+    local size = rest + (hot - rest) * o.warm
     o:SetSize(size, size)
     o.icon:SetSize(size * o.part, size * o.part)
     o.glow:SetAlpha(o.item.word and 0 or GLOW * o.warm)
@@ -270,6 +273,10 @@ local function Paint(o, hot)
     o.glow:SetVertexColor(gold[1], gold[2], gold[3])
     o.rest = off and 0.45 or hot and 1 or REST
     o.icon:SetDesaturated(off)
+    if o.big and item.glyph then
+        local tint = hot and not off and gold or o.tint
+        if tint then o.icon:SetVertexColor(tint[1], tint[2], tint[3]) else o.icon:SetVertexColor(1, 1, 1) end
+    end
     Size(o)
     C.StyleText(o.text, item.word and (hot and C.TEXT.title or C.TEXT.body) or C.TEXT.head)
     C.Paint(o.text, hot and not off and "title" or "text")
@@ -284,6 +291,7 @@ local function Fill(o, item)
     icon:SetTexCoord(0, 1, 0, 1)
     local menu = item.glyph and ns:GetModule("MicroMenu", true)
     local tint = menu and menu.Tint and menu.Tint()
+    o.tint = tint
     if tint then icon:SetVertexColor(tint[1], tint[2], tint[3]) else icon:SetVertexColor(1, 1, 1) end
     if item.glyph then
         shown = C.ApplyTexture(icon, item.glyph) and true or false
@@ -310,6 +318,13 @@ local function Fill(o, item)
     o:Show()
 end
 
+M.Kit = {
+    NewOption = NewOption, Fill = Fill, Paint = Paint, Lively = Lively, Put = Put, NewText = NewText, Ease = Ease, Smooth = Smooth,
+    LIGHT = LIGHT, MASK = MASK, SHADE = SHADE, X = PAD_X, Y = PAD_Y, R = PAD_R, NAME = PAD_NAME, WIDE = PAD_WIDE, DARK = PAD_SHADE,
+    DOTS = PAD_DOTS, HELP = PAD_HELP, DOT = DOT, DOT_ON = DOT_ON, DOT_STEP = DOT_STEP,
+    FADE_IN = FADE_IN, FADE_OUT = FADE_OUT, GROW = GROW, STAGGER = STAGGER, LEAVE = LEAVE, SWELL = SWELL,
+}
+
 M.IsArc = function(self) return self.db.profile.style ~= "crown" end
 
 M.Build = function(self)
@@ -326,7 +341,11 @@ M.Build = function(self)
     keep:SetScript("OnMouseWheel", function(_, d) self:Turn(d > 0 and -1 or 1) end)
     keep:SetScript("OnHide", function() self:Close() end)
     if keep.EnableGamePadStick then
-        keep:SetScript("OnGamePadStick", function(_, _, x, y, len) self:Stick(x, y, len) end)
+        keep:SetScript("OnGamePadStick", function(_, stick, x, y, len)
+            if stick ~= "Camera" and ns.Pad and ns.Pad.Native() then return true end
+            self:Stick(x, y, len)
+            return false
+        end)
         keep:EnableGamePadStick(false)
     end
     local f = CreateFrame("Frame", "GonkastUIRadialView", root)
@@ -352,7 +371,10 @@ M.Build = function(self)
     shade:SetVertexColor(0, 0, 0, SHADE)
     self.shade = shade
     self.name = NewText(f, C.TEXT.title, "title")
+    self.name:SetJustifyH("CENTER")
     self.theme = NewText(f, C.TEXT.small, "text")
+    self.help = NewText(f, C.TEXT.head, "text")
+    self.prev, self.next = NewText(f, C.TEXT.head, "text"), NewText(f, C.TEXT.head, "text")
     for i in ipairs(THEMES) do
         local edge = f:CreateTexture(nil, "ARTWORK", nil, 0)
         edge:SetTexture(MASK)
@@ -383,10 +405,11 @@ end
 M.Spot = function(self, i, n)
     if self.arc then
         local u = i - (n + 1) / 2
-        return CX + u * self.step, self.y - ARC_BEND * u * u
+        return self.cx + u * self.step, self.y - ARC_BEND * u * u
     end
     local a = math.rad(-90 + (i - 1) * 360 / n)
-    return CX + math.cos(a) * CROWN_R, self.y + math.sin(a) * CROWN_R
+    local r = self.pad and PAD_R or CROWN_R
+    return self.cx + math.cos(a) * r, self.y + math.sin(a) * r
 end
 
 M.Cursor = function(self)
@@ -442,20 +465,21 @@ M.PickAt = function(self)
         local side = math.acos(math.max(-1, math.min(1, self.stickX))) / math.pi
         return n > 0 and self:Nearest(1 + (n - 1) * (1 - side)) or nil
     end
+    if self.pad then return end
     if self.still and not self:Moved() then return end
     self.still = false
     local x, y = self:Cursor()
     for i, dot in ipairs(self.dots) do
         if math.abs(x - dot.x) <= DOT_STEP / 2 and math.abs(y - dot.y) <= 9 then return nil, i end
     end
-    return self:Aim(x - CX, y - self.y, START)
+    return self:Aim(x - self.cx, y - self.y, START)
 end
 
 M.Stick = function(self, x, y, len)
     if len >= STICK then
         if not self.stickX then self:Anchor() end
         self.stickX, self.stickY, self.stickOff = x / len, -y / len, nil
-    elseif self.stickX and not self.stickOff then
+    elseif self.stickX and not self.stickOff and not self.pad then
         self.stickOff = STICK_KEEP
     end
 end
@@ -483,6 +507,7 @@ M.Select = function(self, i)
     if old then Paint(old, false) end
     if i then Paint(self.opts[i], true) end
     self:ShowName()
+    if self.pad then self:ShowHelp() end
 end
 
 M.PaintDots = function(self)
@@ -603,22 +628,25 @@ M.Layout = function(self)
     end
     for i, item in ipairs(list) do
         local o = self.opts[i]
+        o.big = self.pad
         Fill(o, item)
         local x, y = self:Spot(i, #list)
         local x0, y0 = x, y + 10
-        if not self.arc then x0, y0 = CX + (x - CX) * 0.6, self.y + (y - self.y) * 0.6 end
+        if not self.arc then x0, y0 = self.cx + (x - self.cx) * 0.6, self.y + (y - self.y) * 0.6 end
         self:Tween(o, x0, y0, x, y, (i - 1) * STAGGER)
     end
-    Put(self.name, self.frame, CX, self.y + (self.arc and ARC_NAME or CROWN_NAME))
-    self.shade:SetShown(self.arc)
-    self.shade:SetSize(#list * self.step + SHADE_W, SHADE_H)
-    Put(self.shade, self.frame, CX, self.y + 4)
+    C.StyleText(self.name, self.pad and PAD_NAME or C.TEXT.title)
+    self.name:SetWidth(self.pad and PAD_WIDE or 0)
+    Put(self.name, self.frame, self.cx, self.y + (self.pad and 0 or self.arc and ARC_NAME or CROWN_NAME))
+    self.shade:SetShown(self.arc or self.pad)
+    self.shade:SetSize(self.pad and PAD_SHADE or #list * self.step + SHADE_W, self.pad and PAD_SHADE or SHADE_H)
+    Put(self.shade, self.frame, self.cx, self.y + 4)
     self:ShowName()
     self.theme:SetText(THEMES[self.at][1])
     local w = self.theme:GetStringWidth()
     if not Safe(w) then w = 50 end
-    local dy = self.y + (self.arc and ARC_DOTS or CROWN_DOTS)
-    local left = CX - (#THEMES * DOT_STEP + 6 + w) / 2
+    local dy = self.y + (self.pad and PAD_DOTS or self.arc and ARC_DOTS or CROWN_DOTS)
+    local left = self.cx - (#THEMES * DOT_STEP + 6 + w) / 2
     for i, dot in ipairs(self.dots) do
         dot.x, dot.y = left + (i - 0.5) * DOT_STEP, dy
         Put(dot, self.frame, dot.x, dy)
@@ -627,12 +655,32 @@ M.Layout = function(self)
     self:PaintDots()
     self.theme:ClearAllPoints()
     self.theme:SetPoint("LEFT", self.frame, "TOPLEFT", left + #THEMES * DOT_STEP + 6, -dy)
+    for _, fs in ipairs({ self.help, self.prev, self.next }) do fs:SetShown(self.pad) end
+    if not self.pad then return end
+    local Icon = ns.Pad.Icon
+    self.prev:SetText(Icon("PADLSHOULDER", nil, 24) or "LB")
+    self.next:SetText(Icon("PADRSHOULDER", nil, 24) or "RB")
+    Put(self.prev, self.frame, left - 20, dy)
+    Put(self.next, self.frame, left + #THEMES * DOT_STEP + 6 + w + 22, dy)
+    self:ShowHelp()
+    Put(self.help, self.frame, self.cx, self.y + PAD_HELP)
 end
 
-M.Go = function(self, i, page)
+M.ShowHelp = function(self)
+    local out, item = {}, self.pick and self.opts[self.pick].item
+    local function Add(key, text) out[#out + 1] = (ns.Pad.Icon(key, nil, 22) or key) .. " " .. text end
+    if item then
+        Add("PAD1", item.more and "Next page" or "Use")
+        if item.id then Add("PAD3", self.at == 1 and "Remove" or "Add to favorites") end
+    end
+    Add("PAD2", "Close")
+    self.help:SetText(table.concat(out, "     "))
+end
+
+M.Go = function(self, i)
     self.at = (i - 1) % #THEMES + 1
     self.items = THEMES[self.at][2](self)
-    self.page = page or 1
+    self.page = 1
     self.note, self.stickX, self.stickOff = nil, nil, nil
     self:Layout()
 end
@@ -643,7 +691,9 @@ M.Turn = function(self, d)
 end
 
 M.More = function(self)
-    self:Go(self.at, self.page % self.pages + 1)
+    self.page = self.page % self.pages + 1
+    self.note, self.stickX, self.stickOff = nil, nil, nil
+    self:Layout()
 end
 
 M.Pin = function(self, item)
@@ -710,15 +760,17 @@ M.ShowCatcher = function(self, on)
     b:SetShown(on and self.frame and self.frame:IsShown() and not self.closing or false)
 end
 
-M.Open = function(self)
+M.Open = function(self, pad)
     self:Build()
     local f = self.frame
     self.closing, self.pick, self.stickX, self.stickOff, self.chosen = false, nil, nil, nil, nil
-    self.arc = self:IsArc()
+    self.pad = pad and true or false
+    self.arc = not self.pad and self:IsArc()
+    self.cx = self.pad and PAD_X or CX
     local side = self.arc and "BOTTOM" or "CENTER"
     f:ClearAllPoints()
     f:SetPoint(side, C.Root(), side, 0, 0)
-    self.y = self.arc and ArcY(f) or CY
+    self.y = self.pad and PAD_Y or self.arc and ArcY(f) or CY
     self.fade = { from = f:IsShown() and f:GetAlpha() or 0, to = 1, t = 0, dur = FADE_IN }
     f:SetAlpha(self.fade.from)
     if IsMouselooking and IsMouselooking() then pcall(MouselookStop) end
@@ -843,6 +895,7 @@ M.OnEnable = function(self)
     local function Start()
         self:BuildSecure()
         self:BindKeys()
+        if self.HookCircle then self:HookCircle() end
     end
     ev:RegisterEvent("UPDATE_BINDINGS")
     ev:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -865,6 +918,7 @@ end
 
 M.OnDisable = function(self)
     if self.frame then self.keep:Hide() self.frame:Hide() end
+    if self.circle then self.circle:Hide() end
     if self.keyButton and not InCombatLockdown() then
         ClearOverrideBindings(self.keyButton)
         self.bound = nil

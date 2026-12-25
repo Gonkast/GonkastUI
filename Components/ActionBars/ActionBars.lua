@@ -242,7 +242,7 @@ local function UpdateKeys(self)
             if c then
                 local fs = btn.keyText
                 if fs.__gonkFixed then fs:SetWidth(0) end
-                fs:SetText(ns.Pad.Icon(c.key, c.mod) or Kit.ShortKey(c.mod .. c.key))
+                fs:SetText(ns.Pad.Icon(c.key, c.mod, c.mod == "" and 24 or 19) or Kit.ShortKey(c.mod .. c.key))
             elseif self.plainKeys and self.plainKeys[i] then
                 Kit.KeyText(btn.keyText, b)
                 btn.keyText:SetText(Kit.ShortKey(self.plainKeys[i]))
@@ -254,7 +254,8 @@ local function UpdateKeys(self)
 end
 
 local function PadKey(self, key)
-    return self.dynamic and (_G.ConsolePort or self.padHold) and (key:find("^PAD") or key:find("%-PAD")) and true or false
+    local taken = ns.Pad and ns.Pad.Native() or self.padHold or self.dynamic and _G.ConsolePort
+    return taken and (key:find("^PAD") or key:find("%-PAD")) and true or false
 end
 
 local HOLD_KEYS = {
@@ -263,6 +264,14 @@ local HOLD_KEYS = {
     { name = "GonkastUIPadFourth" },
     { name = "GonkastUIPadThird" },
 }
+
+local function LockBars(self)
+    self.pendingLock = InCombatLockdown()
+    if self.pendingLock then return end
+    local locked = GetCVarBool and GetCVarBool("lockActionBars") or nil
+    for _, btn in ipairs(self.buttons) do btn:SetAttribute("buttonlock", locked) end
+end
+
 local HOLD_CLICK = [[
     owner:SetAttribute("hold" .. self:GetAttribute("holdslot"), down and "1" or nil)
     local held = "0"
@@ -670,6 +679,73 @@ local function RaiseArrow(btn, over)
     if a.SetDrawLayer then a:SetDrawLayer("OVERLAY", 7) else a:SetFrameLevel(over:GetFrameLevel() + 2) end
 end
 
+local function PagedButton(bar, i, name, setup, dynamic)
+    local fe = C.Get("action-" .. i .. "-frame")
+    if not (C.Get("action-" .. i) and fe) then return end
+    local ib = Kit.IconBox(fe, fe.tex)
+    if comb then ib = { x = ib.x - 1, y = ib.y - 1, w = ib.w + 2, h = ib.h + 2 } end
+    local bg = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
+    C.Place(bg, nil, bar, ib)
+    bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
+    local btn = LAB:CreateButton(i, name, bar, nil)
+    btn.slotBg, btn.frameBox, btn.iconBox = bg, fe, ib
+    C.Place(btn, nil, bar, ib)
+    setup(btn)
+    btn:UpdateConfig(ButtonConfig(i))
+    btn:SetAttribute("checkselfcast", not dynamic)
+    btn:SetAttribute("unlockedpreventdrag", true)
+    btn:SetAttribute("buttonlock", GetCVarBool and GetCVarBool("lockActionBars") or nil)
+    local nt = btn:GetNormalTexture()
+    if nt then nt:SetAlpha(0) end
+    Kit.FitStateTextures(btn)
+    Kit.CrystalGlow(btn)
+    if comb then
+        bg:AddMaskTexture(Kit.HexMask(bar, ib))
+        Kit.HexButton(btn)
+        Kit.HexGlows(btn, fe)
+    else
+        Kit.AssistGlow(btn, fe.w / ib.w)
+    end
+    if btn.icon then
+        local u, v = 0.42, 0.42
+        if ib.w > ib.h then v = v * ib.h / ib.w else u = u * ib.w / ib.h end
+        btn.icon:SetTexCoord(0.5 - u, 0.5 + u, 0.5 - v, 0.5 + v)
+        btn.crop = { 0.5 - u, 0.5 + u, 0.5 - v, 0.5 + v }
+    end
+    local over = C.Frame(bar, "action-" .. i)
+    over:SetFrameLevel(btn:GetFrameLevel() + 3)
+    btn.gkOver = over
+    RaiseArrow(btn, over)
+    local frameTex = C.Image(over, "action-" .. i .. "-frame", "ARTWORK")
+    if frameTex then C.InnerShadow(over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex, "ARTWORK", -1) end
+    btn.keyText = C.Text(over, "action-" .. i .. "-key")
+    local ke = C.Get("action-" .. i .. "-key")
+    if btn.keyText and ke then
+        local size = KEY_SIZE
+        C.StyleText(btn.keyText, size)
+        btn.keyText:ClearAllPoints()
+        btn.keyText:SetPoint("TOPRIGHT", over, "TOPLEFT",
+            ke.x + ke.w - (over.canvasX or 0), -(ke.y - (over.canvasY or 0) + size * 0.1 - 1))
+        btn.keyText.__gonkFixed = math.max(ke.w, 34)
+        btn.keyText:SetWidth(btn.keyText.__gonkFixed)
+        if comb then
+            btn.keyText.__gonkFixed = nil
+            btn.keyText:SetWidth(0)
+            btn.keyText:ClearAllPoints()
+            btn.keyText:SetPoint("TOP", over, "TOP", 0, over.canvasY - ke.y)
+            btn.keyText:SetJustifyH("CENTER")
+        end
+    end
+    if btn.Count then
+        C.StyleText(btn.Count, C.TEXT.small)
+        C.Paint(btn.Count, "text")
+    end
+    Kit.CooldownText(btn)
+    Kit.PressPop(btn, bg, over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex)
+    Kit.Ready(btn, over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex)
+    return btn
+end
+
 local function BuildPaged(self, g)
     local names = { "actionbar-page-up", "actionbar-page-down", "actionbar-page-medallion", "actionbar-hint" }
     for i = 1, NUM do names[#names + 1] = "action-" .. i end
@@ -692,74 +768,11 @@ local function BuildPaged(self, g)
     self.buttons = {}
 
     for i = 1, NUM do
-        local e = C.Get("action-" .. i)
-        local fe = C.Get("action-" .. i .. "-frame")
-        if e and fe then
-            local ib = Kit.IconBox(fe, fe.tex)
-            if comb then ib = { x = ib.x - 1, y = ib.y - 1, w = ib.w + 2, h = ib.h + 2 } end
-            local bg = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
-            C.Place(bg, nil, bar, ib)
-            bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
-            local btn = LAB:CreateButton(i, "GonkastUIActionButton" .. i, bar, nil)
-            btn.slotBg, btn.frameBox, btn.iconBox = bg, fe, ib
-            C.Place(btn, nil, bar, ib)
+        self.buttons[i] = PagedButton(bar, i, "GonkastUIActionButton" .. i, function(btn)
             for k = 1, 18 do btn:SetState(k, "action", (k - 1) * 12 + i) end
             btn:SetState(0, "action", i)
             if i == NUM then for k = 16, 18 do btn:SetState(k, "custom", Kit.EXIT_BUTTON) end end
-            btn:UpdateConfig(ButtonConfig(i))
-            btn:SetAttribute("checkselfcast", not self.dynamic)
-            btn:SetAttribute("unlockedpreventdrag", true)
-            btn:SetAttribute("buttonlock", GetCVarBool and GetCVarBool("lockActionBars") or nil)
-            local nt = btn:GetNormalTexture()
-            if nt then nt:SetAlpha(0) end
-            Kit.FitStateTextures(btn)
-            Kit.CrystalGlow(btn)
-            if comb then
-                bg:AddMaskTexture(Kit.HexMask(bar, ib))
-                Kit.HexButton(btn)
-                Kit.HexGlows(btn, fe)
-            else
-                Kit.AssistGlow(btn, fe.w / ib.w)
-            end
-            if btn.icon then
-                local u, v = 0.42, 0.42
-                if ib.w > ib.h then v = v * ib.h / ib.w else u = u * ib.w / ib.h end
-                btn.icon:SetTexCoord(0.5 - u, 0.5 + u, 0.5 - v, 0.5 + v)
-                btn.crop = { 0.5 - u, 0.5 + u, 0.5 - v, 0.5 + v }
-            end
-            local over = C.Frame(bar, "action-" .. i)
-            over:SetFrameLevel(btn:GetFrameLevel() + 3)
-            btn.gkOver = over
-            RaiseArrow(btn, over)
-            local frameTex = C.Image(over, "action-" .. i .. "-frame", "ARTWORK")
-            if frameTex then C.InnerShadow(over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex, "ARTWORK", -1) end
-            btn.keyText = C.Text(over, "action-" .. i .. "-key")
-            local ke = C.Get("action-" .. i .. "-key")
-            if btn.keyText and ke then
-                local size = KEY_SIZE
-                C.StyleText(btn.keyText, size)
-                btn.keyText:ClearAllPoints()
-                btn.keyText:SetPoint("TOPRIGHT", over, "TOPLEFT",
-                    ke.x + ke.w - (over.canvasX or 0), -(ke.y - (over.canvasY or 0) + size * 0.1 - 1))
-                btn.keyText.__gonkFixed = math.max(ke.w, 34)
-                btn.keyText:SetWidth(btn.keyText.__gonkFixed)
-                if comb then
-                    btn.keyText.__gonkFixed = nil
-                    btn.keyText:SetWidth(0)
-                    btn.keyText:ClearAllPoints()
-                    btn.keyText:SetPoint("TOP", over, "TOP", 0, over.canvasY - ke.y)
-                    btn.keyText:SetJustifyH("CENTER")
-                end
-            end
-            if btn.Count then
-                C.StyleText(btn.Count, C.TEXT.small)
-                C.Paint(btn.Count, "text")
-            end
-            Kit.CooldownText(btn)
-            Kit.PressPop(btn, bg, over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex)
-            Kit.Ready(btn, over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex)
-            self.buttons[i] = btn
-        end
+        end, self.dynamic)
     end
 
     self.dots = {}
@@ -980,6 +993,7 @@ local function OnBar(action) return action:find("^ACTIONBUTTON") or action:find(
 local function PadSticks(map)
     local preset = ns.Pad.Preset()
     for chord, action in pairs(PAD_STICKS) do
+        if not _G.ConsolePort and action:find("^CLICK ConsolePort") then action = "TARGETNEARESTFRIEND" end
         local own = preset and preset[chord] or ns.Pad.Binding(chord)
         if own == "" and not map[chord] then PadAction(map, chord, action) end
     end
@@ -987,7 +1001,7 @@ end
 
 local function PadPreset(self, map)
     self.padChord = {}
-    local preset = ns.Pad.Preset()
+    local preset = self.direct and ns.Pad.Direct() or ns.Pad.Preset()
     if not preset then return end
     local mine = {}
     for i, b in ipairs(self.buttons) do mine[b.__binding or ("ACTIONBUTTON" .. i)] = b end
@@ -1070,7 +1084,7 @@ end
 
 local function PageGlyphs(self)
     for _, fs in ipairs(self.pageGlyphs or {}) do
-        fs:SetText(ns.Pad.InUse() and (ns.Pad.Icon(fs.key) or Kit.ShortKey(fs.key)) or "")
+        fs:SetText(ns.Pad.InUse() and (ns.Pad.Icon(fs.key, nil, 22) or Kit.ShortKey(fs.key)) or "")
     end
 end
 
@@ -1089,18 +1103,30 @@ local function UseSticks(self)
     local function Sticks()
         if InCombatLockdown() then return end
         local map = {}
+        local native = ns.Pad.Native()
         if self.dynamic then
             local before = self.padHold
-            self.padHold, self.padChord = ns.Pad.Connected(), nil
+            self.padHold, self.padChord = ns.Pad.Connected() and not native, nil
             if self.padHold then
                 ns.Pad.HoldKeys(true)
                 PadDynamic(self, map)
-                if _G.ConsolePort then PadSticks(map) end
+                PadSticks(map)
             elseif before then
                 ClearHolds(self)
             end
+            if native then ns.Pad.HoldKeys(false) end
             if (before or false) ~= (self.padHold or false) then ReassignBindings(self) end
             UpdateMods(self)
+        elseif self.direct then
+            local before = self.padHold or false
+            self.padHold, self.padChord = ns.Pad.Connected() and not native, nil
+            ns.Pad.HoldKeys(self.padHold)
+            if self.padHold then
+                PadPreset(self, map)
+                PadPages(self, map)
+                PadSticks(map)
+            end
+            if before ~= self.padHold then ReassignBindings(self) end
         else
             PadPreset(self, map)
             PadPages(self, map)
@@ -1108,11 +1134,12 @@ local function UseSticks(self)
         end
         ns.Pad.Apply(owner, map)
         UpdateKeys(self)
+        PageGlyphs(self)
     end
     owner:RegisterEvent("UPDATE_BINDINGS")
     owner:RegisterEvent("PLAYER_REGEN_ENABLED")
     owner:SetScript("OnEvent", Sticks)
-    if self.dynamic then ns.Pad.OnChange(Sticks) end
+    if self.dynamic or self.direct or ns.IsForever then ns.Pad.OnChange(Sticks) end
     Sticks()
 end
 
@@ -1153,6 +1180,7 @@ M.OnEnable = function(self)
     local g = C.Group("ActionBarGroup", "BOTTOM")
     local mode = C.BarMode()
     self.dynamic = mode == "dynamic"
+    self.direct = mode == "pad" and not _G.ConsolePort
     if C.Layout() == "plates" and mode ~= "stacked" and self.db.profile.comb ~= false then MoveToComb() end
     if mode == "stacked" then BuildStacked(self, g)
     else BuildPaged(self, g) end
@@ -1168,11 +1196,16 @@ M.OnEnable = function(self)
         for _, b in ipairs(self.petButtons or {}) do ns.Pad.OwnKeys(b) end
         for _, b in ipairs(self.stanceButtons or {}) do ns.Pad.OwnKeys(b) end
         ns.Pad.OnChange(function()
+            local native = ns.Pad.Native()
+            if native ~= (self.padNative or false) then
+                self.padNative = native
+                ReassignBindings(self)
+            end
             UpdateKeys(self); Kit.PetKeys(self); Kit.StanceKeys(self)
         end)
     end
     if ns.Pad then
-        if not self.dynamic and not InCombatLockdown() then ns.Pad.HoldKeys(false) end
+        if not self.dynamic and not self.direct and not InCombatLockdown() then ns.Pad.HoldKeys(false) end
         if mode == "pad" or self.dynamic then UseSticks(self) end
     end
     if self.dynamic then BuildModGems(self) end
@@ -1189,6 +1222,8 @@ M.OnEnable = function(self)
             PageGlyphs(self)
         end)
     end
+    self.padNative = ns.Pad and ns.Pad.Native() or false
+    Kit.PadBar(self, g, PagedButton)
     Kit.CooldownTicker()
     ReassignBindings(self)
     UpdatePage(self)
@@ -1204,13 +1239,16 @@ M.OnEnable = function(self)
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "ACTIONBAR_PAGE_CHANGED", "PLAYER_ENTERING_WORLD",
-        "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "MODIFIER_STATE_CHANGED", "ACTIONBAR_SLOT_CHANGED" }) do
+        "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "MODIFIER_STATE_CHANGED", "ACTIONBAR_SLOT_CHANGED", "CVAR_UPDATE" }) do
         ev:RegisterEvent(e)
     end
     ev:SetScript("OnEvent", function(_, event, key, down)
         if event == "UPDATE_BINDINGS" then ReassignBindings(self)
+        elseif event == "CVAR_UPDATE" then
+            if key == "lockActionBars" then LockBars(self) end
         elseif event == "PLAYER_REGEN_ENABLED" then
             if self.pendingBindings then ReassignBindings(self) end
+            if self.pendingLock then LockBars(self) end
             if self.pendingExtra then Kit.PlaceExtra(self) end
             if paged and GetActionBarPage and GetActionBarPage() ~= 1 then
                 local set = (C_ActionBar and C_ActionBar.SetActionBarPage) or ChangeActionBarPage

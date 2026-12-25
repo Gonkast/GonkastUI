@@ -347,7 +347,8 @@ local function ShowTarget(uf, t, d)
     end
     t.health, t.name, t.data = set.health, set.name, d
     if set.name then
-        set.name:SetFormattedText(t.class and "%s  %s  » |cff9fd88a%s|r" or "%s  %s", d.level, d.name, d.tot)
+        local tag = (t.badge or set == t.boss) and "" or C.ClassTag(d.boss and "worldboss" or "elite")
+        set.name:SetFormattedText(tag .. (t.class and "%s  %s  » |cff9fd88a%s|r" or "%s  %s"), d.level, d.name, d.tot)
     end
     C.SetFillColor(set.health.bar, t.hostile[1], t.hostile[2], t.hostile[3])
     if t.class then uf.PaintClass(t, "worldboss", set == t.boss) end

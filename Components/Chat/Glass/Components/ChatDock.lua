@@ -199,14 +199,6 @@ local function ShareRoom(widths, room)
   return nil
 end
 
-local function Sum(widths)
-  local total = 0
-  for _, width in ipairs(widths) do
-    total = total + width
-  end
-  return total
-end
-
 function ChatDockMixin:TabLayout()
   local scrollChild = self.scrollFrame and self.scrollFrame.child
   local padding = Utils.TabPadding()

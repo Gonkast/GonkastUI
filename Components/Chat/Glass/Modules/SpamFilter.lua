@@ -1,5 +1,6 @@
 local Core, Constants, Utils = unpack(select(2, ...).Chat)
 local EscClose = select(2, ...).EscClose
+local C = select(2, ...).Canvas
 local SpamFilter = Core:GetModule("SpamFilter")
 
 local CreateFrame = CreateFrame
@@ -57,9 +58,10 @@ local function CreateWindow()
   frame.bg:SetPoint("BOTTOMRIGHT", -3, 3)
   frame.bg:SetColorTexture(0.08, 0.08, 0.08, 1)
 
-  local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  local close = C.CloseButton(frame, 22)
   close:SetFrameLevel((frame.TitleContainer or frame):GetFrameLevel() + 10)
-  close:SetPoint("TOPRIGHT")
+  close:SetPoint("TOPRIGHT", -2, 0)
+  close:SetScript("OnClick", function() frame:Hide() end)
 
   local hint = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   hint:SetPoint("TOPLEFT", 16, -32)

@@ -10,7 +10,7 @@ local API = ns.API
 
 local EDGE, INSET, RATIO = 30, 4, 1.5
 local TALL, ROOM_Y, ROOM_X, FULL_X = 656, 160, 76, 30
-local SHORT, ASIDE = 500, 12
+local SHORT, ASIDE, TAB_DROP = 500, 12, 30
 local SHADE = "Interface\\AddOns\\" .. Addon .. "\\Media\\FX\\dialogue_shade.tga"
 local ROW_H, GLYPH, CORNER = 26, 15, 15
 local STRIP, SLACK, GAP = 36, 56, 14
@@ -107,14 +107,47 @@ local function Wanted(full)
     return math.floor(w + 0.5), math.floor(h + 0.5)
 end
 
+local function Story()
+    local panel, tab = _G.SpokenPlacesPanel, _G.SpokenPlacesPanelToggle
+    if panel and tab then return panel, tab end
+end
+
+local seating
+local function SeatStory()
+    local panel, tab = Story()
+    if seating or not panel or map:IsMaximized() then return end
+    seating = true
+    local log = map.QuestLog
+    local beside = M.side == "right" and log:IsShown()
+    local rel, drop = beside and log or map, beside and 0 or 10
+    panel:ClearAllPoints()
+    panel:SetPoint("TOPLEFT", rel, "TOPRIGHT", ASIDE, -drop)
+    panel:SetPoint("BOTTOMLEFT", rel, "BOTTOMRIGHT", ASIDE, drop)
+    tab:ClearAllPoints()
+    tab:SetPoint("TOPLEFT", rel, "TOPRIGHT", 2, -TAB_DROP)
+    seating = false
+end
+
+local function StoryRoom()
+    local panel, tab = Story()
+    if not panel then return 0 end
+    if not M.story then
+        M.story = true
+        hooksecurefunc(panel, "SetPoint", SeatStory)
+        hooksecurefunc(tab, "SetPoint", SeatStory)
+        SeatStory()
+    end
+    return panel:IsShown() and panel:GetWidth() + ASIDE or tab:IsShown() and tab:GetWidth() + 2 or 0
+end
+
 local function PlaceLog()
     local log = map.QuestLog
     if not (log and M.drawer) or (InCombatLockdown() and log:IsProtected()) then return end
     local left, right = map:GetLeft(), map:GetRight()
     if not (API.IsSafeNumber(left) and API.IsSafeNumber(right)) then return end
     local wide = UIParent:GetRight() * UIParent:GetEffectiveScale() / map:GetEffectiveScale()
-    local need = log:GetWidth() + ASIDE + 8
-    local side = map:IsMaximized() and "in" or wide - right >= need and "right" or left >= need and "left" or "in"
+    local need, story = log:GetWidth() + ASIDE + 8, StoryRoom()
+    local side = map:IsMaximized() and "in" or wide - right >= need + story and "right" or left >= need and "left" or "in"
     if side == M.side then return end
     M.side = side
     log:ClearAllPoints()
@@ -130,6 +163,7 @@ local function PlaceLog()
     end
     M.drawer:SetShown(side == "in")
     M.shade:SetShown(side ~= "in")
+    SeatStory()
 end
 
 local function Size()
@@ -587,6 +621,14 @@ end
 M.OnEnable = function()
     if map or not Ready(_G.WorldMapFrame) then return end
     if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return end
+    if ns.Pad then
+        local told
+        ns.Pad.OnChange(function()
+            if told or not ns.Pad.Native() then return end
+            told = true
+            ns:Print("Type /reload so the map works with your controller.")
+        end)
+    end
     map = _G.WorldMapFrame
     raw = getmetatable(map).__index
     titan = ns:IsAddOnEnabled("Titanview")

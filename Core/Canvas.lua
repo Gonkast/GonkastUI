@@ -188,8 +188,7 @@ end
 C.BarMode = function()
     local p = ns.db and ns.db.profile
     local m = p and p.barMode
-    if m == "pad" then return _G.ConsolePort and "pad" or "paged" end
-    return (m == "stacked" or m == "dynamic") and m or "paged"
+    return (m == "stacked" or m == "dynamic" or m == "pad") and m or "paged"
 end
 
 C.Texture = function(key, skin)
@@ -404,7 +403,7 @@ C.PIECES = {
     bosses = { groups = { "BossGroup" } },
     bossbar = { groups = { "BossBarGroup" } },
     tracker = { groups = { "TrackerGroup" } },
-    minimap = { groups = { "MinimapGroup", "XPWheelGroup", "MicroMenuGroup" } },
+    minimap = { groups = { "MinimapGroup", "XPWheelGroup", "MicroMenuGroup", "HousingGroup" } },
     buffs = { groups = { "AurasGroup" } },
     tooltip = { groups = { "TooltipGroup" } },
     mirror = { groups = { "MirrorGroup" } },
@@ -742,6 +741,39 @@ C.ClassEmblem = function(tex, cls, box)
     if name then C.Emblem(tex, name, box) end
     tex:SetShown(name and true or false)
     return name and true or false
+end
+
+local SHUT = "close_button_x"
+C.CloseArt = function(b, size)
+    local art = (ns.GetConfig("OptionsArt") or {})[SHUT] or {}
+    for _, l in ipairs({ { "base", "ARTWORK", 3 }, { "pushed", "ARTWORK", 4 }, { "hover_add", "HIGHLIGHT", 5 } }) do
+        local e, t = art[l[1]], b:CreateTexture(nil, l[2], nil, l[3])
+        t:SetTexture(C.SkinTga("options\\" .. SHUT .. "_" .. l[1]))
+        if e then t:SetTexCoord(e.l, e.r, e.t, e.b) end
+        t:SetSize(size, size)
+        t:SetPoint("CENTER")
+        if l[1] == "hover_add" then t:SetBlendMode("ADD") end
+        if l[1] == "pushed" then
+            t:Hide()
+            b:HookScript("OnMouseDown", function() t:Show() end)
+            b:HookScript("OnMouseUp", function() t:Hide() end)
+            b:HookScript("OnHide", function() t:Hide() end)
+        end
+    end
+end
+
+C.CloseButton = function(parent, size)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size or 26, size or 26)
+    C.CloseArt(b, size or 26)
+    return b
+end
+
+local TAG = 28
+C.ClassTag = function(cls)
+    local name = C.CLASS_EMBLEM[cls or ""]
+    local file = name and ns.Icons and ns.Icons[name]
+    return file and ("|T%s:%d:%d|t "):format(file, TAG, TAG) or ""
 end
 
 C.ShadowAlpha = function()

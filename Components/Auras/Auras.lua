@@ -300,7 +300,7 @@ local function Holder(group, secure)
 end
 
 local function Suppress(frame)
-    if not frame then return end
+    if not frame or frame.__gonkLent then return end
     frame.__gonkAlpha = true
     frame:SetAlpha(0)
     frame.__gonkAlpha = nil
@@ -311,7 +311,7 @@ local function Suppress(frame)
     if not frame.__gonkHooked then
         frame.__gonkHooked = true
         hooksecurefunc(frame, "SetAlpha", function(f, a)
-            if not f.__gonkAlpha and (ns.API.IsSecret(a) or a ~= 0) then
+            if not f.__gonkAlpha and not f.__gonkLent and (ns.API.IsSecret(a) or a ~= 0) then
                 f.__gonkAlpha = true
                 f:SetAlpha(0)
                 f.__gonkAlpha = nil
@@ -330,6 +330,30 @@ local function HideBlizzard(self)
             Suppress(_G.DebuffFrame)
         end)
     end
+    local tip = _G.BuffFrameTooltip
+    if tip and not self.tipHooked then
+        self.tipHooked = true
+        tip:HookScript("OnShow", function(t)
+            local on = _G.BuffFrame.__gonkLent or _G.DebuffFrame and _G.DebuffFrame.__gonkLent
+            t:SetAlpha(on and 1 or 0)
+        end)
+    end
+end
+
+local function Lend(self, focus)
+    local lent
+    for _, n in ipairs({ "BuffFrame", "DebuffFrame" }) do
+        local f = _G[n]
+        if f and f.__gonkHooked then
+            local on = f == focus or nil
+            lent = lent or on
+            if on ~= f.__gonkLent then
+                f.__gonkLent = on
+                if on then f:SetAlpha(1) else Suppress(f) end
+            end
+        end
+    end
+    for _, c in ipairs(self.own or {}) do Try(c.SetAlpha, c, lent and 0 or 1) end
 end
 
 local function Available()
@@ -351,7 +375,7 @@ local function Build(self)
     if not Available() then return false end
     self.built = true
     local p = self.db.profile
-    self.containers = {}
+    self.containers, self.own = {}, {}
 
     local buffs, debuffs = Row("buff"), Row("debuff")
     if buffs then
@@ -366,6 +390,7 @@ local function Build(self)
         PlaceAt(bc, g, buffs)
         AddItemEnchants(bc, buffs, opts)
         self.containers[#self.containers + 1] = bc
+        self.own[#self.own + 1] = bc
         if debuffs then
             local dc = CreateContainer(holder, "player", debuffs,
                 { { key = "GonkastDebuffs", filter = "HARMFUL", harmful = true, max = DEBUFF_MAX_DISPLAY or 16 } },
@@ -374,6 +399,7 @@ local function Build(self)
             dc:ClearAllPoints()
             dc:SetPoint("TOPRIGHT", bc, "BOTTOMRIGHT", debuffs.right - buffs.right, -gap)
             self.containers[#self.containers + 1] = dc
+            self.own[#self.own + 1] = dc
         end
         local hot = CreateFrame("Frame", "GonkastUIAurasHot", holder)
         local last = debuffs or buffs
@@ -592,6 +618,10 @@ local function Build(self)
     end
 
     HideBlizzard(self)
+    if ns.Pad and ns.Pad.OnFocus and not self.focusHeard then
+        self.focusHeard = true
+        ns.Pad.OnFocus(function(f) Lend(self, f) end)
+    end
     for _, c in ipairs(self.containers) do Try(c.UpdateAllAuras, c) end
     return true
 end

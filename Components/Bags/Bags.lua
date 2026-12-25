@@ -763,16 +763,16 @@ local function Sync()
 end
 
 local function TakeOver()
-    local hidden = CreateFrame("Frame", nil, UIParent)
-    hidden:Hide()
+    local attic = CreateFrame("Frame", nil, UIParent)
+    attic:Hide()
     if _G.ContainerFrameCombinedBags then blizzard[1] = _G.ContainerFrameCombinedBags end
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do
         local f = _G["ContainerFrame" .. i]
         if f then blizzard[#blizzard + 1] = f end
     end
-    for _, f in ipairs(blizzard) do f:SetParent(hidden) end
+    for _, f in ipairs(blizzard) do f:SetParent(attic) end
     for _, n in ipairs({ "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack",
-                         "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag" }) do
+                         "CloseBackpack", "ToggleBag", "OpenBag", "CloseBag", "ToggleBackpack_Combined" }) do
         if type(_G[n]) == "function" then hooksecurefunc(n, Sync) end
     end
 end

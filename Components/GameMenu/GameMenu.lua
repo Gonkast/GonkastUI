@@ -116,6 +116,32 @@ local function BuildPanel(f)
     return p
 end
 
+local function OwnButton(self, f)
+    local b = self.own
+    if not (ns.Pad and ns.Pad.Native()) then
+        if b then b:Hide() end
+        return
+    end
+    if not b then
+        b = CreateFrame("Button", "GonkastUIMenuButton", self.panel)
+        b:SetFrameLevel(f:GetFrameLevel() + 5)
+        b:SetNormalFontObject(FONT_NORMAL)
+        b:SetText("GonkastUI")
+        b:SetScript("OnClick", function()
+            if InCombatLockdown() then
+                ns:Print("Leave combat to open the options.")
+                return
+            end
+            PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION or 850)
+            HideUIPanel(f)
+            C_Timer.After(0, GonkastUI_ToggleOptions)
+        end)
+        self.own = b
+    end
+    b:Show()
+    return b
+end
+
 local function Arrange(self)
     local f = _G.GameMenuFrame
     if not (f and f.buttonPool and self.panel) then return end
@@ -157,6 +183,12 @@ local function Arrange(self)
     end
     for _, b in ipairs(list) do
         if not keep[b] then b:Hide() end
+    end
+    local own = OwnButton(self, f)
+    if own then
+        local at = math.min(#ordered + 1, ordered.secondFrom or #ordered + 1)
+        table.insert(ordered, at, own)
+        if ordered.secondFrom then ordered.secondFrom = ordered.secondFrom + 1 end
     end
     local secondFrom = ordered.secondFrom or (#ordered + 1)
 
@@ -240,6 +272,7 @@ M.OnEnable = function(self)
     if not (f and f.buttonPool and f.Layout) then return end
     if f.Border then f.Border:SetAlpha(0) end
     if f.Header then f.Header:SetAlpha(0) end
+    if f.FrameGlow then f.FrameGlow:SetAlpha(0) end
     self.panel = BuildPanel(f)
     hooksecurefunc(f, "Layout", function() Arrange(self) end)
     C.OnRestyle(function() if f:IsShown() then Arrange(self) end end)

@@ -867,15 +867,16 @@ local function Build()
     V.right = right
     local close
     if hall and hall.CloseButton then
-        close = hall.CloseButton(right, V, K)
+        close = hall.CloseButton(right, V)
     else
-        close = K.ArtButton(right, "close_button_x", 26, 26)
+        close = C.CloseButton(right)
         close:SetPoint("TOPRIGHT", right, "TOPRIGHT", hall and hall.CLOSE[1] or 4, hall and hall.CLOSE[2] or -12)
     end
     close:SetScript("OnClick", function()
         if InCombatLockdown() then CharacterFrame:Hide() else HideUIPanel(CharacterFrame) end
     end)
     V.close = close
+    V.padClose = function() close:Click() end
     P.BuildModel()
     local card = hall and hall.Columns(V, K, right, Drag) or right
     BuildRight(card)
@@ -984,7 +985,7 @@ local function Open()
     V:Raise()
     Low()
     for _, s in ipairs(order) do
-        if s:IsShown() then Borrow(s.real, s) end
+        if s:IsShown() then Borrow(s.real, s) if Pad then Pad.Twin[s.real] = s.over end end
     end
     PlaceTabs()
     Title()

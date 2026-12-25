@@ -320,6 +320,7 @@ local function Resize(self, key, step)
     self:Describe()
 end
 
+local PAD_STEP = 4
 local function MakeOverlay(self, def)
     local o = CreateFrame("Button", nil, self.screen)
     o.key, o.fixed = def.key, def.fixed
@@ -351,6 +352,16 @@ local function MakeOverlay(self, def)
             StopDrag(self)
         end
     end)
+    o.guarded = true
+    o.padUse = function() o:GetScript("OnMouseUp")(o, "RightButton") end
+    o.padGrab = function(dx, dy)
+        if self.selected ~= def.key then Select(self, def.key) end
+        if dx == 0 and dy == 0 then return end
+        MoveBy(self, def.key, dx * PAD_STEP, -dy * PAD_STEP)
+        Settle()
+        PlaceOverlays(self)
+        self:Describe()
+    end
     o:EnableMouseWheel(true)
     o:SetScript("OnMouseWheel", function(_, way)
         if self.selected ~= def.key then Select(self, def.key) end
@@ -597,7 +608,12 @@ M.Open = function(self)
     for _, o in pairs(self.overlays) do Look(self, o) end
     ChatMover(true)
     self:Describe()
-    if ns.Pad then ns.Pad.Window(self.panel) end
+    if ns.Pad then
+        self.panel.padWhen = function() return false end
+        self.screen.padClose = function() self:Close() end
+        ns.Pad.Window(self.panel)
+        ns.Pad.Window(self.screen)
+    end
 end
 
 M.Close = function(self, quiet)

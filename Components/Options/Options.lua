@@ -171,6 +171,7 @@ local function MarkReload(self, key, on)
     end
 end
 
+local ONE_LINE = 18
 local LINE = { 0.55, 0.41, 0.27, 0.28 }
 
 local function Row(self, page, label, desc, reload, h)
@@ -348,6 +349,7 @@ local function OpenList(self, btn, items, cur, pick)
     if pop and pop:IsShown() and pop.owner == btn then pop:Hide() return end
     if not pop then
         pop = CreateFrame("Button", nil, self.frame)
+        pop.padModal = true
         pop:SetAllPoints(self.frame)
         pop:SetFrameStrata("FULLSCREEN_DIALOG")
         pop:RegisterForClicks("AnyUp")
@@ -439,6 +441,7 @@ local function ActionButton(parent, label, primary, width, template)
     return btn
 end
 
+local covers = 0
 local function ReloadButton(parent, label, width)
     local btn = ActionButton(parent, label, true, width)
     btn:RegisterForClicks("AnyUp")
@@ -450,7 +453,8 @@ local function ReloadButton(parent, label, width)
         end
     end
     local function Build()
-        cover = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+        covers = covers + 1
+        cover = CreateFrame("Button", "GonkastUIReloadKey" .. covers, UIParent, "SecureActionButtonTemplate")
         cover:Hide()
         cover:RegisterForClicks("AnyUp")
         cover:SetAttribute("useOnKeyDown", false)
@@ -460,6 +464,7 @@ local function ReloadButton(parent, label, width)
         cover:SetScript("OnEnter", function() btn:LockHighlight() end)
         cover:SetScript("OnLeave", function() btn:UnlockHighlight() end)
         cover:SetScript("OnHide", function() btn:UnlockHighlight() end)
+        cover.padHome = parent
         if ns.Pad then ns.Pad.Window(cover) end
         btn.cover = cover
     end
@@ -602,6 +607,8 @@ local function Column(page, x, y, width)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", page, "TOPLEFT", col.x, -col.y)
         row:SetWidth(col.w)
+        local high = row.desc and row.desc:GetStringHeight()
+        if ns.API.IsSafeNumber(high) and high > ONE_LINE then row:SetHeight(row:GetHeight() + high - ONE_LINE) end
         row.home = { page, col.x, col.y, col.w }
         col.y = col.y + row:GetHeight() + (gap or 0)
         return row
@@ -1206,8 +1213,8 @@ local function BuildBars(self, page, col)
         { "paged", "Paged", "8 buttons; Alt + wheel turns the page" },
         { "stacked", "Stacked", "3 bars of 12 buttons" },
         { "dynamic", "Dynamic", "8 buttons; hold a key to show another bar" },
+        { "pad", "Controller", "Like Paged, played with your controller" },
     }
-    if _G.ConsolePort then list[4] = { "pad", "Controller", "Like Paged, played with your controller" } end
     local h, cards = ChoiceCards(self, page, col.y + 8, FULL, list,
         function() return C.BarMode() end, function(v) p.barMode = v end)
     page.cards = cards.cards
@@ -1217,6 +1224,14 @@ local function BuildBars(self, page, col)
         Needs(col.Add(Toggle(self, page, "Honeycomb", function() return b.comb ~= false end,
             function(v) b.comb = v end, true, "Only in the Nameplates layout, without Stacked")),
             function() return C.Layout() == "plates" and C.BarMode() ~= "stacked" end)
+    end
+    if _G.C_GamePad and not _G.ConsolePort then
+        col.Add(Toggle(self, page, "Use a controller", function() return GetCVar("GamePadEnable") == "1" end,
+            function(v) SetCVar("GamePadEnable", v and "1" or "0") end, nil, "Turns on the game's own support; no other addon needed"))
+    end
+    if ns.Pad and ns.Pad.Native() then
+        Note(page, col, "Controller: hold LT, RT or both for the other bars, in every style.")
+        Note(page, col, "LB + RB and left or right on the d-pad turns the page.")
     end
     local blocker, _
     if ab and ab.GetStandDown then _, blocker = ab:GetStandDown() end
@@ -1293,6 +1308,21 @@ local function BuildDialogue(self, page, col)
     local list = plumber and { "gonkast", "plumber", "game" } or { "gonkast", "game" }
     col.Add(Radio(self, page, "When an NPC talks to you", list, { gonkast = "GonkastUI text", plumber = "Plumber", game = "The game's own" },
         function() return m:Window() end, function(v) m:SetWindow(v) end, plumber))
+    col.Add(Toggle(self, page, "Light up the words being read", function() return p.follow end,
+        function(v) p.follow = v end, nil, "The title color moves along the text at the pace of the voice"))
+    col.Add(Slider(self, page, "Text size", 0.4, 1.5, 0.05, function() return p.scale end,
+        function(v) if m:IsEnabled() then m:SetSize(v) else p.scale = v end end, Percent))
+    col.Add(ButtonRow(self, page, "Where it goes", "Shows the texts: drag them with the mouse", "Show & move", function() if m:IsEnabled() then m:Test() end end))
+end
+
+local function HasVoices()
+    local m = Group("Dialogue")
+    return m ~= nil and (m.HasBirdy() or m.HasNarrator())
+end
+
+local function BuildVoices(self, page, col)
+    local m = Group("Dialogue")
+    local p = m.db.profile
     if m.HasBirdy() then
         col.Add(Toggle(self, page, "Birdy in the same style", function() return p.birdy end,
             function(v) p.birdy = v; if m:IsEnabled() then m:ApplyBirdy() end end, nil, "Off: Birdy's own bubble, over the bird"))
@@ -1304,14 +1334,11 @@ local function BuildDialogue(self, page, col)
         local voice = _G.QuestNarratorAPI
         col.Add(Toggle(self, page, "Narrator in the same style", function() return p.narrator end,
             function(v) voice.Stop(); p.narrator = v end, nil, "What it reads. Point at it to pause or stop"))
-        col.Add(ButtonRow(self, page, "Voices and reading", "What it reads, with which voices and how fast", "Open", function() voice.OpenOptions() end))
+        col.Add(ButtonRow(self, page, "Voices and reading", "With which voices and how fast", "Open", function() voice.OpenOptions() end))
         if voice and voice.OpenRecent then
             col.Add(ButtonRow(self, page, "Recently read", "Hear a quest or a conversation again", "Open", function() voice.OpenRecent() end))
         end
     end
-    col.Add(Slider(self, page, "Text size", 0.4, 1.5, 0.05, function() return p.scale end,
-        function(v) if m:IsEnabled() then m:SetSize(v) else p.scale = v end end, Percent))
-    col.Add(ButtonRow(self, page, "Where it goes", "Shows the texts: drag them with the mouse", "Show & move", function() if m:IsEnabled() then m:Test() end end))
 end
 
 local function Glass()
@@ -1378,7 +1405,8 @@ local function Modules(list)
     return function(self, page, col)
         page.reloads = true
         for _, it in ipairs(list) do
-            if type(it) == "string" then Head(page, col, it) else
+            if type(it) == "string" then Head(page, col, it)
+            elseif type(it) == "function" then it(self, page, col) else
                 local row = Module(self, page, it[1], it[2], it[3])
                 if row and it[4] then Needs(row, function() return ns:GetModule(it[4], true).db.profile.enabled ~= false end) end
                 col.Add(row)
@@ -1386,6 +1414,13 @@ local function Modules(list)
         end
         Note(page, col, "These need a reload to change.")
     end
+end
+
+local function ClockRow(self, page, col)
+    local m = Group("Minimap")
+    if not m then return end
+    col.Add(Toggle(self, page, "Clock", function() return m.db.profile.clock ~= false end,
+        function(v) m.db.profile.clock = v; m:ShowClock() end, nil, "The time, under the name of the zone"))
 end
 
 local function BuildQuests(self, page, col)
@@ -1426,8 +1461,8 @@ local function BuildHides(self, page, col)
     Head(page, col, "What it hides")
     local function used() return m:IsExplorer() end
     Grid(self, page, col, {
-        { "bars", "Action bars" }, { "player", layout == "split" and "Your frame and target" or "Your frame" },
-        { "pet", "Pet frame" }, { "buffs", layout == "plates" and "Top-right buffs" or "Buffs and debuffs" },
+        { "bars", "Action bars" }, { "player", layout == "split" and "Your frame and target" or layout == "plates" and "Your frame and pet" or "Your frame" },
+        layout ~= "plates" and { "pet", "Pet frame" } or false, { "buffs", layout == "plates" and "Top-right buffs" or "Buffs and debuffs" },
         layout == "plates" and { "feet", "Buffs at your feet" } or false,
         { "tracker", "Quest tracker" }, { "chat", "Chat" }, { "minimap", "Minimap" }, { "micro", "Menu buttons" },
         _G.BirdyPerch and { "birdy", "Birdy, with your frame" } or false,
@@ -1440,6 +1475,10 @@ local function BuildHides(self, page, col)
         function() return p.hiddenAlpha end, function(v) p.hiddenAlpha = v; m:Reapply() end, Percent))
     col.Add(Toggle(self, page, cam and ns:IsAddOnEnabled("DialogueUI") and "Hidden while flying or talking" or "Hidden while flying",
         function() return p.flying ~= false end, function(v) p.flying = v; m:Reapply() end, nil, "Even with a target"))
+    if ns.Pad and ns.Pad.Native() then
+        col.Add(Needs(Toggle(self, page, "Cleaner with the gamepad", function() return p.pad ~= false end,
+            function(v) p.pad = v; m:Reapply() end, nil, "Each button brings back only its own part"), used))
+    end
 end
 
 local function BuildReturns(self, page, col)
@@ -1448,13 +1487,15 @@ local function BuildReturns(self, page, col)
     local p = m.db.profile
     Head(page, col, "The screen comes back with")
     Grid(self, page, col, {
-        { "combat", "Entering combat" }, { "target", "A target you can attack" }, C.Layout() == "split" and { "friendly", "Any target, friends too" } or false,
+        { "combat", "Entering combat" }, { "target", "A target you can attack" }, { "friendly", "Any target, friends too" },
         { "mouseover", "Mouse over a hidden part" },
-        { "dungeons", "In a dungeon or raid" }, { "casting", "Casting a spell" }, { "power", "Power not full" },
+        { "dungeons", "In a dungeon or raid" }, { "pvp", "In a battleground or arena" }, { "casting", "Casting a spell" }, { "power", "Power not full" },
     }, function(it)
         return Check(self, page, it[2], function() return p[it[1]] ~= false end, function(v) p[it[1]] = v; m:Reapply() end)
     end)
     col.y = col.y + 10
+    col.Add(Needs(Toggle(self, page, "Hide again after the last boss", function() return p.cleared ~= false end,
+        function(v) p.cleared = v; m:Reapply() end, nil, "In dungeons and raids"), function() return p.dungeons ~= false end))
     col.Add(Slider(self, page, "Health below", 0, 1, 0.05,
         function() return p.lowHealth end, function(v) p.lowHealth = v end,
         function(v) return v <= 0 and "Never" or Percent(v) end))
@@ -1585,7 +1626,7 @@ local PARTS = {
     { "Combat", { "UnitFrames", "Unit frames" }, { "Auras", "Buffs and debuffs" }, { "CastBar", "Cast bars" }, { "NamePlates", "Nameplates" },
         { "ActionBars", "Action bars" }, { "Radial", "Radial menu" } },
     { "Map and menus", { "Minimap", "Minimap" }, { "StatusBars", "Experience wheel" }, { "MicroMenu", "Menu buttons" },
-        { "Tracker", "Quest tracker" }, { "WorldMap", "World map" }, { "GameMenu", "Game menu (Escape)" } },
+        { "Housing", "House layout" }, { "Tracker", "Quest tracker" }, { "WorldMap", "World map" }, { "GameMenu", "Game menu (Escape)" } },
     { "Windows", { "Bags", "Bags" }, { "Bank", "Bank", "Bags" }, { "Merchant", "Merchants", "Bags" }, { "Mail", "Mail", "Bags" },
         { "Character", "Character", "Bags" } },
     { "Loot, chat and the rest", { "Loot", "Loot" }, { "Dialogue", "Dialogue" }, { "Chat", "Chat" }, { "Tooltip", "Tooltips" },
@@ -1660,7 +1701,9 @@ local THEMES = {
     { key = "minimap", label = "Minimap & quests", sub = "Map, buttons and quests", icon = "questlog", tabs = {
         { "map", "Minimap", Modules({
             { "Minimap", "Minimap", "Round, with your skin's frame" },
+            ClockRow,
             { "MicroMenu", "Menu buttons", "The ring of buttons around the minimap" },
+            { "Housing", "House layout", "On your own plot: just the map, with the house buttons around it" },
             { "StatusBars", "Experience wheel", "Experience, reputation and honor" },
             { "Tracker", "Quest tracker", "Your quests on the left" } }) },
         { "quests", "Quest tracker", BuildQuests, "Tracker" } } },
@@ -1676,7 +1719,8 @@ local THEMES = {
             { "WorldMap", "World map", "Bigger, with your quests beside it" },
             { "GameMenu", "Game menu", "The window that opens with Escape" } }) } } },
     { key = "loot", label = "Loot & dialogue", sub = "What you pick up and who talks to you", icon = "money", tabs = {
-        { "loot", "Loot window", BuildLoot, "Loot" }, { "notices", "Notices & rolls", BuildNotices, "Loot" }, { "dialogue", "Dialogue", BuildDialogue, "Dialogue" } } },
+        { "loot", "Loot window", BuildLoot, "Loot" }, { "notices", "Notices & rolls", BuildNotices, "Loot" }, { "dialogue", "Dialogue", BuildDialogue, "Dialogue" },
+        { "voices", "Voices", BuildVoices, "Dialogue", HasVoices } } },
     { key = "alerts", label = "Tooltips & alerts", sub = "Descriptions and warnings", icon = "menu", tabs = {
         { "alerts", "Tooltips & alerts", Modules({
             { "Tooltip", "Tooltips", "Same frame as the rest of the HUD" },
@@ -1982,6 +2026,7 @@ local function Brackets(btn)
     end
 end
 
+local SHARED = { voices = "dialogue" }
 M.RefreshMap = function(self)
     if not self.map then return end
     local layout, bars = C.Layout(), C.BarMode()
@@ -2015,11 +2060,11 @@ M.RefreshMap = function(self)
     end
     for k, other in pairs(self.maps) do other:SetShown(k == id) end
     self.zones = m.zones
-    local exact = false
-    for _, b in ipairs(m.zones) do exact = exact or (b.theme == self.theme and b.tab == self.tab) end
+    local exact, tab = false, SHARED[self.tab] or self.tab
+    for _, b in ipairs(m.zones) do exact = exact or (b.theme == self.theme and b.tab == tab) end
     local first
     for _, b in ipairs(m.zones) do
-        local on = b.theme == self.theme and (b.tab == self.tab or not b.tab or (not exact and (first == nil or first == b.tab)))
+        local on = b.theme == self.theme and (b.tab == tab or not b.tab or (not exact and (first == nil or first == b.tab)))
         if on then first = b.tab end
         if self.focus and b.part and b.part ~= self.focus then on = false end
         b.fill:SetColorTexture(1, 0.78, 0.35, on and 0.2 or 0)
@@ -2216,6 +2261,10 @@ local function BuildPages(self, box)
         line:SetHeight(1)
         C.PaintLine(line, 0.55)
         line:SetShown(#t.tabs > 1)
+        for i = #t.tabs, 1, -1 do
+            local when = t.tabs[i][5]
+            if when and not when() then tremove(t.tabs, i) end
+        end
         for _, d in ipairs(t.tabs) do
             local key = t.key .. "/" .. d[1]
             if #t.tabs > 1 then

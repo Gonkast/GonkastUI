@@ -39,11 +39,12 @@ local function HideBlizzard(nameplate)
     uf.__gonkForcing = false
     for i = 1, uf:GetNumChildren() do
         local child = select(i, uf:GetChildren())
-        if child and child ~= uf.SoftTargetFrame and not child:IsForbidden() and not child:IsProtected() then
+        if child and child ~= uf.SoftTargetFrame and child ~= uf.WidgetContainer and not child:IsForbidden() and not child:IsProtected() then
             if not storedParents[child] then storedParents[child] = uf end
             child:SetParent(offscreen)
         end
     end
+    if uf.WidgetContainer then pcall(uf.WidgetContainer.SetIgnoreParentAlpha, uf.WidgetContainer, true) end
     if uf.castBar then pcall(uf.castBar.UnregisterAllEvents, uf.castBar) end
     ShowOnlyName(uf, true)
     if not hookedUF[uf] then
@@ -64,6 +65,7 @@ local function RestoreBlizzard(nameplate)
     local uf = nameplate and nameplate.UnitFrame
     if not uf then return end
     pcall(uf.SetAlpha, uf, 1)
+    if uf.WidgetContainer then pcall(uf.WidgetContainer.SetIgnoreParentAlpha, uf.WidgetContainer, false) end
     ShowOnlyName(uf, false)
     for child, parent in pairs(storedParents) do
         if parent == uf and child:GetParent() == offscreen then
@@ -589,6 +591,7 @@ local function ApplyMode(f)
         f.outline:SetAlpha(0)
     else
         f.outline:SetAlpha(OUTLINE_ALPHA)
+        Outline(f, f.isTarget)
     end
     f.name:SetShown(not only)
     f.veil:SetShown(not only)

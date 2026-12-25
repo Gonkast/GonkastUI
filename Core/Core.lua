@@ -372,9 +372,7 @@ ns.SlashCommand = function(self, input)
             self:Print("HUD layout: " .. (self.db.profile.layout or "classic") .. ". Use /gui layout classic|split|corners|plates")
         end
     elseif cmd == "bars" then
-        if arg == "pad" and not _G.ConsolePort then
-            self:Print("Action bars: the controller layout needs ConsolePort.")
-        elseif arg == "paged" or arg == "stacked" or arg == "dynamic" or arg == "pad" then
+        if arg == "paged" or arg == "stacked" or arg == "dynamic" or arg == "pad" then
             self.db.profile.barMode = arg
             self:Print("Action bars: " .. arg .. ". Type /reload to apply.")
         else

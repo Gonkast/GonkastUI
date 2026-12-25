@@ -1,4 +1,4 @@
-local Addon, ns = ...
+local _, ns = ...
 
 local C = ns.Canvas
 local Pad = ns.Pad
@@ -12,7 +12,6 @@ Kit.GRID_W = Kit.COLS * (Kit.CELL + Kit.GAP) - Kit.GAP
 ns.WindowKit = Kit
 
 local PAD, STRIP, STRIP_Y, MEDAL = Kit.PAD, Kit.STRIP, Kit.STRIP_Y, Kit.MEDAL
-local PATH = "Interface\\AddOns\\" .. Addon .. "\\Media\\"
 local HEX_GROW = 1.16
 local QUALITY = C.QUALITY
 local SkinFile = C.SkinTga
@@ -113,7 +112,7 @@ local function Header(F, name, texture, moved, search)
     F.head, F.icon, F.title = head, icon, title
     F.free = Text(head, 12, "sub")
     F.free:SetPoint("TOPLEFT", icon, "RIGHT", 7, -3)
-    local close = ArtButton(head, "close_button_x", 26, 26)
+    local close = C.CloseButton(head)
     close:SetPoint("RIGHT", head, "RIGHT", 2, 0)
     close:SetScript("OnClick", function() F:Hide() end)
 

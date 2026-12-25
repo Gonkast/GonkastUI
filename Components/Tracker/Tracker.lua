@@ -29,7 +29,7 @@ local TINT = {
 local FAILED, LATE = { 0.85, 0.32, 0.26 }, { 1, 0.42, 0.34 }
 local LINE = { 0.80, 0.63, 0.30 }
 local ZONE_GAP = 16
-local SEAL, SEAL_DY, SEAL_HALO = 27, 1, 26.4
+local SEAL, SEAL_DY = 27, 1
 local MORE_H = 18
 local CHAT_GAP = 14
 local INSTANCE_LINES = 11
@@ -508,6 +508,8 @@ local function GoldLine(parent)
     back:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.55), CreateColor(0, 0, 0, 0))
     return line, back
 end
+
+M.GoldLine = GoldLine
 
 local function Green(fs) fs:SetTextColor(TINT.ready[1], TINT.ready[2], TINT.ready[3]) end
 local function Red(fs) fs:SetTextColor(FAILED[1], FAILED[2], FAILED[3]) end
@@ -1457,6 +1459,50 @@ local function SetBlizzardHidden(self, hide)
     end
 end
 
+local LEND = 0.2
+local function Lend(self, on)
+    local otf = _G.ObjectiveTrackerFrame
+    if not otf or on == (self.lent or false) then return end
+    if on and (not self.blizzardHidden or InCombatLockdown()) then return end
+    self.lent = on
+    if not on then
+        self.inAlpha = true
+        otf:SetAlpha(0)
+        self.inAlpha = nil
+        SetBlizzardHidden(self, true)
+    else
+        otf:SetScale(self.blizzardScale or 1)
+    end
+    self.lender = self.lender or CreateFrame("Frame")
+    local t = 0
+    self.lender:SetScript("OnUpdate", function(f, el)
+        t = math.min(1, t + el / LEND)
+        self.holder:SetAlpha(on and 1 - t or t)
+        if on then
+            self.inAlpha = true
+            otf:SetAlpha(t)
+            self.inAlpha = nil
+        end
+        if t >= 1 then f:SetScript("OnUpdate", nil) end
+    end)
+end
+
+local LEGEND_GAP, LEGEND_SCALE = 24, 0.8
+local function MoveLegend(self)
+    local legend = _G.GamepadPersistentInputLegend
+    if not legend or not ns.Pad.Native() or InCombatLockdown() then return end
+    legend:ClearAllPoints()
+    local right = self.hot and self.hot:GetRight()
+    if right and not C.Moved("tracker") then
+        local x = right * self.hot:GetEffectiveScale() / UIParent:GetEffectiveScale() + LEGEND_GAP
+        legend:SetScale(LEGEND_SCALE)
+        legend:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x / LEGEND_SCALE, -5)
+    else
+        legend:SetScale(1)
+        legend:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 5, -5)
+    end
+end
+
 local function ChooseTracker(self)
     local pref = self.db.profile.blizzardInInstances
     if pref == nil then pref = ns.IsRetailContent end
@@ -1517,9 +1563,14 @@ M.OnEnable = function(self)
     ChooseTracker(self)
     if self.Questie then self.Questie.Setup() end
     local otf = _G.ObjectiveTrackerFrame
+    if ns.Pad and ns.Pad.OnFocus then
+        ns.Pad.OnFocus(function(f) Lend(self, otf ~= nil and f == otf) end)
+        ns.Pad.OnChange(function() MoveLegend(self) end)
+        if C.OnRescale then C.OnRescale(function() MoveLegend(self) end) end
+    end
     if otf then
         hooksecurefunc(otf, "SetAlpha", function(f, a)
-            if self.blizzardHidden and not self.inAlpha and a ~= 0 and not InCombatLockdown() then
+            if self.blizzardHidden and not self.inAlpha and not self.lent and a ~= 0 and not InCombatLockdown() then
                 self.inAlpha = true
                 f:SetAlpha(0)
                 self.inAlpha = nil

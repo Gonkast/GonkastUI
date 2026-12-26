@@ -18,6 +18,7 @@ local FLASH_TIME = 0.45
 local SWEEP, EDGE = { 0.50, 0.39, 0.19 }, { 1, 0.86, 0.52 }
 local SWEEP_LOCKED, EDGE_LOCKED = { 0.24, 0.26, 0.30 }, { 0.80, 0.84, 0.90 }
 local HALO_W, LINE_W = 34, 2.5
+local ENDLESS = 3600
 
 local function CopyText(src, parent)
     local fs = parent:CreateFontString(nil, "OVERLAY")
@@ -143,7 +144,7 @@ local function OffHealth(c)
         if h.text then h.text:SetAlpha(1) end
     end
     if c.onName then
-        c.onName:SetAlpha(1)
+        c.onName:SetAlpha(c.onName.rest or 1)
         if c.onName.castFS then c.onName.castFS:Hide() end
     end
     c.onHealth, c.onName = nil, nil
@@ -180,16 +181,27 @@ local function OnHealth(c, spell, col, duration, channel, force)
     local fs = SpellText(nameFS)
     if fs and nameFS:IsShown() then
         pcall(fs.SetText, fs, spell)
+        if nameFS.rest and fs.SetIgnoreParentAlpha then
+            fs:SetIgnoreParentAlpha(nameFS:IsIgnoringParentAlpha())
+            fs:SetAlpha(nameFS.rest)
+        end
         fs:Show()
         nameFS:SetAlpha(0)
         c.onName = nameFS
     end
 end
 
+local function Endless(rem) return API.IsSafeNumber(rem) and rem >= ENDLESS end
+
 local function HealthTick(c, rem, value)
+    local endless = Endless(rem)
     for _, h in ipairs(c.onHealth or {}) do
         local ov = h.castOv
         if ov then
+            if ov.time and h.text and ov.time:IsShown() == endless then
+                ov.time:SetShown(not endless)
+                h.text:SetAlpha(endless and 1 or 0)
+            end
             if ov.time and rem ~= nil then pcall(ov.time.SetFormattedText, ov.time, "%.1f", rem) end
             if value then ov:SetValue(value) end
         end
@@ -280,12 +292,13 @@ local function TimeTick(c, elapsed)
     c.acc = 0
     if c.duration and c.duration.GetRemainingDuration then
         local ok, rem = pcall(c.duration.GetRemainingDuration, c.duration)
-        if ok and rem ~= nil then pcall(c.time.SetFormattedText, c.time, "%.1f", rem) end
+        if ok and Endless(rem) then c.time:SetText("")
+        elseif ok and rem ~= nil then pcall(c.time.SetFormattedText, c.time, "%.1f", rem) end
         if ok then HealthTick(c, rem) end
     elseif c.endTime then
         local rem = c.endTime - GetTime()
         if rem <= 0 then Stop(c) return end
-        c.time:SetFormattedText("%.1f", rem)
+        if Endless(rem) then c.time:SetText("") else c.time:SetFormattedText("%.1f", rem) end
         local v = c.channel and rem or (GetTime() - c.startTime)
         c.bar:SetValue(v)
         HealthTick(c, rem, v)
@@ -476,6 +489,8 @@ M.OnEnable = function(self)
             C.Shift(tg, hl.x + hl.w / 2 + tdx - (tc.x + tc.w / 2), pe.y + pe.h + tdy + 8 - tc.y, "TOPRIGHT")
         end
     end
+    C.Seat(pg, "playercast")
+    C.Seat(tg, "targetcast")
     self.player = Build(pg, "player-cast", "player")
     self.target = Build(tg, "target-cast", "target")
     for _, u in ipairs(undo) do u[1].x, u[1].y, u[1].w, u[1].h = u[2], u[3], u[4], u[5] end

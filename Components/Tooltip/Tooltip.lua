@@ -347,6 +347,7 @@ M.OnEnable = function(self)
     self.friendly = C.Tint("player-health-left-fill") or { 0.27, 0.46, 0.16 }
 
     local g = C.Group("TooltipGroup", "BOTTOMRIGHT")
+    C.Seat(g, "tooltip")
     self.anchor = C.Frame(g, "tooltip-frame")
     self.aside = CreateFrame("Frame", nil, g)
     self.aside:SetSize(1, 1)

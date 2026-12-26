@@ -7,6 +7,7 @@ local NUM = Kit.NUM
 local PET_NUM = 10
 local PET_SIZE, PET_STEP, PET_GAP = 36, 38, 14
 local PET_FRAME = "skin/04_square_frame"
+local LIKE_X, LIKE_Y = 672, 836
 local petAutocast
 
 local function PetBox(i)
@@ -14,6 +15,10 @@ local function PetBox(i)
         local a, z = Kit.CombBox(1), Kit.CombBox(NUM)
         local c, r = (i - 1) % 5, math.floor((i - 1) / 5)
         return { x = z.x + z.w + 14 + c * 34, y = (a.y + z.y + z.h) / 2 - 32 + r * 34, w = 30, h = 30 }
+    end
+    if C.Like() then
+        local first, e = C.Get("pet-1"), C.Get("pet-" .. i)
+        if first and e then return { x = LIKE_X + e.x - first.x, y = LIKE_Y, w = e.w, h = e.h } end
     end
     if C.BarMode() == "stacked" then
         local a1 = C.Get("action-1")
@@ -204,7 +209,7 @@ local STANCE_NUM = 10
 local PET_CLASS = { HUNTER = true, WARLOCK = true, DEATHKNIGHT = true, MAGE = true }
 
 local function StanceBox(i, n)
-    if Kit.comb then return PetBox(i) end
+    if Kit.comb or C.Like() then return PetBox(i) end
     if C.BarMode() == "stacked" then
         local row = math.floor((i - 1) / 5)
         local inRow = math.min(5, n - row * 5)
@@ -313,7 +318,7 @@ local function StanceLayout(self)
         local a, z = StanceBox(1, n), StanceBox(n, n)
         local x0, x1 = a.x, z.x + z.w
         if n > 5 and Kit.comb then x1 = StanceBox(5, n).x + a.w; x0 = a.x
-        elseif n > 5 and C.BarMode() == "stacked" then x1 = StanceBox(5, n).x + a.w; x0 = math.min(x0, StanceBox(6, n).x) end
+        elseif n > 5 and C.BarMode() == "stacked" and not C.Like() then x1 = StanceBox(5, n).x + a.w; x0 = math.min(x0, StanceBox(6, n).x) end
         C.Place(bar, nil, bar:GetParent(), { x = x0, y = a.y, w = x1 - x0, h = z.y + z.h - a.y })
     end
     for i, b in ipairs(self.stanceButtons) do

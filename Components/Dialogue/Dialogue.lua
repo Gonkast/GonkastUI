@@ -389,19 +389,30 @@ M.ApplyBirdy = function(self)
 end
 
 local NEST_X, NEST_Y = -249, 146
+local MAP_X, MAP_Y = -329, -334
 local function Nest()
     local perch = _G.BirdyPerch
-    if not (perch and _G.BirdyDB) or _G.BirdyDB.pos then return end
+    if not (perch and _G.BirdyDB) then return end
+    local like = C.Like()
+    local moved = M.db.profile.birdyMoved
+    if _G.BirdyDB.pos and not (like and not (moved and moved[like])) then return end
     local s = C.Root():GetScale()
     M.nesting = true
     perch:ClearAllPoints()
-    perch:SetPoint("TOPRIGHT", UIParent, "BOTTOMRIGHT", NEST_X * s, NEST_Y * s)
+    if like then perch:SetPoint("CENTER", UIParent, "TOPRIGHT", MAP_X * s, MAP_Y * s)
+    else perch:SetPoint("TOPRIGHT", UIParent, "BOTTOMRIGHT", NEST_X * s, NEST_Y * s) end
     M.nesting = nil
 end
 
 local function KeepNest()
     if not _G.BirdyPerch then return end
     Nest()
+    _G.BirdyPerch:HookScript("OnDragStop", function()
+        local like, p = C.Like(), M.db.profile
+        if not (like and _G.BirdyDB and _G.BirdyDB.pos) then return end
+        p.birdyMoved = p.birdyMoved or {}
+        p.birdyMoved[like] = true
+    end)
     hooksecurefunc(_G.BirdyPerch, "SetPoint", function()
         if not M.nesting then Nest() end
     end)
@@ -608,7 +619,7 @@ end
 local function Target(self)
     local spot, root = self.spot, C.Root()
     if not spot then
-        self.pick = nil
+        self.pick, self.busy = nil, nil
         return MID, NPC_Y, false
     end
     local places, list, kind
@@ -623,6 +634,7 @@ local function Target(self)
             places[#places + 1] = { x = MID + (spot.x - 0.5) * root:GetWidth(), y = 1080 - (1 - spot.y - dy) * root:GetHeight(), side = false }
         end
     end
+    self.busy = list.open and 0 or nil
     local p = Choose(self, places, list, kind)
     return p.x, p.y, p.side
 end
@@ -654,7 +666,13 @@ M.Dodge = function(self, dt)
     self.look = 0
     if not (self.spot and self.seat) or self.go or self.testing or self.npc.leaving then return end
     local list = Obstacles(C.Root(), false)
-    if list.open and Covered(self, self.seat, list) > 0 then self:Seat() end
+    if list.open then
+        self.busy = 0
+        if Covered(self, self.seat, list) > 0 then self:Seat() end
+    elseif self.busy then
+        self.busy = self.busy + 1
+        if self.busy > 1 then self:Seat() end
+    end
 end
 
 M.Glide = function(self, dt)

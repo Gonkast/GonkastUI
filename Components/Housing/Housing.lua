@@ -190,6 +190,7 @@ local function Build(self)
     end
     self.bar, self.map = bar, map
     self.group = C.Group("HousingGroup", "BOTTOMRIGHT", "MEDIUM")
+    C.Seat(self.group, "minimap")
     self.group:Hide()
     local cx, cy = ring.x + ring.w / 2, ring.y + ring.h / 2
     self.words = CreateFrame("Frame", nil, self.group)

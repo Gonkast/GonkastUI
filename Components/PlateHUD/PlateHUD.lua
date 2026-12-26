@@ -3,7 +3,7 @@ local _, ns = ...
 local M = ns:NewModule("PlateHUD")
 M.label = "Nameplate layout (your frame follows you, the target's on its nameplate)"
 M.standDowns = { "MyCustomFrames" }
-M.defaults = { profile = {} }
+M.defaults = { profile = { damageText = true, textSize = 1, myIcons = 1, targetIcons = 1 } }
 
 local C = ns.Canvas
 local API = ns.API
@@ -167,6 +167,10 @@ local function BuildAuras(self, uf)
                 hot:SetPoint("TOPLEFT", f, "TOPLEFT", x - f.canvasX, -(y - f.canvasY))
                 hot:SetSize(84, h)
                 hot:EnableMouse(false)
+                hot.Scale = function(k)
+                    hot:SetSize(84 * k, h * k)
+                    if y < DEBUFFS.y then hot:SetPoint("TOPLEFT", f, "TOPLEFT", x - f.canvasX, -(DEBUFFS.y - h * k - f.canvasY)) end
+                end
                 return hot
             end
             self.auraHot = Hot(BUFFS.x, BUFFS.y, 54)
@@ -190,6 +194,23 @@ local function BuildAuras(self, uf)
             r.auras = Strips(r.button, { { set = "harm", x = e.x + 14, y = e.y + e.h + 26, side = "LEFT", per = 6, size = 24, max = 2 } })
         end
     end
+end
+
+local function IconSize(v) return math.max(0.7, math.min(1.6, tonumber(v) or 1)) end
+M.ApplyIconSize = function(self)
+    local p = self.db.profile
+    local mine, theirs = IconSize(p.myIcons), IconSize(p.targetIcons)
+    if self.mine then
+        self.mine.Scale(mine)
+        for _, hot in ipairs({ self.auraHot, self.debuffHot }) do hot.Scale(self.mine.k or 1) end
+    end
+    if self.auras then self.auras.Scale(theirs) end
+    if self.reserve and self.reserve.auras then self.reserve.auras.Scale(theirs) end
+end
+
+M.SetIconSize = function(self, key, v)
+    self.db.profile[key] = v
+    self:ApplyIconSize()
 end
 
 local function BuildPet(self, uf)
@@ -239,6 +260,7 @@ local function BuildPet(self, uf)
     C.Paint(pct, "text")
     C.TextScale(pct, 1 / K)
     pct:SetPoint("TOP", f, "BOTTOM", 0, 2)
+    f.mood = uf.PetMood(f, PET.x + PET.w * 0.92, PET.y + PET.h * 0.74, 38, top:GetFrameLevel() + 2)
     local function Update()
         local has = UnitExists("pet") and true or false
         f:SetShown(has)
@@ -389,7 +411,7 @@ local function BuildHoverMenu()
     ev:SetScript("OnEvent", function(_, event, button)
         if event == "GLOBAL_MOUSE_DOWN" then Press(button)
         elseif event == "GLOBAL_MOUSE_UP" then Lift(button)
-        elseif event == "PLAYER_REGEN_ENABLED" then Catch(true)
+        elseif event == "PLAYER_REGEN_ENABLED" then Catch(true) M:ApplyIconSize()
         else
             caught, pressed = false, nil
             ClearOverrideBindings(b)
@@ -548,9 +570,18 @@ local function TextCVar()
     if ReadCVar("WorldTextScale") then return "WorldTextScale" end
 end
 
+M.TextOn = function() return M.db.profile.damageText ~= false end
+
 local function ScaleText(self)
+    if not M.TextOn() then return end
     local name = TextCVar()
-    if name then WriteCVar(name, self.combatTextFailed and TEXT_SCALE or TEXT_SMALL) end
+    if name and M.db.profile.smallText == false then
+        local saved = ns.db.global.plateCVars
+        if saved and saved[name] ~= nil then
+            pcall((C_CVar and C_CVar.SetCVar) or SetCVar, name, saved[name])
+            saved[name] = nil
+        end
+    elseif name then WriteCVar(name, self.combatTextFailed and TEXT_SCALE or TEXT_SMALL) end
 end
 
 local function Bounds(self, np)
@@ -588,13 +619,13 @@ local function Separate(self, el)
         WriteCVar(RADIAL, "0")
         WriteCVar(BEHIND, "0")
         ScaleText(self)
-        for name, val in pairs(TEXT_RISE) do WriteCVar(name, val) end
+        if M.TextOn() then for name, val in pairs(TEXT_RISE) do WriteCVar(name, val) end end
         for name, val in pairs(TOP_INSET) do
             local cur = tonumber(ReadCVar(name))
             if cur and (cur < 0 or cur < tonumber(val)) then WriteCVar(name, val) end
         end
         if self.combatTextFailed then self:ReturnDamageText()
-        elseif self.combatText then WriteCVar(DAMAGE_TEXT, "0") end
+        elseif self.combatText and M.TextOn() then WriteCVar(DAMAGE_TEXT, "0") end
     end
 end
 
@@ -602,6 +633,51 @@ M.ReturnDamageText = function(self)
     local saved = ns.db.global.plateCVars
     local was = saved and saved[DAMAGE_TEXT]
     if was and not InCombatLockdown() then WriteCVar(DAMAGE_TEXT, was) end
+end
+
+local function GiveTextBack()
+    local saved = ns.db.global.plateCVars
+    local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+    local names = { DAMAGE_TEXT, TextCVar() }
+    for name in pairs(TEXT_RISE) do names[#names + 1] = name end
+    for _, name in ipairs(names) do
+        if saved and saved[name] ~= nil then
+            pcall(set, name, saved[name])
+            saved[name] = nil
+        end
+    end
+    if ReadCVar(DAMAGE_TEXT) == "0" then pcall(set, DAMAGE_TEXT, "1") end
+end
+
+local textWait
+local function SwitchText()
+    if InCombatLockdown() then
+        if not textWait then
+            textWait = CreateFrame("Frame")
+            textWait:SetScript("OnEvent", function(f)
+                f:UnregisterAllEvents()
+                SwitchText()
+            end)
+        end
+        textWait:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    if not M.TextOn() then return GiveTextBack() end
+    ScaleText(M)
+    if not (M.combatText or M.plateText) then return end
+    if M.combatTextFailed then M:ReturnDamageText() else WriteCVar(DAMAGE_TEXT, "0") end
+    if M.built then for name, val in pairs(TEXT_RISE) do WriteCVar(name, val) end end
+end
+
+M.SetDamageText = function(self, on)
+    self.db.profile.damageText = on and true or false
+    if self.ClearText then self.ClearText() end
+    SwitchText()
+end
+
+M.SetSmallText = function(self, on)
+    self.db.profile.smallText = on and true or false
+    if M.TextOn() then SwitchText() end
 end
 
 M.Check = function(self, again)
@@ -649,7 +725,7 @@ local function PlainText(self)
     if self.plateText or not self.BuildPlateText then return end
     if not pcall(self.BuildPlateText, self) or not self.plateText then return end
     local function Apply()
-        if InCombatLockdown() then return end
+        if InCombatLockdown() or not M.TextOn() then return end
         if self.combatTextFailed then self:ReturnDamageText() else WriteCVar(DAMAGE_TEXT, "0") end
         ScaleText(self)
     end
@@ -691,6 +767,7 @@ M.OnEnable = function(self)
     self.mark = Mark(uf, uf.target.button, pf and (pf.x + pf.w / 2) or 960, pf and (pf.y + pf.h / 2) or 904.5, 38)
     BuildReserve(self, uf)
     BuildAuras(self, uf)
+    self:ApplyIconSize()
     BuildStackBox(self, uf)
     local pet = BuildPet(self, uf)
     BuildTip(self, uf)

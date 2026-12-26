@@ -18,10 +18,12 @@ local API = ns.API
 local CONTEXT = {
     GonkastUIActionBarGroup = "bars", GonkastUIPlayerGroup = "player", GonkastUIPlayerAurasGroup = "player",
     GonkastUIAurasGroup = "buffs", GonkastUIPetGroup = "pet", GonkastUITrackerGroup = "tracker",
+    GonkastUISideBarGroup = "bars", GonkastUIXPBarGroup = "bars",
 }
 local HOVER = {
     GonkastUIActionBar = "bars", GonkastUIActionBar2 = "bars", GonkastUIPetBar = "bars", GonkastUIStanceBar = "bars", GonkastUIPlayerFrame = "player",
     GonkastUIPetFrame = "pet", GonkastUIAurasHot = "buffs", GonkastUITrackerHot = "tracker", GonkGlassFrame = "chat",
+    GonkastUISideBar = "bars", GonkastUIXPBar = "bars", GonkastUIBagRow = "micro",
 }
 local SPLIT = { GonkastUITargetAurasGroup = true, GonkastUITotGroup = true, GonkastUITargetCastGroup = true }
 local SPLIT_HOVER = { "GonkastUITargetFrame", "GonkastUIToTFrame" }
@@ -35,15 +37,15 @@ local UNITS = {
     GonkastUITargetGroup = true, GonkastUICornerTargetGroup = true, GonkastUITargetAurasGroup = true,
     GonkastUITargetCastGroup = true, GonkastUITargetReserveGroup = true, GonkastUITotGroup = true,
 }
-local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true, GonkastUIStanceBar = true }
+local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true, GonkastUIStanceBar = true, GonkastUISideBar = true, GonkastUIXPBar = true }
 local TICK = 0.1
 
 local MAP = { GonkastUIMinimapGroup = "minimap", GonkastUIMicroMenuGroup = "micro", GonkastUIXPWheelGroup = "minimap",
-    GonkastUIHousingGroup = "minimap" }
+    GonkastUIHousingGroup = "minimap", GonkastUIMenuRowGroup = "micro" }
 local HOUSE = {
     GonkastUIActionBarGroup = true, GonkastUIPlayerGroup = true, GonkastUIPlayerAurasGroup = true, GonkastUIAurasGroup = true,
     GonkastUIPetGroup = true, GonkastUITrackerGroup = true, GonkastUIFocusGroup = true, GonkastUIPartyGroup = true,
-    GonkastUIPartyAurasGroup = true, GonkastUIRaidGroup = true,
+    GonkastUIPartyAurasGroup = true, GonkastUIRaidGroup = true, GonkastUISideBarGroup = true, GonkastUIXPBarGroup = true,
 }
 local HOUSE_HOVER = { bars = true, player = true, pet = true, buffs = true, tracker = true }
 local HOUSE_HOLD = 0.5
@@ -59,6 +61,7 @@ local KEEP = {
     GonkastUIBossGroup = true, GonkastUIBossBarGroup = true, GonkastUITooltipGroup = true, GonkastUIErrorsGroup = true,
     GonkastUILootGroup = true, GonkastUILootFeedGroup = true, GonkastUILootRollsGroup = true,
     GonkastUIDialogueGroup = true, GonkastUIBirdyDialogueGroup = true,
+    GonkastUIMenuRowGroup = true, GonkastUIBossTimelineGroup = true, GonkastUIBossWarningGroup = true,
 }
 local PLATED = {
     GonkastUITargetGroup = true, GonkastUICornerTargetGroup = true, GonkastUITargetAurasGroup = true, GonkastUITargetCastGroup = true,

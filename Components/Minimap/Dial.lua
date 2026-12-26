@@ -6,6 +6,8 @@ local M = ns:GetModule("Minimap")
 local FADE = 0.16
 local HEX = 1.12
 local MENU_ICON = 20
+local GROW, SINK, SHINE = 1.12, 0.92, 0.35
+local EASE, PUSH = 14, 30
 
 local function Offered(i)
     local filter = C_Minimap.GetTrackingFilter(i)
@@ -58,6 +60,11 @@ local function Face(btn, key, atlas)
         t:SetPoint("CENTER", f, "CENTER", 0, 0)
         t:SetTexture(ns.Icons[key])
         C.IconShadow(f, t)
+        f.shine = f:CreateTexture(nil, "OVERLAY")
+        f.shine:SetAllPoints(t)
+        f.shine:SetTexture(ns.Icons[key])
+        f.shine:SetBlendMode("ADD")
+        f.shine:SetAlpha(0)
     elseif atlas then
         local t = f:CreateTexture(nil, "ARTWORK")
         t:SetSize(h * 0.5, h * 0.5)
@@ -78,17 +85,49 @@ end
 
 local function Always() return true end
 
+local function Feel(btn, pages)
+    local over, down, size, light = false, false, 1, 0
+    local f = CreateFrame("Frame", nil, btn)
+    f:Hide()
+    f:SetScript("OnUpdate", function(_, el)
+        local to, glow = down and SINK or over and GROW or 1, over and SHINE or 0
+        local k = 1 - math.exp(-math.min(el, 0.05) * (down and PUSH or EASE))
+        size, light = size + (to - size) * k, light + (glow - light) * k
+        if math.abs(to - size) < 0.002 and math.abs(glow - light) < 0.01 then
+            size, light = to, glow
+            f:Hide()
+        end
+        for _, p in ipairs(pages) do
+            p.face:SetScale(size)
+            if p.face.shine then p.face.shine:SetAlpha(light) end
+        end
+    end)
+    btn:HookScript("OnEnter", function() over = true f:Show() end)
+    btn:HookScript("OnLeave", function() over, down = false, false f:Show() end)
+    btn:HookScript("OnMouseDown", function() down = true f:Show() end)
+    btn:HookScript("OnMouseUp", function() down = false f:Show() end)
+end
+
 M.BuildDial = function(self, btn, level, changed)
-    local pages = { { key = "level", face = level, shown = Always } }
+    local dated = C.Like() and ToggleCalendar
+    local pages = {}
     local function Add(p) pages[#pages + 1] = p end
+    local function Calendar()
+        Add({ key = "calendar", face = Face(btn, "calendar", "ui-hud-calendar-1-up"), shown = Always,
+            title = CALENDAR or "Calendar", line = "Click: open the calendar", click = function() ToggleCalendar() end })
+    end
+    if dated then
+        level:Hide()
+        Calendar()
+        pages[1].face:SetAlpha(1)
+    else
+        Add({ key = "level", face = level, shown = Always })
+    end
     if MenuUtil and MenuUtil.CreateContextMenu and C_Minimap and C_Minimap.GetNumTrackingTypes and C_Minimap.GetTrackingFilter then
         Add({ key = "tracking", face = Face(btn, "tracking", "ui-hud-minimap-tracking-up"), shown = Always,
             title = TRACKING or "Tracking", line = "Click: choose what the minimap shows", click = TrackingMenu })
     end
-    if ToggleCalendar then
-        Add({ key = "calendar", face = Face(btn, "calendar", "ui-hud-calendar-1-up"), shown = Always,
-            title = CALENDAR or "Calendar", line = "Click: open the calendar", click = function() ToggleCalendar() end })
-    end
+    if ToggleCalendar and not dated then Calendar() end
     Add({ key = "addons", face = Face(btn), shown = function() return self:HasDrawer() end,
         title = "AddOns", line = "Click: addon buttons", click = function() self:ToggleDrawer() end })
 
@@ -113,6 +152,7 @@ M.BuildDial = function(self, btn, level, changed)
         fade:Show()
         changed(pages[i])
     end
+    dial.Feel = dated and function() Feel(btn, pages) end or nil
     dial.Page = function() return pages[dial.at] end
     dial.Home = function() Go(1) end
     dial.Turn = function(step)

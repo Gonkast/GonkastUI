@@ -6,8 +6,8 @@ M.label = "Test mode (made-up party, bosses, raid and arena)"
 local C = ns.Canvas
 local ICON = "Interface\\Icons\\"
 
-M.SCENES = { "off", "party", "boss", "raid", "arena" }
-M.SCENE_NAMES = { off = "Off", party = "Party", boss = "Dungeon boss", raid = "Raid", arena = "Arena" }
+M.SCENES = { "off", "party", "boss", "raid", "arena", "all" }
+M.SCENE_NAMES = { off = "Off", party = "Party", boss = "Dungeon boss", raid = "Raid", arena = "Arena", all = "Everything" }
 M.OPTIONS = {
     { "casts", "Casting: you, your target and an arena enemy" },
     { "locked", "Your target's cast can't be interrupted" },
@@ -36,7 +36,7 @@ local TARGET = {
     party = { name = "Den Grunt", level = "|cffffd15c62|r", tot = "Brokk", hp = 0.72 },
     boss = { name = BOSSES[1].name, level = "|cffff2020??|r", tot = "Brokk", hp = 0.78, boss = true },
 }
-TARGET.raid = TARGET.boss
+TARGET.raid, TARGET.all = TARGET.boss, TARGET.boss
 TARGET.arena = { name = "Ragnor", level = "|cffffd15c80|r", tot = "Thalindra", hp = 0.88 }
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "DEATHKNIGHT", "SHAMAN", "MAGE", "WARLOCK", "MONK",
     "DRUID", "DEMONHUNTER", "EVOKER" }
@@ -173,6 +173,11 @@ local function BuildRaid(self, uf, au)
         uf.RaidPieces(u)
         u.name:SetText(name)
         uf.SetSeal(u.role, uf.RAID_SEAL[d.role])
+        if u.SetMana then
+            u.SetMana(d.role == "HEALER")
+            C.SetFillColor(u.power, u.mana[1], u.mana[2], u.mana[3])
+            u.power:SetValue(0.35 + (i * 3 % 7) * 0.1)
+        end
         if d.debuff then u.debuff = RaidDebuff(u, au, d.debuff) end
         self.raid[i] = u
     end
@@ -238,7 +243,7 @@ local function BuildTarget(self, uf)
         local b = Plain(f, uf.Box(names))
         local set = { button = b, name = C.Text(b, names[1]) }
         set.health, set.power = C.Bar(b, names[2]), C.Bar(b, names[3])
-        if real.plates then uf.ScalePlateText(set) end
+        if real.plates then uf.KeepText(set, uf.PLATE_K) elseif C.Like() then uf.KeepText(set, C.SiteScale("target")) end
         uf.CenterName(b, set.name, names[2] .. "-text", names[1], side == "right" and "RIGHT" or real.plates and "LEFT" or nil)
         local c = uf.partyMana or { 0.12, 0.2, 0.59 }
         if set.power then
@@ -266,7 +271,14 @@ local function BuildTarget(self, uf)
         local p = {}
         uf.BuildPortrait(b, p)
         if p.model then p.model:Hide() end
-        if real.plates then t.badge = p.faction end
+        if real.plates then
+            t.badge = p.faction
+        elseif p.faction then
+            C.Emblem(p.faction, "alliance", C.BadgeBox(C.Get("player-faction")))
+            C.IconShadow(p.faction:GetParent(), p.faction)
+            if p.faction.shadow then p.faction.shadow:Hide() end
+            t.faction = p.faction
+        end
         if p.portrait2D then
             p.portrait2D:SetTexture(ICON .. "INV_Misc_Head_Dragon_01")
             p.portrait2D:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -376,7 +388,8 @@ local function Tick(self)
             if not (o.dead and d.dead) then SetPct(u, (o.low and d.low) and 0.14 or Drift(d.hp, i, now)) end
         end
     end
-    if self.scene == "raid" then Move(self.raid) else Move(self.party) end
+    local crowd = self.scene == "raid" or self.scene == "all"
+    if crowd then Move(self.raid) else Move(self.party) end
     if self.scene == "arena" then
         Move(self.arena)
         local cb = ns:GetModule("CastBar", true)
@@ -384,7 +397,8 @@ local function Tick(self)
             local c = u.data.cast
             if c and o.casts and u.cast and not u.cast.casting then cb.FakeCast(u.cast, c[1], ICON .. c[2], c[3]) end
         end
-    elseif self.scene ~= "party" then
+    end
+    if crowd or self.scene == "boss" then
         for i, u in ipairs(self.bosses or {}) do SetPct(u, Drift(u.data.hp, i, now)) end
     end
     local t = self.target
@@ -422,7 +436,8 @@ end
 M.Update = function(self)
     if not self.scene then return end
     local uf, o, scene = UF(), self.opt, self.scene
-    local inParty = scene ~= "raid"
+    local crowd = scene == "raid" or scene == "all"
+    local inParty, foes = not crowd, crowd or scene == "boss"
     local function Person(u)
         local d = u.data
         local state = o.dead and d.dead or nil
@@ -440,7 +455,7 @@ M.Update = function(self)
         end
     end
     if self.raid then
-        self.raid.frame:SetShown(scene == "raid")
+        self.raid.frame:SetShown(crowd)
         PlaceRaid(self, uf, o.big and 8 or 4)
         for _, u in ipairs(self.raid) do
             Person(u)
@@ -456,9 +471,9 @@ M.Update = function(self)
         if scene == "arena" then StartArena(self) end
     end
     if self.bosses then
-        self.bosses.frame:SetShown(scene == "boss" or scene == "raid")
+        self.bosses.frame:SetShown(foes)
         for _, u in ipairs(self.bosses) do
-            u.button:SetShown(u.index <= (scene == "raid" and 5 or 3))
+            u.button:SetShown(u.index <= (scene == "boss" and 3 or 5))
             if u.select then u.select:SetShown(u.index == 1) end
         end
     end
@@ -473,6 +488,10 @@ M.Update = function(self)
         uf.UpdatePlayerHealth(uf.player)
         uf.UpdateCombo(uf.player)
     end
+    local line = ns:GetModule("BossTimeline", true)
+    if line and line:IsEnabled() then line:Demo(foes) end
+    local meter = ns:GetModule("DamageMeter", true)
+    if meter and meter:IsEnabled() then meter:Demo(true) end
     StopCasts(self)
     Tick(self)
 end
@@ -504,6 +523,10 @@ M.Stop = function(self)
     if self.target and self.target.big then self.target.big.frame:Hide() end
     for _, a in ipairs(self.auras or {}) do a.frame:Hide() end
     Unveil(self)
+    local line = ns:GetModule("BossTimeline", true)
+    if line and line:IsEnabled() then line:Demo(false) end
+    local meter = ns:GetModule("DamageMeter", true)
+    if meter and meter:IsEnabled() then meter:Demo(false) end
     StopCasts(self)
     local uf, au, fd = UF(), ns:GetModule("Auras", true), ns:GetModule("Fader", true)
     if self.cb then self.cb.testTarget = nil; self.cb:Refresh() end
@@ -517,7 +540,7 @@ end
 
 M.SetScene = function(self, scene)
     if scene == "off" then return self:Stop() end
-    if not self.SCENE_NAMES[scene] then ns:Print("/gui test party | boss | raid | arena | loot | dialogue | off") return end
+    if not self.SCENE_NAMES[scene] then ns:Print("/gui test party | boss | raid | arena | all | loot | dialogue | off") return end
     if InCombatLockdown() then ns:Print("Test mode is not available in combat.") return end
     local uf = UF()
     if not (self:IsEnabled() and uf and uf:IsEnabled() and uf.player) then
@@ -529,7 +552,8 @@ M.SetScene = function(self, scene)
     BuildBosses(self, uf)
     BuildTarget(self, uf)
     BuildAuras(self, au)
-    if scene == "raid" then BuildRaid(self, uf, au) elseif scene == "arena" then BuildArena(self, uf) end
+    if scene == "raid" or scene == "all" then BuildRaid(self, uf, au) end
+    if scene == "arena" then BuildArena(self, uf) end
     if not self.scene then
         self.veiled = {}
         if fd then self.prevForced = fd.forced; fd.forced = true end

@@ -3,7 +3,7 @@ local _, ns = ...
 local M = ns:NewModule("NamePlates")
 M.label = "Nameplates"
 M.standDowns = { "MyCustomFrames", "Plater", "Platynator", "EllesmereUINameplates", "Kui_Nameplates", "TidyPlates_ThreatPlates" }
-M.defaults = { profile = { friendlyNameOnly = true, plateDebuffs = true, plateControl = true, plateBuffs = true, aurasTargetOnly = false, threat = true, spacing = "normal", size = 1, castBar = "bar" } }
+M.defaults = { profile = { friendlyNameOnly = true, npcNames = true, guild = false, plateDebuffs = true, plateControl = true, plateBuffs = true, aurasTargetOnly = false, threat = true, spacing = "normal", size = 1, auraSize = 1, castBar = "bar" } }
 
 local C = ns.Canvas
 local API = ns.API
@@ -144,6 +144,14 @@ local function Build(nameplate)
     C.Names(f.nameOnlyText)
     f.nameOnlyText:SetPoint("CENTER", f, "CENTER", dx, -dy)
     f.nameOnlyText:Hide()
+    f.guildText = f:CreateFontString(nil, "OVERLAY")
+    C.StyleText(f.guildText, (ne and ne.font or 12) - 2)
+    f.guildText:SetWordWrap(false)
+    f.guildText:SetJustifyH("CENTER")
+    C.Names(f.guildText)
+    C.Paint(f.guildText, "sub")
+    f.guildText:SetPoint("TOP", f.nameOnlyText, "BOTTOM", 0, -1)
+    f.guildText:Hide()
     f.faction = C.Image(f, "nameplate-faction", "ARTWORK")
     if f.faction then C.Place(f.faction, nil, f, C.BadgeBox(C.Get("nameplate-faction"), FACTION_SIZE)) end
     f.marker = C.Image(f, "nameplate-marker", "ARTWORK")
@@ -420,6 +428,7 @@ local function Panel(f, fresh)
     if not (ok and p) then aurasBroken = true return end
     p.owner = f
     p.off = aurasOff
+    p.Scale(M.auraK or 1)
     panels[#panels + 1] = p
     return p
 end
@@ -574,7 +583,7 @@ end
 
 local FRIENDLY_NPC = { 0.45, 0.85, 0.35 }
 local ALLY_FIGHT = 0.55
-local nameOnlyOn = true
+local nameOnlyOn, guildOn = true, false
 
 local function IsNameOnly(f)
     return nameOnlyOn and not API.SafeBool(UnitCanAttack, "player", f.unit)
@@ -597,13 +606,24 @@ local function ApplyMode(f)
     f.name:SetShown(not only)
     f.veil:SetShown(not only)
     f.nameOnlyText:SetShown(only)
+    if not only then f.guildText:Hide() end
     PlaceRaid(f)
     QuestMark(f)
     return only
 end
 
+local function UpdateGuild(f)
+    local on = false
+    if guildOn and API.SafeBool(UnitIsPlayer, f.unit) then
+        local ok, guild = pcall(GetGuildInfo, f.unit)
+        on = ok and guild ~= nil and pcall(f.guildText.SetFormattedText, f.guildText, "<%s>", guild) or false
+    end
+    f.guildText:SetShown(on)
+end
+
 local function UpdateNameOnly(f)
     local unit, fs = f.unit, f.nameOnlyText
+    UpdateGuild(f)
     local okN, name = pcall(UnitName, unit)
     if okN then pcall(fs.SetText, fs, name) end
     if API.SafeBool(UnitIsPlayer, unit) and C.PaintClass(fs, unit) then return end
@@ -687,10 +707,11 @@ end
 
 local NPC_IN_INSTANCE = ns.IsForever and "0" or "1"
 local PET_IN_INSTANCE = ns.IsForever and "0" or "1"
+local NPC_CVAR = { "nameplateShowFriendlyNpcs", "nameplateShowFriendlyNPCs" }
 local INSTANCE_CVARS = {
     { { "nameplateShowFriendlyPlayers", "nameplateShowFriends" }, "1" },
     { { "nameplateShowOnlyNameForFriendlyPlayerUnits" }, "1" },
-    { { "nameplateShowFriendlyNpcs", "nameplateShowFriendlyNPCs" }, NPC_IN_INSTANCE },
+    { NPC_CVAR, NPC_IN_INSTANCE },
     { { "nameplateShowFriendlyPlayerPets" }, PET_IN_INSTANCE },
     { { "nameplateShowFriendlyPlayerTotems" }, PET_IN_INSTANCE },
     { { "nameplateShowFriendlyPlayerGuardians" }, PET_IN_INSTANCE },
@@ -700,7 +721,22 @@ local INSTANCE_CVARS = {
     { { "nameplateShowFriendlyGuardians" }, PET_IN_INSTANCE },
     { { "nameplateShowFriendlyMinions" }, PET_IN_INSTANCE },
     { { "ShowClassColorInFriendlyNameplate" }, "1" },
+    { { "nameplateMinScale" }, nil, 0.95 },
+    { { "nameplateMaxScale" }, nil, 0.95 },
 }
+
+local function Wanted(item, before)
+    if item[1] == NPC_CVAR and M.db.profile.npcNames == false then return "0" end
+    if not item[3] then return item[2] end
+    local n = tonumber(before)
+    return n and ("%.3f"):format(n * item[3]) or before
+end
+
+local function Same(a, b)
+    if a == b then return true end
+    local x, y = tonumber(a), tonumber(b)
+    return x ~= nil and y ~= nil and math.abs(x - y) < 0.002
+end
 
 local function CVarName(names)
     for _, n in ipairs(names) do
@@ -709,6 +745,34 @@ local function CVarName(names)
     end
 end
 local INSTANCE_NAME_SIZE = 10
+
+local function SeenNPCs(clear)
+    local g = ns.db.global
+    local who = UnitGUID("player")
+    if not who then return end
+    g.npNpcSeen = g.npNpcSeen or {}
+    local cv = CVarName(NPC_CVAR)
+    g.npNpcSeen[who] = not clear and cv and GetCVar(cv) or nil
+end
+
+local function ForgetNPCs()
+    local g = ns.db.global
+    g.npFriendlyNpcBefore = nil
+    for _, n in ipairs(NPC_CVAR) do
+        if g.npInstanceCVars and g.npInstanceCVars[n] ~= nil then g.npInstanceCVars[n] = "0" end
+    end
+end
+
+local function NoticeNPCs(self)
+    if not nameOnlyOn then return end
+    local seen, who = ns.db.global.npNpcSeen, UnitGUID("player")
+    local cv = CVarName(NPC_CVAR)
+    local was, now = seen and who and seen[who], cv and GetCVar(cv)
+    if not was or not now or was == now then return end
+    seen[who] = now
+    self.db.profile.npcNames = now ~= "0"
+    if now == "0" then ForgetNPCs() end
+end
 
 local function InGroupInstance()
     local ok, inInst, kind = pcall(IsInInstance)
@@ -724,7 +788,7 @@ local function ApplyInstanceCVars(self)
         local missing = false
         for _, item in ipairs(INSTANCE_CVARS) do
             local cv = CVarName(item[1])
-            if cv and (saved[cv] == nil or GetCVar(cv) ~= item[2]) then missing = true end
+            if cv and (saved[cv] == nil or not Same(GetCVar(cv), Wanted(item, saved[cv]))) then missing = true end
         end
         if not missing then return end
     end
@@ -737,7 +801,8 @@ local function ApplyInstanceCVars(self)
             local cv = CVarName(item[1])
             if cv then
                 if saved[cv] == nil then saved[cv] = GetCVar(cv) end
-                if GetCVar(cv) ~= item[2] then pcall(SetCVar, cv, item[2]) end
+                local v = Wanted(item, saved[cv])
+                if not Same(GetCVar(cv), v) then pcall(SetCVar, cv, v) end
             end
         end
         g.npInstanceCVars = saved
@@ -755,16 +820,19 @@ local function ApplyInstanceCVars(self)
         end
         g.npInstanceFont = nil
     end
+    SeenNPCs(not nameOnlyOn)
 end
 
-local NPC_CVAR = { "nameplateShowFriendlyNpcs", "nameplateShowFriendlyNPCs" }
 local function ApplyWorldNPCs(self)
     if InGroupInstance() then return end
     local cv = CVarName(NPC_CVAR)
     if not cv then return end
     local g = ns.db.global
     if InCombatLockdown() then self.cvarPending = true return end
-    if nameOnlyOn then
+    if nameOnlyOn and self.db.profile.npcNames == false then
+        g.npFriendlyNpcBefore = nil
+        if GetCVar(cv) ~= "0" then pcall(SetCVar, cv, "0") end
+    elseif nameOnlyOn then
         if GetCVar(cv) ~= "1" then
             if g.npFriendlyNpcBefore == nil then g.npFriendlyNpcBefore = GetCVar(cv) end
             pcall(SetCVar, cv, "1")
@@ -773,6 +841,13 @@ local function ApplyWorldNPCs(self)
         pcall(SetCVar, cv, g.npFriendlyNpcBefore)
         g.npFriendlyNpcBefore = nil
     end
+    SeenNPCs(not nameOnlyOn)
+end
+
+local function ApplyCVars(self)
+    NoticeNPCs(self)
+    ApplyInstanceCVars(self)
+    ApplyWorldNPCs(self)
 end
 
 local function FriendlyNonPlayer(unit)
@@ -837,9 +912,33 @@ M.SetNameOnly = function(self, on)
     self.db.profile.friendlyNameOnly = on and true or false
     nameOnlyOn = self.db.profile.friendlyNameOnly
     for _, f in pairs(plates) do UpdateAll(f) end
-    ApplyInstanceCVars(self)
-    ApplyWorldNPCs(self)
+    ApplyCVars(self)
     SweepNativeNameOnly()
+end
+
+M.NpcNames = function(self)
+    if self:IsEnabled() then NoticeNPCs(self) end
+    return self.db.profile.npcNames ~= false
+end
+
+M.SetNpcNames = function(self, on)
+    self.db.profile.npcNames = on and true or false
+    if not on then ForgetNPCs() end
+    if not nameOnlyOn then return end
+    SeenNPCs()
+    ApplyCVars(self)
+end
+
+M.SetGuild = function(self, on)
+    self.db.profile.guild = on and true or false
+    guildOn = self.db.profile.guild
+    for _, f in pairs(plates) do if f.nameOnly then UpdateGuild(f) end end
+end
+
+M.SetAuraSize = function(self, v)
+    self.db.profile.auraSize = v
+    M.auraK = math.max(0.7, math.min(1.6, tonumber(v) or 1))
+    for _, p in ipairs(panels) do p.Scale(M.auraK) end
 end
 
 M.ApplyAuras = function(self)
@@ -871,6 +970,87 @@ M.SetStacking = function(self, on)
     if InCombatLockdown() then self.stackWant = on and true or false return end
     self.stackWant = nil
     pcall(C_CVar.SetCVarBitfield, STACKING, EnemyBit(), on and true or false)
+end
+
+local RECOMMENDED = {}
+for value, names in pairs({
+    ["0"] = "UnitNameOwn UnitNameNPC UnitNameFriendlySpecialNPCName UnitNameHostleNPC UnitNameInteractiveNPC UnitNameNonCombatCreatureName "
+        .. "UnitNameFriendlyPlayerName UnitNameFriendlyMinionName UnitNameFriendlyPetName UnitNameFriendlyGuardianName UnitNameFriendlyTotemName "
+        .. "UnitNameEnemyPlayerName UnitNameEnemyMinionName UnitNameEnemyPetName UnitNameEnemyGuardianName UnitNameEnemyTotemName",
+    ["1"] = "nameplateShowAll nameplateShowEnemies nameplateShowEnemyMinions nameplateShowEnemyPets nameplateShowEnemyGuardians nameplateShowEnemyTotems "
+        .. "nameplateShowEnemyMinus nameplateShowFriendlyPlayers nameplateShowFriendlyPlayerMinions nameplateShowFriendlyPlayerPets "
+        .. "nameplateShowFriendlyPlayerGuardians nameplateShowFriendlyPlayerTotems nameplateShowOnlyNameForFriendlyPlayerUnits "
+        .. "nameplateUseClassColorForFriendlyPlayerUnitNames nameplateShowFriendlyRealmName nameplateShowFriendlyNpcs nameplateShowOffscreen",
+}) do
+    for cv in names:gmatch("%S+") do RECOMMENDED[cv] = value end
+end
+
+local function Kept(cv)
+    local g = ns.db.global
+    if g.npInstanceCVars and g.npInstanceCVars[cv] ~= nil then return g.npInstanceCVars, cv end
+    if g.npFriendlyNpcBefore ~= nil and (cv == NPC_CVAR[1] or cv == NPC_CVAR[2]) then return g, "npFriendlyNpcBefore" end
+end
+
+local function ReadSetting(cv)
+    local t, k = Kept(cv)
+    if t then return t[k] end
+    local ok, v = pcall(GetCVar, cv)
+    return ok and v or nil
+end
+
+local function WriteSetting(cv, v)
+    local t, k = Kept(cv)
+    if t then t[k] = v else pcall(SetCVar, cv, v) end
+end
+
+local function StackBits()
+    local kind = Enum and Enum.NamePlateStackType
+    return { EnemyBit(), kind and kind.Friendly or 2 }
+end
+
+M.Recommended = function()
+    local g = ns.db.global
+    if g.npRecommendWant ~= nil then return g.npRecommendWant end
+    return g.npRecommended ~= nil
+end
+
+M.SetRecommended = function(_, on)
+    local g = ns.db.global
+    on = on and true or false
+    if InCombatLockdown() then g.npRecommendWant = on return end
+    g.npRecommendWant = nil
+    local saved = g.npRecommended
+    if on == (saved ~= nil) then return end
+    if on then
+        saved = { cvars = {}, stack = {} }
+        g.npRecommended = saved
+        for cv, v in pairs(RECOMMENDED) do
+            local was = ReadSetting(cv)
+            if was ~= nil then
+                saved.cvars[cv] = was
+                if was ~= v then WriteSetting(cv, v) end
+            end
+        end
+        if M.Stacking() == nil then return end
+        for i, bit in ipairs(StackBits()) do
+            local ok, was = pcall(C_CVar.GetCVarBitfield, STACKING, bit)
+            saved.stack[i] = ok and was and true or false
+            pcall(C_CVar.SetCVarBitfield, STACKING, bit, true)
+        end
+    else
+        for cv, was in pairs(saved.cvars) do
+            if ReadSetting(cv) == RECOMMENDED[cv] then WriteSetting(cv, was) end
+        end
+        for i, bit in ipairs(StackBits()) do
+            if saved.stack[i] ~= nil then pcall(C_CVar.SetCVarBitfield, STACKING, bit, saved.stack[i]) end
+        end
+        g.npRecommended = nil
+    end
+end
+
+local function LateRecommended()
+    local want = ns.db.global.npRecommendWant
+    if want ~= nil then M:SetRecommended(want) end
 end
 
 local function FirstStacking(self)
@@ -911,7 +1091,9 @@ M.OnEnable = function(self)
     end)
     if not C_NamePlate or not C_NamePlate.GetNamePlateForUnit then return end
     nameOnlyOn = self.db.profile.friendlyNameOnly ~= false
+    guildOn = self.db.profile.guild == true
     ReadSize(self)
+    self:SetAuraSize(self.db.profile.auraSize)
     self:ApplyAuras()
     spacing = SPACING[self.db.profile.spacing] or SPACING.normal
     threatOn = self.db.profile.threat ~= false
@@ -941,13 +1123,15 @@ M.OnEnable = function(self)
         ev:RegisterEvent(e)
     end
     pcall(ev.RegisterEvent, ev, "PLAYER_SOFT_INTERACT_CHANGED")
+    pcall(ev.RegisterEvent, ev, "PLAYER_GUILD_UPDATE")
     pcall(ev.RegisterEvent, ev, "INSTANCE_ENCOUNTER_ENGAGE_UNIT")
     ev:RegisterEvent("UNIT_SPELLCAST_START")
     ev:RegisterEvent("UNIT_SPELLCAST_CHANNEL_START")
     ev:SetScript("OnEvent", function(_, event, unit)
         if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
-            ApplyInstanceCVars(self); ApplyWorldNPCs(self)
+            ApplyCVars(self)
             FirstStacking(self)
+            LateRecommended()
             SweepNativeNameOnly(); C_Timer.After(1, SweepNativeNameOnly)
         elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
             if unit and unit:match("^nameplate") and WantNativeNameOnly() and FriendlyNonPlayer(unit) then
@@ -955,10 +1139,12 @@ M.OnEnable = function(self)
                 if np and np.UnitFrame then SetNativeNameOnly(np.UnitFrame, true) end
             end
         elseif event == "PLAYER_REGEN_ENABLED" then
+            for _, p in ipairs(panels) do p.Scale(M.auraK) end
             for _, f in pairs(plates) do Sides(f) end
             if self.stackWant ~= nil then self:SetStacking(self.stackWant) end
             FirstStacking(self)
-            if self.cvarPending then ApplyInstanceCVars(self); ApplyWorldNPCs(self) end
+            LateRecommended()
+            if self.cvarPending then ApplyCVars(self) end
         elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then for _, f in pairs(plates) do UpdateQuiet(f) end
         elseif event == "NAME_PLATE_UNIT_ADDED" then
             Added(unit)

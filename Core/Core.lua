@@ -221,7 +221,7 @@ local PrintHelp = function(self)
     print("  /gui allies  - friendly nameplates: /gui allies name | bar (no argument toggles)")
     print("  /gui camera  - dynamic centered camera: /gui camera on | off (no argument toggles)")
     print("  /gui bags    - open/close the bags | /gui bags scale <0.6-1.4> | /gui bags reset (position)")
-    print("  /gui test party | boss | raid | arena | loot | dialogue | off  - show made-up units to check the interface")
+    print("  /gui test party | boss | raid | arena | all | loot | dialogue | off  - show made-up units to check the interface")
     print("  /gui explorer  - Explorer Mode: on | off | show (visible until /reload) | auto")
 end
 
@@ -365,18 +365,19 @@ ns.SlashCommand = function(self, input)
             self:Print("Skin: " .. (C.SkinName(self.db.profile.skin) or C.Skins[1][2]) .. ". Use /gui skin " .. table.concat(names, "|"))
         end
     elseif cmd == "layout" then
-        if arg == "classic" or arg == "split" or arg == "corners" or arg == "plates" then
+        local names = self.Canvas.LAYOUT_NAMES
+        if names[arg] then
             self.Canvas.ChooseLayout(arg)
-            self:Print("HUD layout: " .. arg .. ". Type /reload to apply.")
+            self:Print("HUD layout: " .. names[arg] .. ". Type /reload to apply.")
         else
-            self:Print("HUD layout: " .. (self.db.profile.layout or "classic") .. ". Use /gui layout classic|split|corners|plates")
+            self:Print("HUD layout: " .. names[self.Canvas.Layout()] .. ". Use /gui layout classic|split|corners|plates|modern|legacy")
         end
     elseif cmd == "bars" then
         if arg == "paged" or arg == "stacked" or arg == "dynamic" or arg == "pad" then
-            self.db.profile.barMode = arg
+            self.Canvas.SetBar(arg)
             self:Print("Action bars: " .. arg .. ". Type /reload to apply.")
         else
-            self:Print("Action bars: " .. (self.db.profile.barMode or "paged") .. ". Use /gui bars paged|stacked|dynamic|pad")
+            self:Print("Action bars: " .. self.Canvas.BarMode() .. ". Use /gui bars paged|stacked|dynamic|pad")
         end
     elseif cmd == "mouse" then
         local foci = GetMouseFoci and GetMouseFoci() or { GetMouseFocus and GetMouseFocus() }

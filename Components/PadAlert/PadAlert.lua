@@ -15,7 +15,7 @@ local TEXT = {
 
 local function Build(self)
     local f = CreateFrame("Frame", "GonkastUIPadAlert", C.Group("PadAlertGroup", "BOTTOM", "HIGH"))
-    if C.Layout() == "classic" then BOX.y = 640 end
+    if C.Like() then BOX.y = 577 elseif C.Layout() == "classic" then BOX.y = 640 end
     C.Place(f, nil, f:GetParent(), BOX)
     f:EnableMouse(false)
     f.icon = f:CreateTexture(nil, "ARTWORK")

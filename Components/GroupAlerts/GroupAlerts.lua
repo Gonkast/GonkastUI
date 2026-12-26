@@ -153,10 +153,10 @@ local function Each(fn)
     end
 end
 
-local OWN_DROP = 100
+local OWN_DROP, OWN_LIFT = 100, 24
 local function OwnDebuffs(self)
     if not (C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor) then return end
-    local drop = OWN_DROP + C.TopDrop()
+    local drop = OWN_DROP + C.TopDrop() - (C.Layout() == "legacy" and OWN_LIFT or 0)
     C.Rebase("bossdebuffs", 0, drop)
     local g = C.Group("BossDebuffGroup", "TOP", "MEDIUM")
     local w = OWN.n * OWN.size + (OWN.n - 1) * OWN.gap

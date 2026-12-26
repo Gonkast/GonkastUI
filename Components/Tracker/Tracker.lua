@@ -876,6 +876,50 @@ local function UpdateExit(self, exit)
     MuteHeader(self, exit and b:IsShown() and b.spell == spell and exit.id or nil)
 end
 
+local FOLD_W, FOLD_H, FOLD_GAP = 178, 22, 10
+local FOLD_AT = { bosses = { 1666, -190 }, arena = { 1612, -350 } }
+M.BuildFold = function(self)
+    local site, icon = C.Site("tracker"), C.Get("tracker-icon")
+    local b = CreateFrame("Button", "GonkastUITrackerFold", self.group)
+    b:SetSize(FOLD_W, FOLD_H)
+    b.dx, b.dy = icon.x - site[2], icon.y - site[3]
+    b.text, b.sign = b:CreateFontString(nil, "OVERLAY"), b:CreateFontString(nil, "OVERLAY")
+    for side, fs in pairs({ LEFT = b.text, RIGHT = b.sign }) do
+        C.StyleText(fs, C.TEXT.head)
+        fs:SetPoint(side, b, side, 0, 0)
+    end
+    C.Paint(b.text, "title")
+    C.Paint(b.sign, "sub")
+    b.text:SetText("All Objectives")
+    b:SetScript("OnClick", function()
+        self.unfolded = not self.unfolded
+        PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+        Queue(self)
+    end)
+    b:SetScript("OnEnter", function() C.Paint(b.sign, "title") end)
+    b:SetScript("OnLeave", function() C.Paint(b.sign, "sub") end)
+    b:Hide()
+    self.fold = b
+end
+
+local function Folded(self, on)
+    local b, uf = self.fold, ns:GetModule("UnitFrames", true)
+    if not b then return false end
+    local kind, y
+    if on and uf and uf.SideFoes and not C.Moved("tracker") then kind, y = uf.SideFoes() end
+    local at = FOLD_AT[kind or ""]
+    b:SetShown(at ~= nil)
+    if not at then self.unfolded = nil end
+    if at then
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", self.group, "TOPLEFT", at[1] + b.dx, -(y + FOLD_GAP + b.dy))
+        b.sign:SetText(self.unfolded and "-" or "+")
+    end
+    self.holder:ClearAllPoints()
+    self.holder:SetPoint("TOPLEFT", self.group, "TOPLEFT", at and self.unfolded and at[2] or 0, 0)
+    return at ~= nil
+end
+
 local SHADE = { path = "Interface\\AddOns\\GonkastUI\\Media\\FX\\dialogue_shade.tga", slice = 48, x = 44, y = 40 }
 
 M.SetBackground = function(self, v)
@@ -885,11 +929,14 @@ end
 
 local function Build(self)
     local g = C.Group("TrackerGroup", "TOPLEFT")
+    C.Seat(g, "tracker")
     self.group = g
     local holder = CreateFrame("Frame", nil, g)
-    holder:SetAllPoints(g)
+    holder:SetSize(1, 1)
+    holder:SetPoint("TOPLEFT", g, "TOPLEFT", 0, 0)
     holder.canvasX, holder.canvasY = 0, 0
     self.holder = holder
+    if C.Like() then M.BuildFold(self) end
 
     local count = C.Get("tracker-focus-line-1-count")
     local right = count and (count.x + (count.w or 54)) or 320
@@ -1092,7 +1139,7 @@ local function Build(self)
         self.hot:EnableMouseWheel(true)
         self.hot:SetScript("OnMouseWheel", OnWheel)
         BuildItems(self, {
-            x = right + 8,
+            x = C.Like() and icon and icon.x - ITEM_HEAD - 8 or right + 8,
             headY = icon and (icon.y + icon.h / 2) or 60,
             rowMid = (step - 6) / 2,
         })
@@ -1104,7 +1151,8 @@ local function ZoneText(text)
     return (strupper or string.upper)(text)
 end
 
-local BELOW = { "GonkGlassFrame", "GeneralDockManager", "ChatFrame1", "GonkastUIPartyFrame1" }
+local BELOW = { "GonkGlassFrame", "GeneralDockManager", "ChatFrame1", "GonkastUIPartyFrame1",
+    "GonkastUIFocusFrame", "GonkastUITargetFrame", "GonkastUIBagRow" }
 
 local function Floor(self)
     local top, scale = self.holder:GetTop(), self.holder:GetEffectiveScale()
@@ -1237,11 +1285,14 @@ local function Update(self)
     if not focus then
         RunClocks(self, false)
         self.widgets = nil
+        Folded(self, false)
         self.holder:Hide()
         UpdateItems(self, nil, 0)
         return
     end
-    self.holder:Show()
+    local folded = Folded(self, true)
+    if folded then UpdateExit(self, nil) end
+    self.holder:SetShown(not folded or self.unfolded or false)
     self.widgets = focus.scenario
 
     local h = self.header
@@ -1420,7 +1471,7 @@ local function Update(self)
         self.hot:SetSize(L.right - L.x0, math.max(1, y + shift - 40))
     end
 
-    UpdateItems(self, slots, self.shift or 0)
+    UpdateItems(self, not (folded and self.unfolded) and slots or nil, self.shift or 0)
 end
 
 Queue = function(self)
@@ -1510,6 +1561,7 @@ local function ChooseTracker(self)
     SetBlizzardHidden(self, not useBlizzard)
     if useBlizzard then
         RunClocks(self, false)
+        Folded(self, false)
         self.holder:Hide()
         UpdateItems(self, nil, 0)
         UpdateExit(self, nil)
@@ -1538,7 +1590,8 @@ M.OnEnable = function(self)
                          "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "SCENARIO_COMPLETED", "CRITERIA_COMPLETE",
                          "SCENARIO_BONUS_VISIBILITY_UPDATE", "ACTIVE_DELVE_DATA_UPDATE", "WORLD_STATE_TIMER_START",
                          "WORLD_STATE_TIMER_STOP", "CHALLENGE_MODE_START", "CHALLENGE_MODE_COMPLETED",
-                         "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "UPDATE_UI_WIDGET" }) do
+                         "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "UPDATE_UI_WIDGET",
+                         "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "ARENA_OPPONENT_UPDATE", "ENCOUNTER_END" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     pcall(ev.RegisterUnitEvent, ev, "UNIT_QUEST_LOG_CHANGED", "player")

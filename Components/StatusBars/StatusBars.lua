@@ -120,13 +120,25 @@ end
 M.XPState, M.Progress = XPState, SetProgress
 local SWIPE = 0.9
 
-local function Update(self)
-    local btn, w = self.button, self.wheel
-    if not btn then return end
+local function State(self)
     local level, maxed, cur, max, rested = XPState()
-    btn.level:SetText(level or "")
     local rep, honor = RepState(), HonorState()
     local mode = ActiveMode(self, maxed, rep, honor)
+    if not mode then return level end
+    local c = mode == "rep" and rep.color or mode == "honor" and honor.color
+        or (rested and rested > 0) and RESTED_COLOR or XP_COLOR
+    local frac = mode == "rep" and rep.frac or mode == "honor" and honor.frac or cur / max
+    local text = mode == "rep" and rep.name or mode == "honor" and (HONOR or "Honor") .. " " .. honor.level
+        or (LEVEL or "Level") .. " " .. (level or "")
+    return level, mode, c, frac, text, mode == "xp" and math.min(1, (cur + (rested or 0)) / max) or nil
+end
+
+local function Update(self)
+    if self.UpdateLong then self:UpdateLong(State(self)) end
+    local btn, w = self.button, self.wheel
+    if not btn then return end
+    local level, mode, c, frac = State(self)
+    btn.level:SetText(level or "")
     if not mode then
         w.cd:Hide()
         self.Finish(w, 0, 1, 1, 1)
@@ -134,9 +146,6 @@ local function Update(self)
         w.value:SetTextColor(1, 1, 1)
         return
     end
-    local c = mode == "rep" and rep.color or mode == "honor" and honor.color
-        or (rested and rested > 0) and RESTED_COLOR or XP_COLOR
-    local frac = mode == "rep" and rep.frac or mode == "honor" and honor.frac or cur / max
     local r, g, b = C.FillColor(c[1], c[2], c[3])
     w.cd:SetSwipeColor(r, g, b, SWIPE)
     self.Finish(w, frac, r, g, b)
@@ -145,9 +154,9 @@ local function Update(self)
     w.value:SetTextColor(c[1] + (1 - c[1]) * 0.55, c[2] + (1 - c[2]) * 0.55, c[3] + (1 - c[3]) * 0.55)
 end
 
-local function ShowTooltip(self)
+local function ShowTooltip(self, owner)
     local level, maxed, cur, max, rested = XPState()
-    GameTooltip_SetDefaultAnchor(GameTooltip, self.button)
+    GameTooltip_SetDefaultAnchor(GameTooltip, owner or self.button)
     local t = C.Color("title")
     GameTooltip:AddLine((LEVEL or "Level") .. " " .. (level or ""), t[1], t[2], t[3])
     if maxed then
@@ -182,8 +191,9 @@ local function ShowTooltip(self)
     end
     local _, list = ActiveMode(self, maxed, rep, honor)
     if #list > 1 then
-        GameTooltip:AddLine("Right click: cycle wheel mode", 0.6, 0.6, 0.6)
+        GameTooltip:AddLine(owner and "Right click: show another bar" or "Right click: cycle wheel mode", 0.6, 0.6, 0.6)
     end
+    if owner then GameTooltip:Show() return end
     local map = ns:GetModule("Minimap", true)
     if map and map.HasDrawer and map:HasDrawer() then
         GameTooltip:AddLine("Click: addon buttons", 0.6, 0.6, 0.6)
@@ -193,6 +203,21 @@ local function ShowTooltip(self)
     end
     GameTooltip:Show()
 end
+
+local function NextMode(self)
+    local _, maxed = XPState()
+    local mode, list = ActiveMode(self, maxed, RepState(), HonorState())
+    if #list < 2 then return false end
+    local idx = 1
+    for i, m in ipairs(list) do if m == mode then idx = i break end end
+    local nextMode = list[idx % #list + 1]
+    self.db.profile.wheelMode = nextMode
+    self.db.profile.preferXP = nextMode == "xp"
+    Update(self)
+    return true
+end
+
+M.ShowTooltip, M.NextMode = ShowTooltip, NextMode
 
 local function ShowPage(self, page)
     if page.key == "level" then return ShowTooltip(self) end
@@ -260,6 +285,7 @@ local function BuildWheel(self)
     local me, map, ring = C.Get("minimap-medallion"), C.Get("minimap-map"), C.Get("minimap-ring")
     if not (me and map) then return end
     local g = C.Group("XPWheelGroup", "BOTTOMRIGHT", "MEDIUM")
+    C.Seat(g, "minimap")
 
     local btn = CreateFrame("Frame", "GonkastUIXPButton", g)
     C.Place(btn, nil, g, me)
@@ -327,11 +353,12 @@ local function BuildWheel(self)
     w.value:SetPoint("CENTER", w, "CENTER", 0, 0)
     self.wheel = w
 
-    local over = false
+    local over, plain = false, C.Like() ~= nil
     local minimap = ns:GetModule("Minimap", true)
     if minimap and minimap:IsEnabled() and minimap.BuildDial then
         self.dial = minimap:BuildDial(btn, btn.level, function(page)
             if not over then return end
+            if plain and page.key == "level" then return GameTooltip:Hide() end
             FadeTo(w, page.key == "level" and 1 or 0)
             Update(self)
             ShowPage(self, page)
@@ -343,6 +370,7 @@ local function BuildWheel(self)
         over = true
         local page = self.dial and self.dial.Page()
         if page and page.key ~= "level" then return ShowPage(self, page) end
+        if plain then return end
         FadeTo(w, 1)
         Update(self)
         ShowTooltip(self)
@@ -359,16 +387,7 @@ local function BuildWheel(self)
             if map and map.ToggleDrawer then map:ToggleDrawer() end
             return
         end
-        local _, maxed = XPState()
-        local mode, list = ActiveMode(self, maxed, RepState(), HonorState())
-        if #list < 2 then return end
-        local idx = 1
-        for i, m in ipairs(list) do if m == mode then idx = i break end end
-        local nextMode = list[idx % #list + 1]
-        self.db.profile.wheelMode = nextMode
-        self.db.profile.preferXP = nextMode == "xp"
-        Update(self)
-        ShowTooltip(self)
+        if NextMode(self) and not plain then ShowTooltip(self) end
     end)
     btn:SetScript("OnLeave", function()
         over = false
@@ -376,15 +395,18 @@ local function BuildWheel(self)
         FadeTo(w, 0)
         GameTooltip:Hide()
     end)
+    if self.dial and self.dial.Feel then self.dial.Feel() end
 
-    if ns.Pad and ns.Pad.OnMenu then
+    if ns.Pad and ns.Pad.OnMenu and not plain then
         ns.Pad.OnMenu(function(open)
             if over then return end
             if open then Update(self) end
             FadeTo(w, open and 1 or 0)
         end)
     end
+end
 
+local function Watch(self)
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_EXHAUSTION",
         "ENABLE_XP_GAIN", "DISABLE_XP_GAIN", "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED",
@@ -402,6 +424,11 @@ M.OnEnable = function(self)
         Quarantine(_G.SecondaryStatusTrackingBarContainer)
     end
     if self.db.profile.xpWheel and not self.button then BuildWheel(self) end
+    if C.Like() and self.BuildLong and not self.long then self:BuildLong() end
+    if (self.button or self.long) and not self.watching then
+        self.watching = true
+        Watch(self)
+    end
 end
 
 M.Refresh = function(self)

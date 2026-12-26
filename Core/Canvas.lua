@@ -183,13 +183,33 @@ end
 C.Layout = function()
     local p = ns.db and ns.db.profile
     local l = p and p.layout
-    return (l == "split" or l == "corners" or l == "plates") and l or "classic"
+    return C.LAYOUT_NAMES[l] and l or "classic"
 end
-C.BarMode = function()
+local LIKE = { modern = "modern", legacy = "legacy" }
+C.Like = function() return LIKE[C.Layout()] end
+local LAYOUT_BAR = { classic = "paged", split = "paged", corners = "paged", plates = "paged", modern = "stacked", legacy = "stacked" }
+C.BarChoice = function(layout)
     local p = ns.db and ns.db.profile
     local m = p and p.barMode
+    layout = layout or C.Layout()
+    if m ~= "pad" and p and (p.layoutBars or layout ~= C.Layout()) then
+        m = p.layoutBars and p.layoutBars[layout] or LAYOUT_BAR[layout]
+    end
     return (m == "stacked" or m == "dynamic" or m == "pad") and m or "paged"
 end
+local function KeepBar(p)
+    if p.layoutBars then return end
+    local m = C.BarChoice()
+    p.layoutBars = { [C.Layout()] = m ~= "pad" and m or nil }
+end
+C.SetBar = function(m)
+    local p = ns.db.profile
+    KeepBar(p)
+    p.barMode = m
+    if m ~= "pad" then p.layoutBars[C.Layout()] = m end
+end
+C.BarFor = function(layout, m) return LIKE[layout] and m ~= "pad" and "stacked" or m end
+C.BarMode = function() return C.BarFor(C.Layout(), C.BarChoice()) end
 
 C.Texture = function(key, skin)
     local tex = skin and ns.GetConfig("Textures", skin) or Textures()
@@ -438,12 +458,12 @@ C.PIECES = {
     player = { groups = { "PlayerGroup", "PlayerAurasGroup" } },
     target = { groups = { "TargetGroup", "CornerTargetGroup", "TargetAurasGroup" }, with = { split = "player" } },
     playercast = { groups = { "PlayerCastGroup" }, with = { classic = "player", split = "player", corners = "player" } },
-    targetcast = { groups = { "TargetCastGroup" }, with = { classic = "target", split = "target", corners = "target" } },
+    targetcast = { groups = { "TargetCastGroup" }, with = { classic = "target", split = "target", corners = "target", modern = "target", legacy = "target" } },
     reserve = { groups = { "TargetReserveGroup" } },
     focus = { groups = { "FocusGroup" }, with = { classic = "target", split = "player", corners = "player" } },
     tot = { groups = { "TotGroup" }, with = "target" },
     bars = { groups = { "ActionBarGroup" } },
-    pet = { groups = { "PetGroup" }, with = "bars" },
+    pet = { groups = { "PetGroup" }, with = { classic = "bars", split = "bars", corners = "bars", plates = "bars", modern = "player", legacy = "player" } },
     extra = { groups = { "ExtraAbilityGroup" } },
     dismount = { groups = { "DismountGroup" } },
     bossdebuffs = { groups = { "BossDebuffGroup" } },
@@ -454,6 +474,12 @@ C.PIECES = {
     bossbar = { groups = { "BossBarGroup" } },
     tracker = { groups = { "TrackerGroup" } },
     minimap = { groups = { "MinimapGroup", "XPWheelGroup", "MicroMenuGroup", "HousingGroup" } },
+    menu = { groups = { "MenuRowGroup" } },
+    sidebar = { groups = { "SideBarGroup" } },
+    xpbar = { groups = { "XPBarGroup" } },
+    timeline = { groups = { "BossTimelineGroup" } },
+    warnings = { groups = { "BossWarningGroup" } },
+    meter = { groups = { "DamageMeterGroup" } },
     buffs = { groups = { "AurasGroup" } },
     tooltip = { groups = { "TooltipGroup" } },
     mirror = { groups = { "MirrorGroup" } },
@@ -488,7 +514,12 @@ C.PieceParent = function(key)
     if type(w) == "table" then return w[liveLayout or C.Layout()] end
     return w
 end
+local FIXED = { player = true, target = true, reserve = true, tot = true }
+local FREE = { corners = true, modern = true, legacy = true }
+C.Fixed = function(key) return FIXED[key] and not FREE[liveLayout or C.Layout()] or false end
+C.FreeLayout = function(name) return FREE[name or C.Layout()] or false end
 C.Move = function(key)
+    if C.Fixed(key) then return 0, 0 end
     local m = Moves()
     m = m and m[key]
     return m and tonumber(m[1]) or 0, m and tonumber(m[2]) or 0
@@ -599,7 +630,8 @@ C.OnPieceSize = function(key, fn)
     fn(Size(key))
 end
 
-C.LAYOUT_NAMES = { classic = "Classic", split = "Split", corners = "Corners", plates = "Nameplates" }
+C.LAYOUT_NAMES = { classic = "Classic", split = "Split", corners = "Corners", plates = "Nameplates",
+    modern = "Blizzard Modern", legacy = "Blizzard Classic" }
 
 local movesPending
 C.ApplyMoves = function()
@@ -611,7 +643,7 @@ end
 C.MovesAfterCombat = function() if movesPending then C.ApplyMoves() end end
 C.OnRescale(C.ApplyMoves)
 C.SetMove = function(key, x, y)
-    local m = Moves(true)
+    local m = not C.Fixed(key) and Moves(true)
     if not m then return end
     m[key] = (x ~= 0 or y ~= 0) and { x, y } or nil
     C.ApplyMoves()
@@ -638,6 +670,7 @@ C.SetPieceSize = function(key, k, cx, cy)
 end
 C.ChooseLayout = function(name)
     local p = ns.db.profile
+    KeepBar(p)
     p.layout = name
     if p.sizes then p.sizes[name] = nil end
     if name == liveLayout then C.ApplyMoves() end
@@ -663,7 +696,7 @@ C.Rebase = function(key, dx, dy)
     local at = m and m[key]
     if at then at[1], at[2] = (tonumber(at[1]) or 0) - dx, (tonumber(at[2]) or 0) - dy end
 end
-local TOP_DROP = { classic = 56, plates = 56 }
+local TOP_DROP = { classic = 56, plates = 56, legacy = 72 }
 C.TopDrop = function() return TOP_DROP[C.Layout()] or 0 end
 C.Group = function(name, anchor, strata)
     local d = Data()
@@ -716,6 +749,68 @@ C.Shift = function(g, dx, dy, anchor)
     g:ClearAllPoints()
     g:SetPoint(point, rel, relPoint, ox + (dx or 0), oy - (dy or 0))
     if g.piece then ApplyMove(g) end
+end
+
+local HUB, UNIT_K = { 960, 846 }, 0.85
+local SITES = {
+    modern = {
+        player = { "BOTTOM", 364, 776, HUB, UNIT_K },
+        target = { "BOTTOM", 1556, 776, HUB, UNIT_K },
+        targetcast = { "BOTTOM", 1416, 690, "target-cast", 1, true },
+        pet = { "BOTTOM", 470, 836, "pet-health-frame" },
+        tot = { "BOTTOM", 1300, 842, "tot-health-frame" },
+        focus = { "BOTTOM", 1650, 760, "focus-health-frame" },
+        party = { "TOPLEFT", 24, 150, { 48, 680 } },
+    },
+    legacy = {
+        player = { "TOPLEFT", 84, 92, HUB, UNIT_K },
+        target = { "TOPLEFT", 690, 92, HUB, UNIT_K },
+        targetcast = { "TOPLEFT", 553, 294, "target-cast", 1, true },
+        pet = { "TOPLEFT", 180, 152, "pet-health-frame" },
+        tot = { "TOPLEFT", 446, 162, "tot-health-frame" },
+        focus = { "TOPLEFT", 446, 346, "focus-health-frame" },
+        party = { "TOPLEFT", 24, 222, { 48, 680 } },
+    },
+    both = {
+        playercast = { "BOTTOM", 960, 806, "player-cast", 1, true },
+        buffs = { "TOPRIGHT", -262, -24, { 0, 0 } },
+        minimap = { "TOPRIGHT", 0, -660, { 0, 0 } },
+        tracker = { "TOPRIGHT", 1530, 400, "tracker-icon" },
+        bosses = { "TOPRIGHT", 1664, 400, "boss-1-health" },
+        arena = { "TOPRIGHT", 1610, 408, { 1325, 290 } },
+        tooltip = { "BOTTOMRIGHT", 1858, 980, { 1872, 690 } },
+    },
+}
+C.Site = function(key)
+    local all = SITES[C.Layout()]
+    return all and (all[key] or SITES.both[key]) or nil
+end
+C.SiteBox = function(key, e)
+    local s = C.Site(key)
+    if not (s and e) then return e end
+    local from, k = s[4], s[5] or 1
+    if type(from) == "string" then
+        local f = C.Get(from)
+        if not f then return e end
+        from = s[6] and { f.x + f.w / 2, f.y + f.h / 2 } or { f.x, f.y }
+    end
+    return { x = s[2] + (e.x - from[1]) * k, y = s[3] + (e.y - from[2]) * k, w = (e.w or 0) * k, h = (e.h or 0) * k }, s[1], k
+end
+C.SiteScale = function(key) return (C.Site(key) or {})[5] or 1 end
+C.Seat = function(g, key)
+    local s = C.Site(key)
+    if not s then return false end
+    local origin, anchor, k = C.SiteBox(key, { x = 0, y = 0 })
+    if not anchor then return false end
+    local d = Data()
+    local v = anchor:match("^TOP") and "TOP" or anchor:match("^BOTTOM") and "BOTTOM" or "CENTER"
+    local h = anchor:match("LEFT$") and "LEFT" or anchor:match("RIGHT$") and "RIGHT" or "CENTER"
+    C.Recast(g, function()
+        g:SetScale(k)
+        g:ClearAllPoints()
+        g:SetPoint("TOPLEFT", C.Root(), anchor, (origin.x - AX[h] * d.width) / k, (AY[v] * d.height - origin.y) / k)
+    end)
+    return true
 end
 
 C.Place = function(region, name, parent, e)
@@ -916,6 +1011,31 @@ C.Shadow = function(owner, region, key, alpha, skin)
     local small = math.max(region:GetWidth(), region:GetHeight()) < 26
     tex.strength = alpha or (small and 0.7 or 1)
     tex:SetAlpha(tex.strength * C.ShadowAlpha())
+    return tex
+end
+
+C.BarShadow = function(owner, bar)
+    local g = C.ShadowSize()
+    local cast = CreateFrame("Frame", nil, owner)
+    cast:SetFrameLevel(math.max(0, bar:GetFrameLevel() - 1))
+    cast:SetPoint("TOPLEFT", bar, "TOPLEFT", 4 - g, g - 4 - g * 0.5)
+    cast:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", g - 4, 4 - g - g * 0.5)
+    local tex = C.Long(cast, cast, "xp_track", "shadow_outer", "BACKGROUND", -8)
+    if tex then tex:SetAlpha(C.ShadowAlpha()) end
+    return tex
+end
+
+C.BarShade = function(owner, bar, strength)
+    local art = (ns.GetConfig("OptionsArt") or {}).xp_track
+    if not (art and art.inner_shadow and C.InnerShadowOn()) then return end
+    local base, e = art.base, art.inner_shadow
+    local k = bar:GetHeight() / e.h
+    local tw, th = base.w / (base.r - base.l) * k, base.h / (base.b - base.t) * k
+    local ghost = CreateFrame("Frame", nil, owner)
+    ghost:SetPoint("TOPLEFT", bar, "TOPLEFT", (base.l - e.l) * tw, (e.t - base.t) * th)
+    ghost:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", (base.r - e.r) * tw, (e.b - base.b) * th)
+    local tex = C.Long(owner, ghost, "xp_track", "inner_shadow", "ARTWORK", 0)
+    if tex then tex:SetAlpha((strength or 1) * C.ShadowAlpha()) end
     return tex
 end
 

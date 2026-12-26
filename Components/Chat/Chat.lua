@@ -29,6 +29,16 @@ local CORNERS = {
     frameWidth = 450,
     frameHeight = 156,
 }
+local LIKE = { x = 24, y = 24, w = 440, h = 146, leastW = 340, leastH = 100 }
+local function Under()
+    local s = C.Root():GetScale()
+    local function Px(v, least) return math.floor(math.max(least or 0, v * s) + 0.5) end
+    return {
+        positionAnchor = { point = "BOTTOMLEFT", xOfs = Px(LIKE.x), yOfs = Px(LIKE.y) },
+        frameWidth = Px(LIKE.w, LIKE.leastW),
+        frameHeight = Px(LIKE.h, LIKE.leastH),
+    }
+end
 local PLATES_GAP, CORNERS_X, TABS_H = 22, 264, 35
 local AURA_LINE, AURA_ROOM, RAID_FLOOR = 5, 8, 70
 local OWNER_GLOBAL = { whispersInTabs = true }
@@ -148,7 +158,7 @@ local function Align(self)
     Constants.TabInset = math.max(0, Constants.CHAT_TEXT_X - (Core.db.profile.tabPadding or PAD) - INK)
     gemAxis = Constants.CHAT_TEXT_X - LABEL_X - axis
     local at, p = Core.db.profile.positionAnchor, self.db.profile
-    if (p.chatLayout or C.Layout()) ~= "corners" and (at.point or ""):find("LEFT")
+    if (p.chatLayout or C.Layout()) ~= "corners" and not C.Like() and (at.point or ""):find("LEFT")
         and (not p.alignedX or math.abs(p.alignedX - at.xOfs) < 1) then
         at.xOfs = label.x * s - LABEL_X
         p.alignedX = at.xOfs
@@ -390,7 +400,7 @@ M.PostInitialize = function(self)
     end
     for k, v in pairs(MINIMAL) do Core.defaults.profile[k] = v end
     for k, v in pairs(OWNER_DEFAULTS) do Core.defaults.profile[k] = v end
-    local own = C.Layout() == "corners" and CORNERS or C.Layout() == "plates" and PLATES or CORNER
+    local own = C.Like() and Under() or C.Layout() == "corners" and CORNERS or C.Layout() == "plates" and PLATES or CORNER
     for k, v in pairs(own) do Core.defaults.profile[k] = v end
     self.db.RegisterCallback(self, "OnDatabaseShutdown", function() Remember(self) end)
     Core.defaults.global = Core.defaults.global or {}

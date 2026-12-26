@@ -5,21 +5,15 @@ local C = ns.Canvas
 local Kit = M.Kit
 local Text = Kit.Text
 
-local W, H, PAD = 1120, 660, 40
+local W, H, PAD = 1120, 720, 40
 local MAP = 680 / Kit.MAP_W
 local SIDE_X, SIDE_W = 752, 328
 local ROW = 36
 
-local LAYOUTS = {
-    { "classic", "Classic", "You at the bottom, your target at the top.",
-        "The original GonkastUI design. A good first choice." },
-    { "split", "Split", "One frame for both: you on the left half, your target on the right.",
-        "Compare both health bars without moving your eyes." },
-    { "corners", "Corners", "You at the bottom left, your target at the top right.",
-        "The center stays clear, with an over-the-shoulder camera." },
-    { "plates", "Nameplates", "Your frame stays by your character, your target's by its nameplate.",
-        "For action play: shoulder camera and a honeycomb bar you can turn off." },
-}
+local THUMB_W, THUMB_H, THUMB_X = 326, 183, 352
+local SKIN_W, SKIN_X = 165, 175
+local SKIN_NAMES = { walnut = "Walnut", iron = "Iron", dwarf = "Dwarf", rexxar = "Rexxar", hunter = "Hunter", winter = "Winter" }
+
 local BARS = {
     { "paged", "Paged", "8 buttons. Alt + mouse wheel turns the page.",
         "One small bar, with your other spells one turn away." },
@@ -33,11 +27,17 @@ local CASTS = {
         "You can move it with /gui edit." },
     { "health", "Fill the health bar", "The cast fills the health bar itself, yours and your target's.",
         "Fewer bars on screen. The spell and its time take the place of the name and health." },
-    { "off", "The game's own", "GonkastUI leaves casts to the game's bar.",
+    { "off", "The game's own bar", "GonkastUI leaves casts to the game.",
         "Pick it too if you use another cast bar addon." },
 }
 local PAD_BAR = { "pad", "Controller", "The same 8 buttons as Paged, played with your controller.",
     "Each button shows the controller button that casts it." }
+local TRAVEL = {
+    { "always", "Always there", "The interface stays on screen all the time.", "You can hide it later: /gui, Explorer & camera." },
+    { "hide", "Hide it", "The interface hides while you travel.", "It comes back in combat and with a target. Choose what hides in /gui." },
+}
+local SHORT = { bar = "Own bar", health = "Health bar", off = "Game's", pad = "Pad" }
+local COMB = { "comb", "ActionBars", "Honeycomb bar", "Your buttons in a honeycomb, only in this layout.", "Off: the buttons go in a straight row." }
 
 local FEATURES = {
     { "frames", "UnitFrames", "Unit frames", "You, your target, your group and bosses.",
@@ -45,14 +45,14 @@ local FEATURES = {
     { "plates", "NamePlates", "Nameplates", "The health bars over enemies in the world.",
         "Steps aside by itself if you use Plater, Platynator or Kui Nameplates." },
     { "cast", "CastBar", "Cast bars", "Your casts and your target's.",
-        "Choose how they look in the Cast bar step." },
+        "Choose how they look in Fine-tune." },
     { "bars", "ActionBars", "Action bars", "Your spells, with pages, keys and controller buttons.",
         "Steps aside by itself if you use Bartender4 or Dominos." },
     { "auras", "Auras", "Buffs and debuffs", "What is on you and on your target, and how long it lasts.",
         "Each skin has its own frame for them." },
     { "map", "Minimap", "Minimap", "The round map, with your skin's frame.",
         "Steps aside by itself if you use SexyMap or BasicMinimap." },
-    { "micro", "MicroMenu", "Menu buttons", "Character, talents, quests and more, in a ring around the map.",
+    { "micro", "MicroMenu", "Menu buttons", "Character, talents, quests, map and more.",
         "Always one click away." },
     { "quests", "Tracker", "Quest tracker", "Your quests, with a seal when one is ready to turn in.",
         "Campaign, daily and world quests have their own color." },
@@ -81,15 +81,6 @@ local function MouseHold()
     local m = ns:GetModule("ActionBars", true)
     return not (m and m.db) or m.db.profile.mouseHold ~= false
 end
-
-local LIMITS = {
-    { "In combat, those two frames take no clicks", function()
-        return ActionCombat() and "Action Combat Mode uses Alt + right-click for itself."
-            or "Alt + right-click: your target's menu, or yours."
-    end },
-    { "The action bar stays at the bottom", "The game doesn't let buttons move in combat." },
-    { "Far or hidden targets use a fixed frame", "Also allies in dungeons: their nameplates are locked." },
-}
 
 local RADIAL_KEY = "GONKASTUI_RADIAL"
 local CONTROLS = {
@@ -142,8 +133,9 @@ local CONTROLS = {
         return Bound("GONKASTUI_PEEK") or "No key yet", "Explorer Mode hides the interface. Hold this key to see it.",
             "Set it in the game's Options > Keybindings > AddOns."
     end },
-    { "all", "Move the pieces", function()
-        return "/gui edit", "Drag each piece where you want it, resize it with the mouse wheel. Right-click puts it back.", "/gui edit reset puts them all back."
+    { "all", "Edit Mode", function(w)
+        return "/gui edit", "Drag each piece where you want it, resize it with the mouse wheel. Right-click puts it back.",
+            C.FreeLayout(w.layout) and "/gui edit reset puts them all back." or "Your frame and your target's stay in place. /gui edit reset puts all back."
     end },
     { "all", "Options", function()
         return Bound("GONKASTUI_OPTIONS") or "/gui", "Everything you chose here, and much more.", "/gui welcome opens this window again."
@@ -190,9 +182,9 @@ local PAD_CONTROLS = {
         return Keys("PADFORWARD", "PADDRIGHT"), "Everything you chose here, and much more.", "/gui welcome opens this window again."
     end },
 }
-local TITLES = { "Where do you want your frames?", "How do you want your action bar?", "How do you want to see casts?", "Turn off what you don't need", "How to use it" }
-local STEPS = { "Layout", "Action bar", "Cast bar", "Features", "Controls" }
-local CASTING, CHOOSING, LAST = 3, 4, 5
+local STEPS = { "Your look", "Fine-tune", "Ready" }
+local LOOK, TUNE, LAST = 1, 2, 3
+local REMEMBER, WITH_PAD = { 1, 2, 3, 7, 8, 10 }, { 1, 2, 3, 4, 5, 6, 7, 8, 10 }
 local MARKS = {
     ["Your frame"] = { "frames", "You" }, ["Your target"] = { "frames", "Your target" },
     ["You and your target"] = { "frames", "You and your target" }, ["Group"] = { "frames", "Your group" },
@@ -204,12 +196,16 @@ local CAST_AT = {
     split = { { -157, 221 }, { 157, 710 } },
     corners = { { -655, 82 }, { 673, 67 } },
     plates = { { 10, 68 }, { 220, 188 } },
+    modern = { { 0, 101 }, { 456, 475 } },
+    legacy = { { 0, 101 }, { -407, 79 } },
 }
 local SWEEP_AT = {
     classic = { { "player-health-left", 0, 0, 1 }, { "player-health-right", 0, 0, 1 }, { "target-health", 0, 0, 2 } },
     split = { { "player-health-left", 0, 0, 1 }, { "player-health-right", 0, 0, 2 } },
     corners = { { "player-health-right", -765, 82, 1 }, { "player-health-left", 838, -676, 2 } },
     plates = { { "player-health-right", -110, -190, 1 }, { "player-health-left", 340, -560, 2 } },
+    modern = { { "player-health-right", -596, -70, 1 }, { "player-health-left", 596, -70, 2 } },
+    legacy = { { "player-health-right", -876, -754, 1 }, { "player-health-left", -225, -754, 2 } },
 }
 local CASTERS = { "Your cast", "Your target's cast" }
 
@@ -290,22 +286,54 @@ local function DrawRest(root, layout, parts, marks)
     end
     for i, b in pairs(boxes) do marks[#marks + 1] = { "sweep", CASTERS[i], b[1], b[2], b[3] - b[1], b[4] - b[2] } end
 
-    local left = layout == "corners"
-    area = Part("auras", left and 276 or 1642, left and 784 or 40, left and 246 or 238, left and 60 or 136)
-    for i = 1, 5 do Picture(area, "skin/hex_frame", left and 284 + (i - 1) * 46 or 1650 + (i - 1) * 46, left and 792 or 48, 38, 43, i) end
+    local left, like = layout == "corners", layout == "modern" or layout == "legacy"
+    local ax, ay = like and -262 or 0, like and -24 or 0
+    area = Part("auras", left and 276 or 1642 + ax, left and 784 or 40 + ay, left and 246 or 238, left and 60 or 136)
+    for i = 1, 5 do Picture(area, "skin/hex_frame", left and 284 + (i - 1) * 46 or 1650 + ax + (i - 1) * 46, left and 792 or 48 + ay, 38, 43, i) end
     if not left then
-        for i = 1, 2 do Picture(area, "skin/hex_frame", 1788 + (i - 1) * 46, 122, 38, 43, i + 1) end
+        for i = 1, 2 do Picture(area, "skin/hex_frame", 1788 + ax + (i - 1) * 46, 122 + ay, 38, 43, i + 1) end
     end
 
-    area = Part("micro", 1598, 700, 190, 246)
+    area = like and Part("micro", 1582, 984, 312, 82) or Part("micro", 1598, 700, 190, 246)
+    if like then Kit.DrawSlots(area, skin, 1694, 992, 34, 38, 5, 4) end
+    local at = 0
     for name, e in pairs(el) do
-        if name:find("^micro%-") and e.tex then Kit.SkinPiece(area, skin, e.tex, e.x * k, e.y * k, e.w * k, e.h * k, 7) end
+        if like and name:find("^micro%-") and e.tex then
+            if at < 11 then Kit.SkinPiece(area, skin, e.tex, (1590 + at * 27) * k, 1034 * k, 24 * k, 24 * k, 7) end
+            at = at + 1
+        elseif name:find("^micro%-") and e.tex then Kit.SkinPiece(area, skin, e.tex, e.x * k, e.y * k, e.w * k, e.h * k, 7) end
     end
 
     local cx, cy = left and 260 or 40, left and 610 or 912
     area = Part("chat", cx - 10, cy - 12, 330, 138)
     for i, c in ipairs({ { 230, 0.4, 0.85, 0.4 }, { 290, 0.6, 0.67, 1 }, { 200, 0.5, 0.85, 0.5 }, { 270, 0.9, 0.75, 0.7 }, { 220, 1, 0.6, 0.9 } }) do
         Line(area, cx, cy + (i - 1) * 24, c[1], { c[2], c[3], c[4] })
+    end
+
+    local meter, timers = ns:GetModule("DamageMeter", true), ns:GetModule("BossTimeline", true)
+    if meter and meter.Spot then
+        local b = meter.Spot(layout)
+        area = Part("meter", b.x - 8, b.y - 8, b.w + 16, b.h + 16)
+        Line(area, b.x, b.y + 6, 96, { 0.95, 0.78, 0.4 })
+        for i, c in ipairs({ { 1, 0.53, 0.53, 0.93 }, { 0.86, 0.67, 0.83, 0.45 }, { 0.7, 0.78, 0.61, 0.43 }, { 0.42, 1, 0.49, 0.04 }, { 0.12, 1, 1, 1 } }) do
+            local y = b.y + 46 + (i - 1) * 30
+            Line(area, b.x, y, 70, { 0.9, 0.85, 0.75 })
+            Line(area, b.x + b.w - 46, y, 46, { 0.9, 0.85, 0.75 })
+            Line(area, b.x, y + 14, b.w * c[1], { c[2], c[3], c[4] })
+        end
+    end
+    if timers and timers.Spot then
+        local b = timers.Spot(layout)
+        area = Part("timers", b.x - 8, b.y - 8, b.w + 16, b.h + 16)
+        local line = area:CreateTexture(nil, "ARTWORK", nil, 0)
+        line:SetSize(4 * k, b.h * k)
+        line:SetPoint("TOPLEFT", area, "TOPLEFT", (b.x + 15) * k, -b.y * k)
+        line:SetColorTexture(0.85, 0.65, 0.35, 0.7)
+        for i, at in ipairs({ 0.1, 0.42, 0.8 }) do
+            local y = b.y + b.h * at
+            Kit.DrawSlots(area, skin, b.x - 3, y, 40, 40, 1, i)
+            Line(area, b.x + 50, y + 15, i == 1 and 104 or 80, { 0.95, 0.85, 0.65 })
+        end
     end
 
     area = Part("bags", 1338, 410, 500, 540)
@@ -358,7 +386,12 @@ local function Mark(parent, z)
         fs:SetPoint("CENTER")
         fs:SetText(z[2])
         f.label:SetSize(math.ceil(fs:GetStringWidth()) + 16, 22)
-        if y < 40 then f.label:SetPoint("TOP", f, "BOTTOM", 0, -2) else f.label:SetPoint("BOTTOM", f, "TOP", 0, 2) end
+        local side = x + (f:GetWidth() - f.label:GetWidth()) / 2 < 1 and "LEFT" or ""
+        if y < 40 or z.below then
+            f.label:SetPoint("TOP" .. side, f, "BOTTOM" .. side, 0, -2)
+        else
+            f.label:SetPoint("BOTTOM" .. side, f, "TOP" .. side, 0, 2)
+        end
     end
     f.part = z[1]
     return f
@@ -381,7 +414,8 @@ local function Saved(def)
 end
 
 local function Changes(w)
-    if w.layout ~= w.was.layout or w.bar ~= w.was.bar or w.comb ~= w.was.comb or w.cast ~= w.was.style then return true end
+    for key, on in pairs(w.extra) do if on ~= w.was.extra[key] then return true end end
+    if w.skin ~= w.was.skin or w.layout ~= w.was.layout or w.raw ~= w.was.raw or w.comb ~= w.was.comb or w.cast ~= w.was.style then return true end
     for _, d in ipairs(FEATURES) do if w.on[d[1]] ~= w.was[d[1]] then return true end end
     return false
 end
@@ -400,7 +434,9 @@ local function Scene(w)
         local list = {}
         for _, z in ipairs(Kit.DrawMap(art, w.layout, w.bar, s.parts)) do
             local def = MARKS[z[3]]
-            if def then list[#list + 1] = { def[1], def[2], z[4], z[5], z[6], z[7] } end
+            if def then
+                list[#list + 1] = { def[1], def[2], z[4], z[5], z[6], z[7], below = w.layout == "legacy" and z[3] == "Group" }
+            end
         end
         DrawRest(art, w.layout, s.parts, list)
         local over = CreateFrame("Frame", nil, s)
@@ -414,98 +450,202 @@ local function Scene(w)
     return s
 end
 
-local function Refresh(w)
-    local list = w.step == 1 and LAYOUTS or w.step == 2 and w.bars or CASTS
-    local pick = w.step == 1 and w.layout or w.step == 2 and w.bar or w.on.cast and w.cast or "off"
+local function BarList(w)
+    return C.BarFor(w.layout, "paged") == "stacked" and { BARS[3], w.bars[4] } or w.bars
+end
+
+local function Find(list, key)
+    for _, it in ipairs(list) do if it[1] == key then return it end end
+    return list[1]
+end
+
+local function Say(w, it, part, fade)
+    w.say = { it = it, part = part, fade = fade }
+end
+
+local function Tell(w, name, desc, why)
+    w.name:SetText(name)
+    w.desc:SetText(desc)
+    w.why:SetText(why)
+end
+
+local function Choices(w, row, list, pick)
+    local gap, n = 8, #list
+    local wide = (SIDE_W - gap * (n - 1)) / n
+    for i, b in ipairs(row) do
+        local it = list[i]
+        b:SetShown(it ~= nil)
+        b.it = it
+        if it then
+            b:SetWidth(wide)
+            b:SetPoint("TOPLEFT", row.box, "TOPLEFT", (i - 1) * (wide + gap), 0)
+            b.on(it[1] == pick)
+            b.text:SetText(SHORT[it[1]] or it[2])
+            C.Paint(b.text, it[1] == pick and "title" or "text")
+        end
+    end
+end
+
+local function RefreshLook(w)
+    for _, c in ipairs(w.cards) do
+        local on = c.v == w.layout
+        Kit.ShowScene(c.button, c.v, THUMB_W, THUMB_H, 10.5)
+        c.halo:SetShown(on)
+        C.Paint(c.name, on and "title" or "text")
+    end
+    for key, c in pairs(w.skins) do
+        c.halo:SetShown(key == w.skin)
+        C.Paint(c.name, key == w.skin and "title" or "text")
+    end
+end
+
+local function RefreshTune(w)
+    Choices(w, w.barRow, BarList(w), w.bar)
+    Choices(w, w.castRow, CASTS, w.on.cast and w.cast or "off")
+    Choices(w, w.travelRow, TRAVEL, w.on.explorer and "hide" or "always")
+    local at = 0
+    for _, r in ipairs(w.extras) do
+        local comb = r.def == COMB
+        local fits = not comb or w.layout == "plates" and w.bar ~= "stacked"
+        r:SetShown(fits)
+        if fits then
+            local on = w.extra[r.def[1]]
+            if comb then on = w.comb end
+            r:SetPoint("TOPLEFT", w.tune, "TOPLEFT", SIDE_X, -324 - at * ROW)
+            at = at + 1
+            local cur = w.say and w.say.it == r.def
+            r.back:SetShown(cur and true or false)
+            r.switch.Set(on)
+            C.Paint(r.text, cur and "title" or on and "text" or "muted")
+        end
+    end
+    w.partsOpen:SetPoint("TOPLEFT", w.tune, "TOPLEFT", SIDE_X, -338 - at * ROW)
+    local it = w.say.it
+    Tell(w, it[3] and it[5] and it[3] or it[2], it[5] and it[4] or it[3], it[5] or it[4])
+end
+
+local function RefreshParts(w)
+    for i, r in ipairs(w.rows) do
+        local on = w.on[FEATURES[i][1]]
+        r.back:SetShown(i == w.feature)
+        r.switch.Set(on)
+        C.Paint(r.text, i == w.feature and "title" or on and "text" or "muted")
+    end
+    local def = FEATURES[w.feature]
+    local key = def[1]
+    Tell(w, def[3], def[4], not w.on[key] and (def[6] or "Off: the game shows its own.")
+        or w.blocked[key] and ("Not running while " .. w.blocked[key] .. " is on.") or def[5])
+end
+
+local function RefreshReady(w)
+    local native = Native()
+    local list = native and WITH_PAD or REMEMBER
+    if w.control == 0 then
+        Tell(w, "That's it", "Try it on your own screen before you play.", w.layout == "plates"
+            and "In this layout your frame and your target's stay in place, and take no clicks in combat."
+            or "/gui opens the options, /gui welcome opens this again.")
+    elseif w.control < 0 then
+        Tell(w, w.control == -1 and "Edit Mode" or "Test mode",
+            w.control == -1 and "Drag each piece where you want it, and resize it with the mouse wheel." or "A made-up raid on your screen, to see your frames without a group.",
+            Changes(w) and "It applies what you chose and reloads first. Then it opens on its own."
+                or w.control == -2 and "/gui test off ends it. It also ends when combat starts."
+                or C.FreeLayout(w.layout) and "In this layout you can move everything." or "In this layout your frame and your target's stay in place.")
+    end
+    for _, r in ipairs(w.controls) do r:Hide() end
+    for n, i in ipairs(list) do
+        local r, c = w.controls[i], CONTROLS[i]
+        local off = w.on[c[1]] == false
+        local pad = native and PAD_CONTROLS[i]
+        local key, desc, why = (pad and pad[2] or c[3])(w)
+        local name = pad and pad[1] or c[2]
+        r:Show()
+        r:SetPoint("TOPLEFT", w.ready, "TOPLEFT", SIDE_X, -236 - (n - 1) * ROW)
+        r.text:SetText(name)
+        r.back:SetShown(i == w.control)
+        r.key:SetText(off and "Off" or key)
+        C.Paint(r.text, i == w.control and "title" or off and "muted" or "text")
+        C.Paint(r.key, off and "muted" or "title")
+        if i == w.control then Tell(w, name, desc, off and "Turned off in Fine-tune, Turn off whole parts." or why) end
+    end
+    local asks = w.on.radial ~= false and not native
+    w.bind:SetShown(asks)
+    if not asks then w.catch:Hide() end
+    w.bind.label:SetText(w.catch:IsShown() and "Press a key..." or Bound(RADIAL_KEY) and "Change the radial menu's key" or "Set the radial menu's key")
+    if asks and w.hint then w.why:SetText(w.hint) end
+end
+
+local function RefreshScene(w)
+    local tune = w.step == TUNE and not w.parts
+    local cur = w.parts and FEATURES[w.feature][1] or tune and w.say.part or w.control > 0 and CONTROLS[w.control][1] or "all"
     local castPart = w.cast == "health" and "sweep" or "cast"
-    local def, control = FEATURES[w.feature], CONTROLS[w.control]
-    local cur = w.step == LAST and control[1] or w.step == CHOOSING and def[1] or w.step == CASTING and "cast" or w.step == 2 and "bars" or "frames"
     local shown = cur == "cast" and castPart or cur
+    local fade = w.on.explorer
+    if tune and w.say.fade ~= nil then fade = w.say.fade end
+    local dims = cur ~= "all" and (not tune or cur == "explorer")
     local s = Scene(w)
     for _, d in ipairs(FEATURES) do
         local part = s.parts[d[1] == "cast" and castPart or d[1]]
         if part then
             local alpha = 1
-            if w.step >= CHOOSING and cur ~= "all" and cur ~= d[1] then alpha = cur == "explorer" and w.on.explorer and 0.12 or cur ~= "explorer" and 0.45 or 1 end
-            part:SetShown(w.on[d[1]] and not w.blocked[d[1]] and (not ON_DEMAND[d[1]] or w.step >= CHOOSING and cur == d[1]))
+            if dims and cur ~= d[1] then alpha = cur == "explorer" and fade and 0.12 or cur ~= "explorer" and 0.45 or 1 end
+            part:SetShown(w.on[d[1]] and not w.blocked[d[1]] and (not ON_DEMAND[d[1]] or not tune and cur == d[1]))
             part:SetAlpha(alpha)
+        end
+    end
+    for _, key in ipairs({ "meter", "timers" }) do
+        if s.parts[key] then
+            s.parts[key]:SetShown(not w.parts and w.extra[key] and true or false)
+            s.parts[key]:SetAlpha(not dims and 1 or cur ~= "explorer" and 0.45 or fade and 0.12 or 1)
         end
     end
     s.parts[w.cast == "health" and "cast" or "sweep"]:Hide()
     if castPart == "sweep" and not s.parts.frames:IsShown() then s.parts.sweep:Hide() end
     for _, m in ipairs(s.marks) do
         m:SetShown(m.part == shown and s.parts[shown] ~= nil and s.parts[shown]:IsShown())
-        if m.label then m.label:SetShown(w.step == 1 or w.step == CASTING) end
+        if m.label then m.label:SetShown(tune) end
     end
+end
 
-    w.title:SetText(TITLES[w.step])
+local function Refresh(w)
     for i, b in ipairs(w.steps) do
         C.Paint(b.text, i == w.step and "title" or i < w.step and "text" or "muted")
         b.gem:SetAlpha(i > w.step and 0.6 or 1)
         b.light:SetShown(i <= w.step)
     end
-    for i, b in ipairs(w.straps) do
-        local it = w.step < CHOOSING and list[i]
-        b:SetShown(it and true or false)
-        if it then
-            local on = it[1] == pick
-            b.on(on)
-            b.text:SetText(it[2])
-            C.Paint(b.text, on and "title" or "text")
-            if on then
-                w.name:SetText(it[2]); w.desc:SetText(it[3]); w.why:SetText(it[4])
-            end
+    w.look:SetShown(w.step == LOOK)
+    w.tune:SetShown(w.step == TUNE and not w.parts)
+    w.partList:SetShown(w.parts)
+    w.ready:SetShown(w.step == LAST)
+    for _, f in ipairs({ w.map, w.name, w.desc, w.why }) do f:SetShown(w.step > LOOK) end
+    if w.step == LOOK then
+        w.catch:Hide()
+        RefreshLook(w)
+    else
+        if w.step == LAST then RefreshReady(w)
+        else
+            w.catch:Hide()
+            if w.parts then RefreshParts(w) else RefreshTune(w) end
         end
+        RefreshScene(w)
     end
-    for i, r in ipairs(w.rows) do
-        local d = FEATURES[i]
-        r:SetShown(w.step == CHOOSING)
-        r.back:SetShown(i == w.feature)
-        r.switch.Set(w.on[d[1]])
-        C.Paint(r.text, i == w.feature and "title" or w.on[d[1]] and "text" or "muted")
-    end
-    for i, r in ipairs(w.controls) do
-        r:SetShown(w.step == LAST)
-        if w.step == LAST then
-            local c = CONTROLS[i]
-            local off = w.on[c[1]] == false
-            local pad = Native() and PAD_CONTROLS[i]
-            local key, desc, why = (pad and pad[2] or c[3])(w)
-            r.text:SetText(pad and pad[1] or c[2])
-            r.back:SetShown(i == w.control)
-            r.key:SetText(off and "Off" or key)
-            C.Paint(r.text, i == w.control and "title" or off and "muted" or "text")
-            C.Paint(r.key, off and "muted" or "title")
-            if i == w.control then
-                w.name:SetText(pad and pad[1] or c[2])
-                w.desc:SetText(desc)
-                w.why:SetText(off and "Turned off in the Features step." or why)
-            end
-        end
-    end
-    if w.step == CHOOSING then
-        w.name:SetText(def[3])
-        w.desc:SetText(def[4])
-        w.why:SetText(not w.on[cur] and (def[6] or "Off: the game shows its own.")
-            or w.blocked[cur] and ("Not running while " .. w.blocked[cur] .. " is on.") or def[5])
-    end
-    local asks = w.step == LAST and w.control == 1 and w.on.radial ~= false and not Native()
-    w.bind:SetShown(asks)
-    if not asks then w.catch:Hide() end
-    w.bind.label:SetText(w.catch:IsShown() and "Press a key..." or Bound(RADIAL_KEY) and "Change key" or "Set key")
-    if asks and w.hint then w.why:SetText(w.hint) end
-    w.limits:SetShown(w.step == 1 and w.layout == "plates")
-    w.combRow:SetShown(w.step == 2 and w.layout == "plates" and w.bar ~= "stacked" and Module(FEATURES[4]) ~= nil)
-    w.combRow.switch.Set(w.comb)
-    w.back:SetShown(w.step > 1)
-    w.go.label:SetText(w.step < LAST and "Next" or Changes(w) and "Apply & Reload" or "Finish")
-    w.go.Arm(w.step == LAST and Changes(w))
+    w.back:SetShown(w.step > LOOK and not w.parts)
+    w.go.label:SetText(w.parts and "Done" or w.step < LAST and "Next" or Changes(w) and "Apply & Reload" or "Finish")
+    local arm = w.step == LAST and Changes(w)
+    for _, b in ipairs({ w.go, w.editNow, w.testNow }) do b.Arm(arm) end
+end
+
+local function Step(w, n)
+    w.step, w.parts, w.control, w.hint = n, false, 0, nil
+    Say(w, Find(BARS, w.bar), "bars")
+    if w.bar == "pad" then Say(w, PAD_BAR, "bars") end
+    Refresh(w)
 end
 
 local function Apply(w)
     local p = ns.db.profile
+    if w.skin ~= w.was.skin then p.skin = w.skin end
     if w.layout ~= w.was.layout then C.ChooseLayout(w.layout) end
-    if w.bar ~= w.was.bar then p.barMode = w.bar end
+    if w.raw ~= C.BarChoice() then C.SetBar(w.raw) end
     local ab = Module(FEATURES[4])
     if ab and ab.db and w.comb ~= w.was.comb then ab.db.profile.comb = w.comb end
     local cb = Module(FEATURES[3])
@@ -519,6 +659,10 @@ local function Apply(w)
                 m.db.profile.enabled = on
             end
         end
+    end
+    for _, r in ipairs(w.extras) do
+        local key = r.def[1]
+        if r.def ~= COMB and w.extra[key] ~= w.was.extra[key] then r.def[7](w.extra[key]) end
     end
 end
 
@@ -555,8 +699,8 @@ local function Take(w, key)
 end
 
 local function BuildBind(self, w)
-    local b = self.ActionButton(w, "Set key", false, 160)
-    b:SetPoint("TOPRIGHT", w, "TOPRIGHT", -PAD, -500)
+    local b = self.ActionButton(w.ready, "", false, SIDE_W)
+    b:SetPoint("TOPLEFT", w.ready, "TOPLEFT", SIDE_X, -250 - #REMEMBER * ROW)
     local catch = CreateFrame("Frame", nil, w)
     catch:Hide()
     catch:SetAllPoints(UIParent)
@@ -576,6 +720,7 @@ local function BuildBind(self, w)
     end)
     b:SetScript("OnClick", function()
         Kit.Click()
+        w.control = 1
         if InCombatLockdown() then return StopAsking(w, "Keys can't be changed in combat.") end
         w.clash, w.hint = nil, "Press a key or a mouse button. Esc cancels."
         catch:Show()
@@ -584,10 +729,10 @@ local function BuildBind(self, w)
     w.bind, w.catch = b, catch
 end
 
-local function Row(w, i, top, name)
-    local r = CreateFrame("Button", nil, w)
+local function Row(parent, i, top, name)
+    local r = CreateFrame("Button", nil, parent)
     r:SetSize(SIDE_W, ROW)
-    r:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, top - (i - 1) * ROW)
+    r:SetPoint("TOPLEFT", parent, "TOPLEFT", SIDE_X, top - (i - 1) * ROW)
     r.back = r:CreateTexture(nil, "BACKGROUND")
     r.back:SetAllPoints(r)
     r.back:SetColorTexture(1, 0.78, 0.35, 0.13)
@@ -605,10 +750,212 @@ local function Row(w, i, top, name)
     return r
 end
 
+local function Head(parent, x, y, text)
+    local fs = Text(parent, 16, "title")
+    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+    fs:SetText(text)
+    return fs
+end
+
+local function Pill(row)
+    local b = CreateFrame("Button", nil, row.box)
+    b:SetSize(100, 30)
+    C.Long(b, b, "action_btn_secondary", "shadow_outer", "BACKGROUND")
+    local idle = C.Long(b, b, "action_btn_secondary", "base", "ARTWORK", 0)
+    local act = C.Long(b, b, "action_btn_primary", "base", "ARTWORK", 1)
+    C.Long(b, b, "action_btn_secondary", "hover_add", "HIGHLIGHT"):SetBlendMode("ADD")
+    b.on = function(v) act:SetShown(v); idle:SetShown(not v) end
+    b.text = Text(b, 14)
+    b.text:SetPoint("CENTER", b, "CENTER", 0, 1)
+    return b
+end
+
+local function ChoiceRow(w, y, n, part, take)
+    local row = { box = CreateFrame("Frame", nil, w.tune) }
+    row.box:SetPoint("TOPLEFT", w.tune, "TOPLEFT", SIDE_X, -y)
+    row.box:SetSize(SIDE_W, 30)
+    for i = 1, n do
+        local b = Pill(row)
+        local function Point()
+            local fade
+            if part == "explorer" then fade = b.it[1] == "hide" end
+            Say(w, b.it, part, fade)
+        end
+        b:SetScript("OnEnter", function() Point(); Refresh(w) end)
+        b:SetScript("OnClick", function()
+            Point()
+            take(b.it[1])
+            Refresh(w)
+            Kit.Click()
+        end)
+        row[i] = b
+    end
+    return row
+end
+
+local function BuildLook(w)
+    local f = w.look
+    local lead = Text(f, 16)
+    lead:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -86)
+    lead:SetText("Pick the one you like. You can change it any time.")
+    w.cards, w.skins = {}, {}
+    for i, it in ipairs(Kit.LAYOUTS) do
+        local card = CreateFrame("Button", nil, f)
+        card:SetSize(THUMB_W, THUMB_H)
+        card:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 5 + (i - 1) % 3 * THUMB_X, -116 - math.floor((i - 1) / 3) * (THUMB_H + 46))
+        local rim = Kit.Rim(card, 22)
+        local halo = CreateFrame("Frame", nil, card, "BackdropTemplate")
+        halo:SetPoint("TOPLEFT", card, "TOPLEFT", -5, 5)
+        halo:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", 5, -5)
+        halo:SetFrameLevel(card:GetFrameLevel() + 41)
+        Kit.EdgeGlow(halo)
+        local lit = CreateFrame("Frame", nil, rim)
+        lit:SetAllPoints(card)
+        local wash = lit:CreateTexture(nil, "OVERLAY")
+        wash:SetAllPoints(card)
+        wash:SetColorTexture(1, 0.9, 0.7, 0.08)
+        lit:Hide()
+        card:SetScript("OnEnter", function() lit:Show() end)
+        card:SetScript("OnLeave", function() lit:Hide() end)
+        card:SetScript("OnClick", function()
+            w.layout = it[1]
+            if w.raw ~= "pad" then w.raw = w.picked[w.layout] or C.BarChoice(w.layout) end
+            w.bar = C.BarFor(w.layout, w.raw)
+            Refresh(w)
+            Kit.Click()
+        end)
+        if ns.Pad then ns.Pad.First(card) end
+        local name = Text(f, 15)
+        name:SetPoint("TOPLEFT", card, "BOTTOMLEFT", -3, -7)
+        name:SetText(it[2])
+        local desc = Text(f, 12, "sub")
+        desc:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
+        desc:SetText(it[3])
+        if C.FreeLayout(it[1]) then
+            local free = Text(f, 13)
+            free:SetPoint("TOPRIGHT", card, "BOTTOMRIGHT", 3, -8)
+            free:SetText("Everything moves")
+            free:SetTextColor(0.66, 0.83, 0.58)
+        end
+        w.cards[i] = { v = it[1], button = card, halo = halo, name = name, desc = desc }
+    end
+    for i, s in ipairs(C.Skins) do
+        local card = Kit.SkinCard(f, s[1], SKIN_NAMES[s[1]] or s[2], SKIN_W, 27)
+        local k = card:GetScale()
+        card:SetPoint("TOPLEFT", f, "TOPLEFT", (PAD + (i - 1) * SKIN_X) / k, -578 / k)
+        card:SetScript("OnClick", function()
+            w.skin = s[1]
+            Refresh(w)
+            Kit.Click()
+        end)
+        w.skins[s[1]] = card
+    end
+end
+
+local function BuildTune(w)
+    local f = w.tune
+    Head(f, SIDE_X, 88, "Your action bar")
+    w.barRow = ChoiceRow(w, 112, 4, "bars", function(v)
+        w.raw, w.bar = v, v
+        w.picked[w.layout] = v ~= "pad" and v or nil
+    end)
+    Head(f, SIDE_X, 158, "Casts")
+    w.castRow = ChoiceRow(w, 182, 3, "cast", function(v)
+        w.on.cast = v ~= "off"
+        if v ~= "off" then w.cast = v end
+    end)
+    Head(f, SIDE_X, 228, "While you travel")
+    w.travelRow = ChoiceRow(w, 252, 2, "explorer", function(v) w.on.explorer = v == "hide" end)
+    Head(f, SIDE_X, 298, "Extras")
+    local defs = { Module(FEATURES[4]) and COMB or nil }
+    for _, d in ipairs(M.EXTRAS) do
+        local m = ns:GetModule(d[2], true)
+        if m and m.db and m:IsEnabled() and (not m.Available or m.Available()) then defs[#defs + 1] = d end
+    end
+    for i, d in ipairs(defs) do
+        local r = Row(f, i, -324, d[3])
+        r.def, r.switch = d, Kit.Switch(r)
+        r.switch:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+        local part = d == COMB and "bars" or d[2] == "NamePlates" and "plates" or d[1]
+        local function Point() Say(w, d, part); Refresh(w) end
+        local function Flip()
+            if d == COMB then w.comb = not w.comb else w.extra[d[1]] = not w.extra[d[1]] end
+            Point()
+            Kit.Click()
+        end
+        r:SetScript("OnEnter", Point)
+        r:SetScript("OnClick", Flip)
+        r.switch:SetScript("OnClick", Flip)
+        w.extras[i] = r
+    end
+    w.partsOpen = Kit.ActionButton(f, "Turn off whole parts", false, SIDE_W)
+    w.partsOpen:SetScript("OnClick", function() w.parts = true; Refresh(w); Kit.Click() end)
+end
+
+local function BuildParts(w)
+    Head(w.partList, SIDE_X, 88, "Turn off what you don't need")
+    for i, d in ipairs(FEATURES) do
+        local r = Row(w.partList, i, -116, d[3])
+        r.switch = Kit.Switch(r)
+        r.switch:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+        r:SetScript("OnClick", function() w.feature = i; Refresh(w); Kit.Click() end)
+        r.switch:SetScript("OnClick", function()
+            w.feature = i
+            w.on[d[1]] = not w.on[d[1]]
+            Refresh(w)
+            Kit.Click()
+        end)
+        w.rows[i] = r
+    end
+end
+
+local TRY = { edit = "edit", raid = "test raid" }
+local function TryButton(w, y, label, key, control)
+    local b = Kit.ReloadButton(w.ready, label, SIDE_W, true)
+    b:SetPoint("TOPLEFT", w.ready, "TOPLEFT", SIDE_X, -y)
+    b:SetScript("OnEnter", function() w.control, w.hint = control, nil; Refresh(w) end)
+    b:SetScript("PreClick", function()
+        w.reloads = Changes(w)
+        if w.reloads then
+            Apply(w)
+            ns.db.global.welcome, ns.db.global.after = nil, key
+        end
+    end)
+    b:SetScript("PostClick", function()
+        Kit.Click()
+        w:Hide()
+        if not w.reloads then ns:SlashCommand(TRY[key]) end
+    end)
+    return b
+end
+
+local function BuildReady(self, w)
+    Head(w.ready, SIDE_X, 88, "Try it")
+    w.editNow = TryButton(w, 112, "Move things around: Edit Mode", "edit", -1)
+    w.testNow = TryButton(w, 152, "See a raid: test mode", "raid", -2)
+    Head(w.ready, SIDE_X, 208, "What to remember")
+    for i, c in ipairs(CONTROLS) do
+        local r = Row(w.ready, i, -236, c[2])
+        r.key = Text(r, 14, "title")
+        r.key:SetPoint("RIGHT", r, "RIGHT", -10, 0)
+        r.key:SetWidth(150)
+        r.key:SetJustifyH("RIGHT")
+        r.key:SetWordWrap(false)
+        r:SetScript("OnClick", function() w.control, w.hint = i, nil; Refresh(w); Kit.Click() end)
+        w.controls[i] = r
+    end
+    BuildBind(self, w)
+end
+
 local function Build(self)
     local w = Kit.Window("GonkastUIWelcomeFrame", W, H)
     w:SetPoint("CENTER", UIParent, "CENTER", 0, 10)
-    w.scenes, w.steps, w.straps, w.rows, w.controls = {}, {}, {}, {}, {}
+    w.scenes, w.steps, w.rows, w.controls, w.extras = {}, {}, {}, {}, {}
+    for _, key in ipairs({ "look", "tune", "partList", "ready" }) do
+        w[key] = CreateFrame("Frame", nil, w)
+        w[key]:SetAllPoints(w)
+        w[key]:Hide()
+    end
     self.welcome = w
 
     local title = Text(w, 24, "title")
@@ -631,7 +978,7 @@ local function Build(self)
         b:SetSize(math.ceil(b.text:GetStringWidth()) + 32, 40)
         b:SetPoint("TOPRIGHT", w, "TOPRIGHT", x, -28)
         x = x - b:GetWidth() - 24
-        b:SetScript("OnClick", function() w.step = i; Refresh(w); Kit.Click() end)
+        b:SetScript("OnClick", function() Step(w, i); Kit.Click() end)
         w.steps[i] = b
     end
 
@@ -661,90 +1008,11 @@ local function Build(self)
         fs:SetJustifyH("LEFT")
     end
 
-    w.title = Text(w, 17)
-    w.title:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, -90)
-    w.bars = { BARS[1], BARS[2], BARS[3], (C.BarMode() == "pad" or _G.ConsolePort or ns.Pad and ns.Pad.Connected() and not Native()) and PAD_BAR or nil }
-    for i = 1, 4 do
-        local b = Kit.Strap(w, SIDE_W, 41)
-        b:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, -130 - (i - 1) * 58)
-        b.text = Text(b, 16)
-        b.text:SetPoint("LEFT", b, "LEFT", 62, 0)
-        b:SetScript("OnClick", function()
-            if w.step == 1 then
-                w.layout = LAYOUTS[i][1]
-            elseif w.step == 2 then
-                w.bar = w.bars[i][1]
-            else
-                local v = CASTS[i][1]
-                w.on.cast = v ~= "off"
-                if v ~= "off" then w.cast = v end
-            end
-            Refresh(w)
-            Kit.Click()
-        end)
-        if ns.Pad then ns.Pad.First(b) end
-        w.straps[i] = b
-    end
-    local limits = CreateFrame("Frame", nil, w)
-    limits:SetSize(SIDE_W, 170)
-    limits:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, -374)
-    limits.title = Text(limits, 16, "title")
-    limits.title:SetPoint("TOPLEFT")
-    limits.title:SetText("Its limits")
-    limits.lines = {}
-    for i, l in ipairs(LIMITS) do
-        local name = Text(limits, 14)
-        name:SetPoint("TOPLEFT", limits, "TOPLEFT", 0, -28 - (i - 1) * 46)
-        name:SetText(l[1])
-        local why = Text(limits, 13, "sub")
-        why:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
-        why:SetText(type(l[2]) == "function" and l[2]() or l[2])
-        limits.lines[i] = { name = name, why = why }
-    end
-    w.limits = limits
-    local comb = CreateFrame("Button", nil, w)
-    comb:SetSize(SIDE_W, 56)
-    comb:SetPoint("TOPLEFT", w, "TOPLEFT", SIDE_X, -138 - #w.bars * 58)
-    local glow = comb:CreateTexture(nil, "HIGHLIGHT")
-    glow:SetAllPoints(comb)
-    glow:SetColorTexture(1, 0.9, 0.6, 0.08)
-    comb.text = Text(comb, 16)
-    comb.text:SetPoint("TOPLEFT", comb, "TOPLEFT", 10, -8)
-    comb.text:SetText("Honeycomb")
-    comb.desc = Text(comb, 14, "sub")
-    comb.desc:SetPoint("TOPLEFT", comb.text, "BOTTOMLEFT", 0, -4)
-    comb.desc:SetText("Off: the buttons go in a straight row")
-    comb.switch = Kit.Switch(comb)
-    comb.switch:SetPoint("RIGHT", comb, "RIGHT", -8, 0)
-    local function Flip() w.comb = not w.comb; Refresh(w); Kit.Click() end
-    comb:SetScript("OnClick", Flip)
-    comb.switch:SetScript("OnClick", Flip)
-    w.combRow = comb
-    for i, d in ipairs(FEATURES) do
-        local r = Row(w, i, -122, d[3])
-        r.switch = Kit.Switch(r)
-        r.switch:SetPoint("RIGHT", r, "RIGHT", -8, 0)
-        r:SetScript("OnClick", function() w.feature = i; Refresh(w); Kit.Click() end)
-        r.switch:SetScript("OnClick", function()
-            w.feature = i
-            w.on[d[1]] = not w.on[d[1]]
-            Refresh(w)
-            Kit.Click()
-        end)
-        w.rows[i] = r
-    end
-    for i, c in ipairs(CONTROLS) do
-        local r = Row(w, i, -122, c[2])
-        r.key = Text(r, 14, "title")
-        r.key:SetPoint("RIGHT", r, "RIGHT", -10, 0)
-        r.key:SetWidth(150)
-        r.key:SetJustifyH("RIGHT")
-        r.key:SetWordWrap(false)
-        r:SetScript("OnClick", function() w.control, w.hint = i, nil; Refresh(w); Kit.Click() end)
-        w.controls[i] = r
-    end
-
-    BuildBind(self, w)
+    w.bars = { BARS[1], BARS[2], BARS[3], (C.BarChoice() == "pad" or _G.ConsolePort or ns.Pad and ns.Pad.Connected() and not Native()) and PAD_BAR or nil }
+    BuildLook(w)
+    BuildTune(w)
+    BuildParts(w)
+    BuildReady(self, w)
     w.go = Kit.ReloadButton(w, "Next", 180)
     w.go:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -PAD, 26)
     w.go:SetScript("PreClick", function()
@@ -753,11 +1021,11 @@ local function Build(self)
     end)
     w.go:SetScript("PostClick", function()
         Kit.Click()
-        if w.applied then w:Hide() else w.step = w.step + 1; Refresh(w) end
+        if w.applied then w:Hide() elseif w.parts then w.parts = false; Refresh(w) else Step(w, w.step + 1) end
     end)
     w.back = self.ActionButton(w, "Back", false, 130)
     w.back:SetPoint("RIGHT", w.go, "LEFT", -14, 0)
-    w.back:SetScript("OnClick", function() w.step = math.max(1, w.step - 1); Refresh(w); Kit.Click() end)
+    w.back:SetScript("OnClick", function() Step(w, math.max(1, w.step - 1)); Kit.Click() end)
 
     local skip = CreateFrame("Button", nil, w)
     skip:SetPoint("BOTTOMLEFT", w, "BOTTOMLEFT", PAD, 24)
@@ -770,9 +1038,10 @@ local function Build(self)
     skip:SetScript("OnClick", function() w:Hide() end)
     w.skip = skip
 
-    w.padSays = function() return w.catch:IsShown() and "Cancel" or w.step > 1 and "Back" or "Close" end
+    w.padSays = function() return w.catch:IsShown() and "Cancel" or (w.parts or w.step > 1) and "Back" or "Close" end
     w.padClose = function()
         if w.catch:IsShown() then return StopAsking(w) end
+        if w.parts then w.parts = false; return Refresh(w) end
         if w.step > 1 then w.back:Click() else w:Hide() end
     end
 
@@ -785,21 +1054,30 @@ end
 M.Welcome = function(self)
     if self.frame then self.frame:Hide() end
     local w = self.welcome or Build(self)
-    w.step, w.feature, w.control, w.hint = 1, 1, 1, nil
+    w.feature = 1
     w.catch:Hide()
-    w.layout, w.bar = C.Layout(), C.BarMode()
+    w.layout, w.bar, w.raw = C.Layout(), C.BarMode(), C.BarChoice()
+    local p = ns.db.profile
+    w.picked, w.skin = {}, C.SkinName(p.skin) and p.skin or C.Skins[1][1]
     local ab = Module(FEATURES[4])
     w.comb = (ab and ab.db and ab.db.profile.comb ~= false) and true or false
     local cb = Module(FEATURES[3])
     w.cast = cb and cb.db and cb.db.profile.castStyle == "health" and "health" or "bar"
-    w.was, w.on, w.blocked = { layout = w.layout, bar = w.bar, comb = w.comb, style = w.cast }, {}, {}
+    w.was, w.on, w.blocked = { skin = w.skin, layout = w.layout, raw = w.raw, comb = w.comb, style = w.cast }, {}, {}
+    w.extra, w.was.extra = {}, {}
+    for _, r in ipairs(w.extras) do
+        if r.def ~= COMB then
+            local on = r.def[6]() and true or false
+            w.extra[r.def[1]], w.was.extra[r.def[1]] = on, on
+        end
+    end
     for _, d in ipairs(FEATURES) do
         w.on[d[1]] = Saved(d)
         w.was[d[1]] = w.on[d[1]]
         w.blocked[d[1]] = Blocker(d)
     end
     w:SetScale(math.min(1, (UIParent:GetWidth() - 40) / W, (UIParent:GetHeight() - 40) / H))
-    Refresh(w)
+    Step(w, LOOK)
     w:Show()
 end
 
@@ -812,6 +1090,17 @@ local function FirstTime()
     M:Welcome()
 end
 
+local function Continue()
+    if InCombatLockdown() or not UIParent:IsShown() then
+        C_Timer.After(3, Continue)
+        return
+    end
+    local key = TRY[ns.db.global.after]
+    ns.db.global.after = nil
+    if key then ns:SlashCommand(key) end
+end
+
 M.OnEnable = function()
+    if ns.db.global.after then C_Timer.After(3, Continue) return end
     if ns.db.global.welcome then C_Timer.After(3, FirstTime) end
 end

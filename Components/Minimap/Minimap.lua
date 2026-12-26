@@ -193,7 +193,12 @@ local function SetupTooltipAnchor(self)
     if not (ring and top) then return end
     local a = CreateFrame("Frame", nil, self.group)
     a:SetSize(1, 1)
-    a:SetPoint("BOTTOMRIGHT", self.group, "TOPLEFT", ring.x + ring.w, -(top - TOOLTIP_GAP))
+    local site = C.Site("tooltip")
+    if site then
+        a:SetPoint("BOTTOMRIGHT", C.Root(), "BOTTOMRIGHT", site[2] - 1920, 1080 - site[3])
+    else
+        a:SetPoint("BOTTOMRIGHT", self.group, "TOPLEFT", ring.x + ring.w, -(top - TOOLTIP_GAP))
+    end
     self.tooltipAnchor = a
     hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tooltip, parent)
         if not M:IsEnabled() or not tooltip or tooltip:IsForbidden() then return end
@@ -571,6 +576,7 @@ M.OnEnable = function(self)
     self.mapBox = MapBox()
     if not self.mapBox then return end
     local g = C.Group("MinimapGroup", "BOTTOMRIGHT")
+    C.Seat(g, "minimap")
     self.group = g
     if not self.tooltipAnchor then SetupTooltipAnchor(self) end
 
@@ -691,7 +697,8 @@ M.ToggleDrawer = function(self)
     local badge = _G.GonkastUIXPButton
     if badge and not d.panel:IsShown() then
         d.panel:ClearAllPoints()
-        d.panel:SetPoint("BOTTOMRIGHT", badge, "BOTTOMLEFT", -6, 0)
+        local at = C.Like() and "TOP" or "BOTTOM"
+        d.panel:SetPoint(at .. "RIGHT", badge, at .. "LEFT", -6, 0)
     end
     d.panel:SetShown(not d.panel:IsShown())
     return true

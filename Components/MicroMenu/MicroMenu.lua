@@ -35,6 +35,7 @@ local SLOTS = {
     { "micro-journal",      { "EJMicroButton" }, "icon/journal" },
 }
 
+local ROW = { x = 1590, right = 1884, y = 1034, size = 24, step = 27 }
 local Quarantine = ns.Blizzard.Quarantine
 
 local function AllMicroButtons()
@@ -183,12 +184,23 @@ local function HookAlerts(self)
     soon()
 end
 
+M.SpreadRow = function(self, marks)
+    local n = 0
+    for i, s in ipairs(SLOTS) do if self.buttons[i] and Pick(s[2], marks) then n = n + 1 end end
+    local step = n > 1 and math.min(ROW.step, (ROW.right - ROW.size - ROW.x) / (n - 1)) or ROW.step
+    for i, e in ipairs(self.positions) do
+        e.w, e.h = math.min(ROW.size, step + 1), math.min(ROW.size, step + 1)
+        e.x, e.y = ROW.x + (i - 1) * step, ROW.y + (ROW.size - e.h) / 2
+    end
+end
+
 local function Assign(self)
     if InCombatLockdown() then self.pending = true return end
     self.pending = false
     HideBlizzard()
     self.byBlizz = {}
     local n, marks = 0, MenuMarks()
+    if C.Like() then self:SpreadRow(marks) end
     for i, s in ipairs(SLOTS) do
         local b = self.buttons[i]
         local target = b and Pick(s[2], marks)
@@ -246,7 +258,8 @@ M.Report = function(self)
 end
 
 M.OnEnable = function(self)
-    local g = C.Group("MicroMenuGroup", "BOTTOMRIGHT")
+    local like = C.Like()
+    local g = C.Group(like and "MenuRowGroup" or "MicroMenuGroup", "BOTTOMRIGHT")
     local holder = CreateFrame("Frame", nil, g)
     holder:SetAllPoints(g)
     holder:SetFrameStrata("MEDIUM")
@@ -262,6 +275,12 @@ M.OnEnable = function(self)
     end
     for i = #self.positions, 1, -1 do
         if not self.positions[i] then table.remove(self.positions, i) end
+    end
+    if like then
+        wipe(self.positions)
+        for i = 1, #SLOTS do
+            self.positions[i] = { x = ROW.x + (i - 1) * ROW.step, y = ROW.y, w = ROW.size, h = ROW.size }
+        end
     end
     Assign(self)
     HookAlerts(self)

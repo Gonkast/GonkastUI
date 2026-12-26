@@ -31,9 +31,12 @@ local TWIN = 3
 local ROLLS = { x = 382, w = 256, h = 100 }
 local CARDS = { x = 336, w = 469, h = 71 }
 local CENTER, TIGHT = 244, 0.6
-local ROLLS_BOTTOM = { split = 695, classic = 695, plates = 505, corners = 390 }
+local FEED_LIKE = { modern = { x = -126, y = -182 }, legacy = { x = -126, y = -68 } }
+local BASE_LIKE = 723
+local ROLLS_BOTTOM = { split = 695, classic = 695, plates = 505, corners = 390, modern = 690, legacy = 690 }
 local ROLLS_ROOM = 380
 local ALERTS = { x = 1302, y = 692, w = 300, h = 90 }
+local ALERTS_LIKE = { x = 1205, y = 560, w = 300, h = 90, down = 66 }
 local ALERTS_GAP = 10
 local IN, HOLD, OUT = 0.22, 4, 0.8
 local STAGGER, SLIDE = 0.07, 26
@@ -243,7 +246,7 @@ M.Fit = function(self)
     f:ClearAllPoints()
     local at = C.Layout()
     local lift = self.lift and (at == "split" or at == "classic") and not C.Moved("loot") and COMBAT_LIFT or 0
-    f:SetPoint("BOTTOM", f:GetParent(), "TOPLEFT", MID / p.rowScale, -(BASE + 48 - lift) / p.rowScale)
+    f:SetPoint("BOTTOM", f:GetParent(), "TOPLEFT", MID / p.rowScale, -((C.Like() and BASE_LIKE or BASE) + 48 - lift) / p.rowScale)
     g:SetScale(p.feedScale)
     g:ClearAllPoints()
     local low, uf = FEED.y + FEED.h, ns:GetModule("UnitFrames", true)
@@ -493,7 +496,7 @@ local function FeedRow(self)
 end
 
 local function BuildFeed(self)
-    local away = C.Layout() == "corners" and FEED_CORNERS or FEED_AWAY
+    local away = FEED_LIKE[C.Layout()] or C.Layout() == "corners" and FEED_CORNERS or FEED_AWAY
     FEED.x, FEED.y = FEED.x + away.x, FEED.y + away.y
     C.Rebase("lootfeed", away.x, away.y)
     local f = CreateFrame("Frame", "GonkastUILootFeed", C.Group("LootFeedGroup", "RIGHT", "HIGH"))
@@ -775,7 +778,8 @@ local function BuildAlerts(self)
     local g = C.Group("GameAlertsGroup", "RIGHT")
     local a = CreateFrame("Frame", "GonkastUIGameAlerts", g)
     a:EnableMouse(false)
-    C.Place(a, nil, g, ALERTS)
+    if C.Layout() == "legacy" then ALERTS_LIKE.y = ALERTS_LIKE.y + ALERTS_LIKE.down end
+    C.Place(a, nil, g, C.Like() and ALERTS_LIKE or ALERTS)
     self.alerts = a
     Hold(box, function() box:SetPoint("TOP", a, "BOTTOM", 0, -ALERTS_GAP) end)
 end

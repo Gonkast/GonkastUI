@@ -21,6 +21,13 @@ local HEAL = { 0.56, 0.8, 0.5 }
 local NOTES = { MISS = true, DODGE = true, PARRY = true, BLOCK = true, IMMUNE = true, EVADE = true,
                 RESIST = true, ABSORB = true, DEFLECT = true, REFLECT = true }
 
+M.TextSample = { { "4.5K", SCHOOL[4] }, { "1K", SCHOOL[2] }, { "131", SCHOOL[4] } }
+
+local function Sized(size)
+    local k = tonumber(M.db.profile.textSize) or 1
+    return math.floor(size * math.max(0.7, math.min(2, k)) + 0.5)
+end
+
 local function Safe(s) return API.IsSafeString(s) and s or nil end
 
 local function School(mask)
@@ -82,6 +89,7 @@ M.BuildCombatText = function(self, uf)
     end
 
     local function Push(fs, size, color)
+        size = Sized(size)
         C.StyleText(fs, size)
         C.TextScale(fs, 1 / K)
         fs:SetTextColor(color[1], color[2], color[3])
@@ -128,7 +136,7 @@ M.BuildCombatText = function(self, uf)
     ev:SetScript("OnEvent", function(_, event, _, kind, flag, amount, mask)
         if event == "PLAYER_TARGET_CHANGED" then Clear() return end
         kind, flag = Safe(kind), Safe(flag)
-        if not kind or self.combatTextFailed then return end
+        if not kind or self.combatTextFailed or not self.TextOn() then return end
         if kind == "WOUND" or kind == "HEAL" then
             local fs = Take()
             if not fs then return end
@@ -179,7 +187,7 @@ M.BuildPlateText = function(self)
     local function Anchor(h, np)
         local f = np.__gonk
         local name = f and (f.nameOnly and f.nameOnlyText or f.name)
-        local dy = (f and f.aurasShown) and 36 or 4
+        local dy = (f and f.aurasShown) and 36 * math.max(1, f.auras and f.auras.k or 1) or 4
         h:ClearAllPoints()
         if name then h:SetPoint("BOTTOM", name, "TOP", 0, dy)
         else h:SetPoint("BOTTOM", np, "TOP", 0, 0) end
@@ -192,7 +200,13 @@ M.BuildPlateText = function(self)
         active[h] = nil
     end
 
+    self.ClearText = function()
+        for h in pairs(active) do Clear(h) end
+        if self.combatText then self.combatText.Clear() end
+    end
+
     local function Push(np, size, color)
+        size = Sized(size)
         local h = Holder(np)
         Anchor(h, np)
         local fs
@@ -253,7 +267,7 @@ M.BuildPlateText = function(self)
             if np.__gonkText then Clear(np.__gonkText) end
             return
         end
-        if Covered(np) or self.combatTextFailed then return end
+        if Covered(np) or self.combatTextFailed or not self.TextOn() then return end
         kind, flag = Safe(kind), Safe(flag)
         if not kind then return end
         if kind == "WOUND" or kind == "HEAL" then

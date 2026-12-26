@@ -14,6 +14,7 @@ M.defaults = { profile = {
     shields = true,
     threat = true,
     raid = true,
+    raidMana = true,
     arena = true,
 } }
 
@@ -25,9 +26,14 @@ local PARTY_DX, PARTY_DY = 1628, -310
 local BOSS_DX, BOSS_DY = 128, -84
 local CORNER_PARTY_UP, CORNER_ARENA_DX = -40, -56
 
-M.PartyOnRight = function() return C.Layout() ~= "corners" end
+M.PartyOnRight = function() return C.Layout() ~= "corners" and not C.Like() end
 
 M.PartyGroup = function(name)
+    if C.Like() then
+        local g = C.Group(name, "TOPLEFT")
+        C.Seat(g, "party")
+        return g
+    end
     if M.PartyOnRight() then
         local g = C.Group(name, "RIGHT")
         C.Shift(g, PARTY_DX, PARTY_DY)
@@ -304,16 +310,16 @@ M.Visual = function(name, parent, unit, box)
     return f
 end
 M.PLATE_K = 0.84
-M.ScalePlateText = function(t)
+M.KeepText = function(t, k)
     for _, fs in ipairs({ t.name or false, t.health and t.health.text or false, t.power and t.power.text or false }) do
-        if fs then C.TextScale(fs, 1 / M.PLATE_K) end
+        if fs then C.TextScale(fs, 1 / k) end
     end
 end
 local function BuildPlayer(self)
     local g = C.Group("PlayerGroup", "BOTTOM")
     local layout = C.Layout()
     local plates = M.Plates()
-    local corner = layout == "corners" or plates
+    local corner = layout == "corners" or plates or C.Like() ~= nil
     local box = Box(corner and { "player-name-right", "player-health-right", "player-power-right", "player-portrait" }
         or { "player-name-left", "player-health-left", "player-power-left",
              "player-health-right", "player-power-right", "player-portrait" })
@@ -346,7 +352,9 @@ local function BuildPlayer(self)
         for _, r in ipairs({ p.healthL, p.powerL, p.nameL }) do if r then r:Hide() end end
         local dx, dy = CornerPlayerShift()
         if plates then
-            M.ScalePlateText({ name = p.nameR, health = p.healthR, power = p.powerR })
+            M.KeepText({ name = p.nameR, health = p.healthR, power = p.powerR }, M.PLATE_K)
+        elseif C.Seat(g, "player") then
+            M.KeepText({ name = p.nameR, health = p.healthR, power = p.powerR }, C.SiteScale("player"))
         else
             C.Shift(g, dx, dy, "BOTTOMLEFT")
         end
@@ -735,14 +743,26 @@ local function ScaleAround(group, box, k)
     end)
 end
 
-local ERRORS_GAP, ALERT_TEXT = 10, 0.8
+local ERRORS_GAP, ALERT_TEXT, LIKE_ERRORS = 10, 0.8, { modern = 176, legacy = 272 }
+
+local alertBases, alertK
+local function SizeAlerts()
+    local k = M.db.profile.smallAlerts == false and 1 or ALERT_TEXT
+    for f, base in pairs(alertBases or {}) do f:SetScale(base * alertK * k) end
+end
+
+M.SetSmallAlerts = function(self, on)
+    self.db.profile.smallAlerts = on and true or false
+    SizeAlerts()
+end
 
 local function MoveErrors()
     local ef = _G.UIErrorsFrame
     if not ef or ef.__gonkAnchor then return end
     local tc = C.Get("target-cast")
     local y = tc and (tc.y + tc.h + ERRORS_GAP) or 240
-    local bar = C.TopDrop() == 0 and C.Get("target-boss-health")
+    local bar = C.TopDrop() == 0 and not C.Like() and C.Get("target-boss-health")
+    y = LIKE_ERRORS[C.Layout()] or y
     if bar then
         local up = bar.y + bar.h + ERRORS_GAP
         C.Rebase("errors", 0, up - y)
@@ -768,8 +788,10 @@ local function MoveErrors()
         local f = _G[name]
         if f and f.SetScale then own[f] = f:GetScale() end
     end
+    alertBases = own
     C.OnPieceSize("errors", function(k)
-        for f, base in pairs(own) do f:SetScale(base * k * ALERT_TEXT) end
+        alertK = k
+        SizeAlerts()
     end)
 end
 
@@ -827,10 +849,12 @@ end
 M.FadeSplitTarget = function(self, own, alpha)
     local t = self.target
     if not (t and t.split) then return end
-    for _, piece in ipairs({ t.health, t.name, t.power, t.button }) do
+    local value, spell = own and alpha or 1, t.name.castFS
+    t.name.rest = value
+    for _, piece in ipairs({ t.health, t.name, t.power, t.button, spell }) do
         if piece.SetIgnoreParentAlpha then
             piece:SetIgnoreParentAlpha(own)
-            piece:SetAlpha(own and alpha or 1)
+            piece:SetAlpha(piece == t.name and spell and spell:IsShown() and 0 or value)
         end
     end
 end
@@ -869,14 +893,16 @@ local function BuildCornerTarget(self)
         t.mark = MakeTargetMark(b, pf and (pf.x + pf.w / 2) or 960, pf and (pf.y + pf.h / 2) or 904.5, 38)
     end
     local dx, dy = CornerTargetShift()
-    if plates then M.ScalePlateText(t) else C.Shift(g, dx, dy, "TOPRIGHT") end
+    if plates then M.KeepText(t, M.PLATE_K)
+    elseif C.Seat(g, "target") then M.KeepText(t, C.SiteScale("target"))
+    else C.Shift(g, dx, dy, "TOPRIGHT") end
     self.target = t
     MoveErrors()
 end
 
 local function BuildTarget(self)
     if C.Layout() == "split" then return BuildSplitTarget(self) end
-    if C.Layout() == "corners" or M.Plates() then return BuildCornerTarget(self) end
+    if C.Layout() == "corners" or M.Plates() or C.Like() then return BuildCornerTarget(self) end
     local g = C.Group("TargetGroup", "TOP")
     local box = Box({ "target-name", "target-health", "target-boss-name", "target-boss-health" })
     ScaleAround(g, box, tonumber(self.db.profile.targetScale))
@@ -1088,12 +1114,48 @@ M.PlaceFocus = function(self, first)
     C.Shift(g, x - fh.x, y - fh.y, "BOTTOM")
 end
 
+M.PetMood = function(parent, x, y, w, level)
+    if not (ns.IsForever and C_PetInfo and C_PetInfo.GetPetHappiness and PetHappinessIndicatorMixin) then return end
+    local made, f = pcall(CreateFrame, "Frame", nil, parent, "PetFrameHappinessTemplate")
+    local face = made and f and f.Texture
+    if not face then return end
+    local _, _, _, _, _, info = C.Texture("skin/hex_frame")
+    local r = info and info.rect or { x = 0.1653, y = 0.1657, w = 0.6694, h = 0.6661 }
+    local h = w * 87 / 76
+    f:SetSize(w, h)
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", parent, "TOPLEFT", x - (parent.canvasX or 0), -(y - (parent.canvasY or 0)))
+    f:SetFrameLevel(level)
+    if f.SetMouseClickEnabled then f:SetMouseClickEnabled(false) end
+    local mask = f:CreateMaskTexture()
+    mask:SetTexture(C.SkinFile("hexagon"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetSize(r.w * w + 2, r.h * h + 2)
+    mask:SetPoint("CENTER", f, "CENTER", 0, 0)
+    face:ClearAllPoints()
+    face:SetPoint("CENTER", f, "CENTER", 0, 0)
+    face:SetSize(r.w * w * 1.59, r.h * h * 1.59)
+    face:AddMaskTexture(mask)
+    local frame = f:CreateTexture(nil, "ARTWORK")
+    C.ApplyTexture(frame, "skin/hex_frame")
+    frame:SetAllPoints(f)
+    C.Shadow(f, frame, "skin/hex_frame")
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    f:HookScript("OnEvent", function(s, event)
+        if event == "PLAYER_ENTERING_WORLD" then pcall(s.UpdateHappiness, s) end
+    end)
+    f:Hide()
+    pcall(f.UpdateHappiness, f)
+    return f
+end
+
 local function BuildSmall(self, d)
     local names = { d.key == "pet" and "pet-health" or d.key .. "-health", d.key .. "-name" }
     if not C.Get(names[1]) then return end
     if (d.key == "tot" or d.key == "pet") and M.Plates() then return end
     local g = C.Group(d.key:gsub("^%l", string.upper) .. "Group", d.group)
-    if d.key == "pet" and C.BarMode() == "stacked" then
+    if C.Seat(g, d.key) then
+        g.seated = true
+    elseif d.key == "pet" and C.BarMode() == "stacked" then
         local ph, a1, a8 = C.Get("pet-health"), C.Get("action-1"), C.Get("action-8")
         if ph and a1 and a8 then
             local right = (a1.x + a8.x + a8.w) / 2 - ((12 - 1) * 50 + 42) / 2 - 14
@@ -1153,6 +1215,10 @@ local function BuildSmall(self, d)
             UpdateSmall(s)
         end)
     end
+    if d.key == "pet" then
+        local ph = C.Get(names[1])
+        s.mood = M.PetMood(b, ph.x - 6, ph.y + ph.h / 2, 46, layer:GetFrameLevel() + 2)
+    end
     b:HookScript("OnShow", function() UpdateSmall(s) end)
     self.small = self.small or {}
     self.small[d.key] = s
@@ -1167,7 +1233,7 @@ local ROLE_SEAL = { TANK = "icon/role_tank", HEALER = "icon/role_healer", DAMAGE
 local OUT_OF_RANGE = 0.5
 local ROLE_UP, LEAD_X, LEAD_Y = 5, 23, 11
 
-local function BuildPartyPower(u, pre)
+local function BuildPartyPower(u, pre, shape)
     local pe, bar = C.Get(pre .. "-power"), u.health.bar
     if not (pe and bar) then return end
     local clip = CreateFrame("Frame", nil, u.health)
@@ -1181,7 +1247,7 @@ local function BuildPartyPower(u, pre)
         bar.cut:SetPoint("TOPLEFT", bar, "TOPLEFT")
         bar.cut:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, pe.h)
     end
-    local path = C.SkinFile("fx\\party_power")
+    local path = shape and "Interface\\Buttons\\WHITE8X8" or C.SkinFile("fx\\party_power")
     local pb = CreateFrame("StatusBar", nil, clip)
     pb:SetAllPoints(bar)
     pb:SetStatusBarTexture(path)
@@ -1194,9 +1260,21 @@ local function BuildPartyPower(u, pre)
     local line = pb:CreateTexture(nil, "OVERLAY")
     line:SetColorTexture(0, 0, 0, 0.9)
     line:SetHeight(1)
-    line:SetPoint("TOPLEFT", clip, "TOPLEFT", 9, 0)
-    line:SetPoint("TOPRIGHT", clip, "TOPRIGHT", -9, 0)
+    local inset = shape and 0 or 9
+    line:SetPoint("TOPLEFT", clip, "TOPLEFT", inset, 0)
+    line:SetPoint("TOPRIGHT", clip, "TOPRIGHT", -inset, 0)
+    if shape then
+        local mask = pb:CreateMaskTexture()
+        mask:SetTexture(shape, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(bar)
+        local soft = pb:CreateTexture(nil, "ARTWORK", nil, 2)
+        soft:SetColorTexture(1, 1, 1, 1)
+        soft:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.55), CreateColor(0, 0, 0, 0))
+        soft:SetAllPoints(clip)
+        for _, t in ipairs({ pb:GetStatusBarTexture(), bg, line, soft }) do t:AddMaskTexture(mask) end
+    end
     u.power = pb
+    return clip
 end
 
 local UpdatePartyMember, UpdatePartyRange
@@ -1323,9 +1401,19 @@ M.PaintPartyState = function(u, state, cc)
 end
 
 local function UpdatePartyPower(u)
-    if not (u.power and UnitExists(u.unit)) then return end
-    API.SetPowerBar(u.power, u.unit)
-    C.SetFillColor(u.power, PowerColor(u.unit, u.mana))
+    if not (u.power and u.hasMana ~= false and UnitExists(u.unit)) then return end
+    API.SetPowerBar(u.power, u.unit, u.powerType)
+    if u.powerType then C.SetFillColor(u.power, unpack(u.mana))
+    else C.SetFillColor(u.power, PowerColor(u.unit, u.mana)) end
+end
+
+local MANA_EVENTS = { UNIT_POWER_UPDATE = true, UNIT_MAXPOWER = true }
+local function WatchMana(u)
+    if not (u.watch and u.unit) then return end
+    for ev in pairs(MANA_EVENTS) do
+        if u.hasMana then pcall(u.watch.RegisterUnitEvent, u.watch, ev, u.unit)
+        else pcall(u.watch.UnregisterEvent, u.watch, ev) end
+    end
 end
 
 local function UpdatePartyThreat(u)
@@ -1357,8 +1445,10 @@ UpdatePartyMember = function(u)
         if ok and API.IsSafeString(role) then
             M.SetSeal(u.role, (u.seals or ROLE_SEAL)[role])
             u.roleOf = unit
+            if u.SetMana then u.SetMana(role == "HEALER") end
         elseif u.roleOf ~= unit then
             M.SetSeal(u.role)
+            if u.SetMana then u.SetMana(false) end
         end
     end
     M.SetSeal(u.leader, API.SafeBool(UnitIsGroupLeader, unit) and "icon/role_leader"
@@ -1436,7 +1526,7 @@ local function UpdateBossBar(self)
 end
 
 M.HasBossBar = function()
-    return C.Layout() ~= "classic" and C.Get("target-boss-health") ~= nil
+    return C.Layout() ~= "classic" and not C.Like() and C.Get("target-boss-health") ~= nil
 end
 
 local function BuildBossBar(self)
@@ -1463,7 +1553,7 @@ end
 M.FirstBoss = function() return M.HasBossBar() and 2 or 1 end
 M.BossTight = function(i)
     local a, b = C.Get("boss-1-health"), C.Get("boss-2-health")
-    if not (a and b) then return 0 end
+    if not (a and b) or C.Like() then return 0 end
     local first, step = M.FirstBoss(), b.y - a.y
     local up = M.HasBossBar() and step or 0
     if not M.PartyOnRight() then return up end
@@ -1477,12 +1567,12 @@ local function BuildBosses(self)
     local lift = M.PartyOnRight() and BossLift() or 0
     C.Rebase("bosses", 0, lift)
     local g = C.Group("BossGroup", "RIGHT")
-    if M.PartyOnRight() then C.Shift(g, BOSS_DX, BOSS_DY + lift) else C.Shift(g, 0, M.CORNER_BOSS_DY) end
+    if M.PartyOnRight() then C.Shift(g, BOSS_DX, BOSS_DY + lift) elseif not C.Seat(g, "bosses") then C.Shift(g, 0, M.CORNER_BOSS_DY) end
     g:SetFrameLevel(40)
     local holder = CreateFrame("Frame", "GonkastUIBosses", g, "SecureHandlerStateTemplate")
     holder:SetAllPoints(g)
     holder.canvasX, holder.canvasY = 0, 0
-    RegisterStateDriver(holder, "visibility", "[@boss2,exists] show; hide")
+    RegisterStateDriver(holder, "visibility", C.Like() and "[@boss1,exists] show; hide" or "[@boss2,exists] show; hide")
     self.bosses = {}
     for i = M.FirstBoss(), BOSSES do
         local pre = "boss-" .. i
@@ -1574,7 +1664,7 @@ local function TextLayer(h)
 end
 
 local RAID_W, RAID_STEP, RAID_GAP, RAID_SMALL = 124, 42, 8, 0.82
-local RAID_GROUPS, RAID_LABEL = 8, 20
+local RAID_GROUPS, RAID_LABEL, RAID_MANA = 8, 20, 0.4
 local CORNER_RAID_DY = -180
 M.RAID_SEAL = { TANK = ROLE_SEAL.TANK, HEALER = ROLE_SEAL.HEALER }
 M.RaidLayers = function()
@@ -1583,12 +1673,20 @@ M.RaidLayers = function()
     if not el then return false end
     SideTexts(el, t, "raid-name", 11, "raid-pct", 10, 44, 5)
     local e = el["raid-health"]
+    el["raid-power"] = { x = t.x, y = t.y + t.h * (1 - RAID_MANA), w = t.w, h = t.h * RAID_MANA }
     el["raid-role"] = { x = e.w / 2 - 7.5, y = e.h - 7.5, w = 15, h = 13 }
     el["raid-aura-1"] = { x = e.w - 13, y = -4, w = 16, h = 16 }
     return true
 end
 
+local RAID_X, RAID_Y = 24, { modern = 170, legacy = 226 }
 M.RaidSpot = function(i, n)
+    local like = C.Like()
+    if like then
+        local cols, s = n > 4 and 3 or 2, n > 4 and RAID_SMALL or 1
+        local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+        return RAID_X + col * (RAID_W + RAID_GAP) * s, RAID_Y[like] + row * (5 * RAID_STEP + RAID_LABEL) * s, s
+    end
     local s = n > 4 and RAID_SMALL or 1
     local w = (math.min(4, n) * (RAID_W + RAID_GAP) - RAID_GAP) * s
     local h = (4 * RAID_STEP + C.Get("raid-health").h) * s
@@ -1607,7 +1705,7 @@ M.RaidSpot = function(i, n)
     return x + (i - 1) % 4 * (RAID_W + RAID_GAP) * s, bottom - h - below * (h + RAID_LABEL * s), s
 end
 
-M.RaidGroup = function(name) return C.Group(name, M.PartyOnRight() and "RIGHT" or "LEFT") end
+M.RaidGroup = function(name) return C.Group(name, C.Like() and "TOPLEFT" or M.PartyOnRight() and "RIGHT" or "LEFT") end
 
 M.RaidLabel = function(owner, i)
     local fs = owner:CreateFontString(nil, "OVERLAY")
@@ -1616,6 +1714,36 @@ M.RaidLabel = function(owner, i)
     fs:SetPoint("BOTTOM", owner, "TOP", 0, 2)
     fs:SetText("GROUP " .. i)
     return fs
+end
+
+local function RaidMana(u)
+    local clip, bar = BuildPartyPower(u, "raid", C.Texture(C.Get("raid-health-fill").fillTex)), u.health.bar
+    if not clip then return end
+    local h = C.Get("raid-power").h
+    u.mana, u.powerType, u.hasMana = { 0.22, 0.45, 0.92 }, 0, true
+    local spots = {}
+    for _, fs in ipairs({ u.name, u.pct }) do spots[fs] = { fs:GetPoint(1) } end
+    u.SetMana = function(on)
+        on = on and M.db.profile.raidMana ~= false or false
+        if on == u.hasMana then return end
+        u.hasMana = on
+        clip:SetShown(on)
+        if bar.cut then bar.cut:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, on and h or 0) end
+        for fs, p in pairs(spots) do
+            fs:ClearAllPoints()
+            fs:SetPoint(p[1], p[2], p[3], p[4], p[5] + (on and h / 2 or 0))
+        end
+        WatchMana(u)
+        UpdatePartyPower(u)
+    end
+    u.SetMana(false)
+end
+
+M.SetRaidMana = function(self, on)
+    self.db.profile.raidMana = on
+    for _, u in ipairs(self.raid or {}) do
+        if u.unit then UpdatePartyMember(u) end
+    end
 end
 
 M.RaidPieces = function(u)
@@ -1632,6 +1760,7 @@ M.RaidPieces = function(u)
     C.Place(u.role, nil, top, C.SealBox(C.Get("raid-role")))
     u.role:Hide()
     u.seals = M.RAID_SEAL
+    RaidMana(u)
 end
 
 local RAID_EVENTS = { "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FLAGS", "UNIT_THREAT_SITUATION_UPDATE" }
@@ -1643,6 +1772,7 @@ local function SetRaidUnit(u, unit)
     if unit then
         for _, ev in ipairs(RAID_EVENTS) do pcall(u.watch.RegisterUnitEvent, u.watch, ev, unit) end
         for ev in pairs(HEALTH_EVENTS) do pcall(u.watch.RegisterUnitEvent, u.watch, ev, unit) end
+        if u.hasMana then WatchMana(u) end
         if u.auras == nil then
             local au = ns:GetModule("Auras", true)
             u.auras = au and au:IsEnabled() and au.CreateRaid and au.CreateRaid(u.button) or false
@@ -1674,6 +1804,7 @@ local function RaidButton(b)
         if not b:IsVisible() then return end
         if event == "UNIT_THREAT_SITUATION_UPDATE" then UpdatePartyThreat(u)
         elseif HEALTH_EVENTS[event] then API.Live(UpdatePartyHealth, u)
+        elseif MANA_EVENTS[event] then UpdatePartyPower(u)
         elseif event == "UNIT_FLAGS" then UpdatePartyHealth(u)
         else UpdatePartyMember(u) end
     end)
@@ -1739,7 +1870,7 @@ M.LayoutRaid = LayoutRaid
 
 local function BuildRaid(self)
     if self.db.profile.raid == false or not M.RaidLayers() then return end
-    C.Rebase("raid", 0, M.PartyOnRight() and 0 or CORNER_RAID_DY)
+    C.Rebase("raid", 0, (M.PartyOnRight() or C.Like()) and 0 or CORNER_RAID_DY)
     local g = M.RaidGroup("RaidGroup")
     local holder = CreateFrame("Frame", "GonkastUIRaid", g, "SecureHandlerStateTemplate")
     holder:SetAllPoints(g)
@@ -1863,6 +1994,11 @@ M.ArenaPieces = function(u, group, i)
 end
 
 M.ArenaGroup = function(name)
+    if C.Like() then
+        local g = C.Group(name, "TOPRIGHT")
+        C.Seat(g, "arena")
+        return g
+    end
     local dx = M.PartyOnRight() and 0 or CORNER_ARENA_DX
     C.Rebase("arena", dx, 0)
     local g = C.Group(name, "RIGHT")
@@ -1878,6 +2014,21 @@ M.ArenaTitle = function(owner)
     fs:SetText("ARENA")
     return fs
 end
+
+M.SideFoes = function()
+    local n = 0
+    for i = 1, BOSSES do
+        if API.SafeBool(UnitExists, "boss" .. i) then n = i end
+    end
+    if n > 0 and M.bosses then return "bosses", C.Site("bosses")[3] + n * M.BossStep() end
+    n = 0
+    for i, u in ipairs(M.arena or {}) do
+        if u.button:IsShown() then n = i end
+    end
+    if n > 0 then return "arena", C.Site("arena")[3] + n * ARENA_STEP end
+end
+
+M.BossStep = function() return C.Get("boss-2-health").y - C.Get("boss-1-health").y end
 
 local function InArena()
     if C_PvP.IsMatchConsideredArena and API.SafeBool(C_PvP.IsMatchConsideredArena) then return true end

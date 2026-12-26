@@ -2,13 +2,19 @@ local _, ns = ...
 
 local M = ns:NewModule("EditMode")
 M.label = "Edit Mode (move and resize the pieces of the HUD)"
-M.defaults = { profile = {} }
+M.defaults = { profile = { lines = true, grid = false } }
 
 local C = ns.Canvas
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local SNAP = 8
 local MIN_W, MIN_H = 60, 22
 local STEP = 0.05
+local GRID = 40
+local QUIET = { reserve = true, warnings = true, buffs = true, tooltip = true, mirror = true, loot = true, lootfeed = true,
+    rolls = true, alerts = true, talk = true, birdy = true, padalert = true, errors = true, extra = true }
+local FOES = { boss = true, raid = true, all = true }
+local ONLY = { party = { party = true, boss = true, arena = true }, raid = { raid = true, all = true }, arena = { arena = true },
+    bosses = FOES, bossbar = FOES, timeline = FOES, warnings = FOES }
 
 local function Mod(name)
     local m = ns:GetModule(name, true)
@@ -56,7 +62,8 @@ local PIECES = {
         local x, y = uf.RaidSpot(1, 4)
         local x2 = uf.RaidSpot(4, 4)
         local e = C.Get("raid-health")
-        return { x = x, y = y - 18, w = x2 + e.w - x, h = 18 + 4 * uf.RAID_STEP + e.h }
+        local y2 = select(2, uf.RaidSpot(4, 4))
+        return { x = x, y = y - 18, w = x2 + e.w - x, h = 18 + y2 - y + 4 * uf.RAID_STEP + e.h }
     end },
     { key = "arena", label = "Arena enemies", box = function()
         local uf = Mod("UnitFrames")
@@ -76,10 +83,30 @@ local PIECES = {
         local right = n and n.x + (n.w or 54) or 320
         return { x = i.x - 6, y = i.y - 8, w = right - i.x + 12, h = 280 }
     end },
-    { key = "minimap", label = "Minimap and menu", box = function()
+    { key = "sidebar", label = "Side bar", frames = Named("GonkastUISideBar") },
+    { key = "xpbar", label = "Experience bar", frames = Named("GonkastUIXPBar") },
+    { key = "menu", label = "Menu and bags", frames = function()
+        local micro = C.Like() and Mod("MicroMenu")
+        local list = { _G.GonkastUIBagRow }
+        for _, b in ipairs(micro and micro.buttons or {}) do
+            if b:IsShown() then list[#list + 1] = b end
+        end
+        return list
+    end },
+    { key = "timeline", label = "Boss timers", frames = function()
+        local line = Mod("BossTimeline")
+        return { line and line:Frame() or nil }
+    end },
+    { key = "warnings", label = "Boss warnings", fixed = true, frames = Named("GonkastUIBossWarning1", "GonkastUIBossWarning3") },
+    { key = "meter", label = "Damage meter", frames = function()
+        local meter = Mod("DamageMeter")
+        return { meter and meter:Frame() or nil }
+    end },
+    { key = "minimap", label = function() return C.Like() and "Minimap" or "Minimap and menu" end, box = function()
         if not (Mod("Minimap") or Mod("MicroMenu")) then return end
         local a, b, c = C.Get("minimap-ring"), C.Get("micro-character"), C.Get("info-fps")
         local m = C.Get("micro-menu")
+        if C.Like() then b, m = nil, nil end
         local x = m and math.min(a.x, m.x) or a.x
         local y = b and math.min(a.y, b.y) or a.y
         return { x = x, y = y, w = a.x + a.w - x, h = c.y + 16 - y }
@@ -116,6 +143,35 @@ local PIECES = {
         return { x = a:GetLeft() - g:GetLeft() - 170, y = g:GetTop() - a:GetTop(), w = 340, h = 40 }
     end },
 }
+
+local function Scene()
+    local test = Mod("TestMode")
+    return test and (test.scene or "off")
+end
+
+local function InScene(key)
+    local scene, uf = Scene(), Mod("UnitFrames")
+    if not scene then return true end
+    if key == "tracker" and C.Like() then
+        return not (scene == "arena" or FOES[scene] or uf and uf.SideFoes and uf.SideFoes())
+    end
+    local only = ONLY[key]
+    if not only or only[scene] then return true end
+    if scene ~= "off" then return false end
+    if key == "raid" then return IsInRaid() and true or false end
+    if key == "party" then return IsInGroup() and not IsInRaid() end
+    return false
+end
+
+local function Quiet(def)
+    if QUIET[def.key] then return true end
+    if def.key == "target" and (Scene() or "off") ~= "off" then return false end
+    if not def.frames then return false end
+    for _, f in ipairs(def.frames()) do
+        if f:IsVisible() then return false end
+    end
+    return true
+end
 
 local function Rect(f)
     local ok, l, b, w, h = pcall(f.GetRect, f)
@@ -176,6 +232,7 @@ local function Inside(d, a, b, size)
 end
 
 local function MoveBy(self, key, dx, dy)
+    if C.Fixed(key) then return end
     local x0, y0, x1, y1 = Bounds(self, key)
     if not x0 then return end
     local root = C.Root()
@@ -221,11 +278,14 @@ local function Drag(self)
     local d = self.drag
     if not d then return end
     local cx, cy = Cursor()
+    local free = IsShiftKeyDown()
+    if cx == d.lastX and cy == d.lastY and free == d.free then return end
+    d.lastX, d.lastY, d.free = cx, cy, free
     local dx, dy = cx - d.cx, d.cy - cy
     if not d.moving and math.abs(dx) < 3 and math.abs(dy) < 3 then return end
     d.moving = true
     local gx, gy
-    if not IsShiftKeyDown() then
+    if not free then
         local sx, sy
         sx, gx = Snap(d.linesX, d.l, d.r, dx)
         sy, gy = Snap(d.linesY, d.t, d.b, dy)
@@ -259,6 +319,14 @@ local function StartDrag(self, key)
             end
         end
     end
+    if self.db.profile.grid then
+        for i = 0, math.ceil(root:GetWidth() / GRID / 2) do
+            for _, way in ipairs({ -1, 1 }) do
+                d.linesX[#d.linesX + 1] = root:GetWidth() / 2 + way * i * GRID
+                d.linesY[#d.linesY + 1] = root:GetHeight() / 2 + way * i * GRID
+            end
+        end
+    end
     self.drag = d
     self.screen:SetScript("OnUpdate", function() Drag(self) end)
 end
@@ -277,31 +345,161 @@ local function StopDrag(self)
     self.drag = nil
 end
 
-local function Edge(f, r, g, b, a)
-    if not f.edges then
-        f.edges = {}
-        for i, p in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-            local t = f:CreateTexture(nil, "BORDER")
+local LEN, THICK = 12, 2
+local SIDES = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }
+local function Dress(self, o)
+    o.fill = o:CreateTexture(nil, "BACKGROUND")
+    o.fill:SetTexture(WHITE)
+    o.fill:SetAllPoints(o)
+    o.edges, o.corners = {}, {}
+    for i, p in ipairs(SIDES) do
+        local t = o:CreateTexture(nil, "BORDER")
+        t:SetTexture(WHITE)
+        t:SetPoint(p[1]); t:SetPoint(p[2])
+        if i <= 2 then t:SetHeight(THICK) else t:SetWidth(THICK) end
+        o.edges[i] = t
+    end
+    for _, p in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
+        for _, size in ipairs({ { LEN, THICK }, { THICK, LEN } }) do
+            local t = o:CreateTexture(nil, "BORDER")
             t:SetTexture(WHITE)
-            t:SetPoint(p[1]); t:SetPoint(p[2])
-            if i <= 2 then t:SetHeight(1.5) else t:SetWidth(1.5) end
-            f.edges[i] = t
+            t:SetPoint(p)
+            t:SetSize(size[1], size[2])
+            o.corners[#o.corners + 1] = t
         end
     end
-    for _, t in ipairs(f.edges) do t:SetVertexColor(r, g, b, a) end
+    o.text = o:CreateFontString(nil, "OVERLAY")
+    C.StyleText(o.text, C.TEXT.body)
+    o.text:SetPoint("LEFT", o, "LEFT", 2, 0)
+    o.text:SetPoint("RIGHT", o, "RIGHT", -2, 0)
+    o.text:SetJustifyH("CENTER")
+    C.Paint(o.text, "sub")
+    local tag = CreateFrame("Frame", nil, o)
+    tag:SetFrameLevel(self.screen:GetFrameLevel() + 72)
+    tag:SetHeight(20)
+    tag.back = tag:CreateTexture(nil, "BACKGROUND")
+    tag.back:SetTexture(WHITE)
+    tag.back:SetAllPoints(tag)
+    tag.text = tag:CreateFontString(nil, "OVERLAY")
+    C.StyleText(tag.text, C.TEXT.body)
+    tag.text:SetPoint("CENTER")
+    tag:Hide()
+    o.tag = tag
+end
+
+local ICON = "Interface\\Icons\\"
+local SAMPLES = {
+    reserve = { lines = { { "Dungeon boss", 14, "title" }, { "78%", 13, "text" } } },
+    warnings = { lines = { { "Shadow Bolt on you!", 26, "title" }, { "Move away from the others", 16, "text" } } },
+    buffs = { icons = { "Spell_Holy_WordFortitude", "Spell_Nature_Regeneration", "Spell_Holy_MagicalSentry", "Spell_Nature_Bloodlust" } },
+    tooltip = { plate = true, lines = { { "Den Grunt", 14, "title" }, { "Level 62 Orc", 13, "text" }, { "Health 72%", 13, "text" } } },
+    mirror = { lines = { { "Breath  0:48", 13, "text" } }, bar = 0.8 },
+    loot = { icons = { "INV_Misc_Coin_01", "INV_Sword_04", "INV_Potion_54" } },
+    lootfeed = { icons = { "INV_Sword_04" }, lines = { { "Worn Sword", 13, "title" }, { "Looted", 13, "sub" } } },
+    rolls = { icons = { "INV_Helmet_03" }, lines = { { "Iron Helm", 13, "title" }, { "Need, greed or pass", 13, "sub" } } },
+    alerts = { plate = true, icons = { "INV_Misc_Note_01" }, lines = { { "Achievement earned", 14, "title" } } },
+    talk = { lines = { { "Welcome, traveler. What brings you here?", 16, "text" } } },
+    birdy = { lines = { { "Look over there!", 14, "text" } } },
+    padalert = { lines = { { "Controller connected", 14, "title" } } },
+    errors = { lines = { { "Out of range", 16, "title" } } },
+    extra = { icons = { "Spell_Fire_FlameBolt" } },
+}
+local SAMPLE_ICON, SAMPLE_GAP = 34, 4
+
+local function MakeSample(o)
+    local it = SAMPLES[o.key]
+    if not it then return end
+    local f = CreateFrame("Frame", nil, o)
+    local icons = it.icons and #it.icons * (SAMPLE_ICON + SAMPLE_GAP) - SAMPLE_GAP or 0
+    local w, h = 0, 0
+    local x = icons > 0 and it.lines and icons + 8 or 0
+    for _, line in ipairs(it.lines or {}) do
+        local fs = f:CreateFontString(nil, "OVERLAY")
+        C.StyleText(fs, line[2])
+        C.Paint(fs, line[3])
+        fs:SetText(line[1])
+        fs:SetPoint(x > 0 and "TOPLEFT" or "TOP", f, x > 0 and "TOPLEFT" or "TOP", x, -h)
+        w, h = math.max(w, fs:GetStringWidth() or 0), h + line[2] + 5
+    end
+    if it.bar then
+        local back, fill = f:CreateTexture(nil, "BACKGROUND"), f:CreateTexture(nil, "ARTWORK")
+        back:SetColorTexture(0.05, 0.04, 0.03, 0.9)
+        fill:SetColorTexture(0.2, 0.42, 0.62, 1)
+        back:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -h)
+        back:SetSize(w, 6)
+        fill:SetPoint("LEFT", back, "LEFT", 0, 0)
+        fill:SetSize(w * it.bar, 6)
+        h = h + 6
+    end
+    for i, name in ipairs(it.icons or {}) do
+        local icon, rim = f:CreateTexture(nil, "ARTWORK", nil, 1), f:CreateTexture(nil, "ARTWORK", nil, 2)
+        rim:SetSize(SAMPLE_ICON, SAMPLE_ICON)
+        rim:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (SAMPLE_ICON + SAMPLE_GAP), 0)
+        C.ApplyTexture(rim, "skin/04_square_frame")
+        icon:SetTexture(ICON .. name)
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        icon:SetSize(SAMPLE_ICON * 0.74, SAMPLE_ICON * 0.74)
+        icon:SetPoint("CENTER", rim, "CENTER", 0, 0)
+    end
+    f:SetSize(math.max(1, x + w, icons), math.max(h, icons > 0 and SAMPLE_ICON or 1))
+    f:SetPoint("CENTER", o, "CENTER", 0, 0)
+    if it.plate then
+        local back = CreateFrame("Frame", nil, f)
+        back:SetPoint("TOPLEFT", f, "TOPLEFT", -14, 12)
+        back:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 14, -10)
+        back:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
+        C.Plate(back)
+        C.SizePlate(back, 1)
+    end
+    return f
+end
+
+local function Sample(o, on)
+    if on and o.key == "buffs" and C.Layout() == "corners" then return true end
+    if on and not o.sample then o.sample = MakeSample(o) end
+    if o.sample then o.sample:SetShown(on) end
+    return on and o.sample ~= nil
 end
 
 local function Look(self, o)
-    local c = C.Color("title")
+    local held = C.Fixed(o.key)
+    local c = C.Color(held and "sub" or "title")
     local on, hot = self.selected == o.key, o.hover
-    Edge(o, c[1], c[2], c[3], on and 1 or hot and 0.85 or 0.5)
-    o.fill:SetVertexColor(c[1] * 0.16, c[2] * 0.16, c[3] * 0.16, on and 0.6 or hot and 0.5 or 0.35)
-    C.Paint(o.text, (on or hot) and "title" or "text")
+    local live, lines = on or hot, self.db.profile.lines ~= false
+    for _, t in ipairs(o.edges) do
+        t:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.75)
+        t:SetShown(live and true or false)
+    end
+    for _, t in ipairs(o.corners) do
+        t:SetVertexColor(c[1], c[2], c[3], 0.8)
+        t:SetShown(lines and not live and not held)
+    end
+    o.fill:SetVertexColor(c[1], c[2], c[3], live and 0.1 or lines and not held and 0.04 or 0)
+    local full = Scene() == "all"
+    local sample = Sample(o, full and o.quiet and true or false)
+    o.text:SetShown((lines or full) and not live and not sample and o.quiet and true or false)
+    o.tag:SetShown(live and true or false)
+    if not live then return end
+    o.tag.text:SetText(held and o.name .. ": doesn't move in this layout" or o.name)
+    o.tag:SetWidth((o.tag.text:GetStringWidth() or 60) + 14)
+    o.tag.back:SetVertexColor(0.07, 0.05, 0.035, 0.92)
+    C.Paint(o.tag.text, held and "sub" or "title")
+    local l, t = Rect(o)
+    local right = l and l + o.tag:GetWidth() > C.Root():GetWidth()
+    local side = right and "RIGHT" or "LEFT"
+    o.tag:ClearAllPoints()
+    if t and t < 22 then o.tag:SetPoint("TOP" .. side, o, "BOTTOM" .. side, 0, -1)
+    else o.tag:SetPoint("BOTTOM" .. side, o, "TOP" .. side, 0, 1) end
+end
+
+local function LookAll(self)
+    for _, o in pairs(self.overlays) do Look(self, o) end
+    if self.chat then Look(self, self.chat) end
 end
 
 local function Select(self, key)
     self.selected = key
-    for _, o in pairs(self.overlays) do Look(self, o) end
+    LookAll(self)
     self:Describe()
 end
 
@@ -320,34 +518,32 @@ local function Resize(self, key, step)
     self:Describe()
 end
 
+local function Home(self, key)
+    if InCombatLockdown() then return end
+    C.SetPieceSize(key, 1)
+    C.SetMove(key, 0, 0)
+    Settle()
+    PlaceOverlays(self)
+    self:Describe()
+end
+
 local PAD_STEP = 4
 local function MakeOverlay(self, def)
     local o = CreateFrame("Button", nil, self.screen)
     o.key, o.fixed = def.key, def.fixed
-    o.fill = o:CreateTexture(nil, "BACKGROUND")
-    o.fill:SetTexture(WHITE)
-    o.fill:SetAllPoints(o)
-    o.text = o:CreateFontString(nil, "OVERLAY")
-    C.StyleText(o.text, C.TEXT.body)
-    o.text:SetPoint("LEFT", o, "LEFT", 2, 0)
-    o.text:SetPoint("RIGHT", o, "RIGHT", -2, 0)
-    o.text:SetJustifyH("CENTER")
+    Dress(self, o)
     o:EnableMouse(true)
     o:SetScript("OnEnter", function() o.hover = true; Look(self, o) end)
     o:SetScript("OnLeave", function() o.hover = nil; Look(self, o) end)
     o:SetScript("OnMouseDown", function(_, button)
         if button ~= "LeftButton" then return end
         Select(self, def.key)
-        StartDrag(self, def.key)
+        if not C.Fixed(def.key) then StartDrag(self, def.key) end
     end)
     o:SetScript("OnMouseUp", function(_, button)
         if button == "RightButton" then
             Select(self, def.key)
-            C.SetPieceSize(def.key, 1)
-            C.SetMove(def.key, 0, 0)
-            Settle()
-            PlaceOverlays(self)
-            self:Describe()
+            Home(self, def.key)
         else
             StopDrag(self)
         end
@@ -372,11 +568,13 @@ end
 
 PlaceOverlays = function(self)
     local shown = {}
-    if Mod("PadAlert") then Mod("PadAlert"):Frame() end
+    for _, name in ipairs({ "PadAlert", "BossTimeline", "DamageMeter" }) do
+        if Mod(name) then Mod(name):Frame() end
+    end
     for _, def in ipairs(PIECES) do
         local g = C.PieceGroup(def.key)
         local x, y, w, h
-        if g then x, y, w, h = PieceBox(def, g) end
+        if g and InScene(def.key) then x, y, w, h = PieceBox(def, g) end
         local o = self.overlays[def.key]
         if x then
             if not o then
@@ -389,15 +587,19 @@ PlaceOverlays = function(self)
             o:SetSize(W, H)
             o.name = type(def.label) == "function" and def.label() or def.label
             o.text:SetText(o.name)
+            o.quiet = Quiet(def)
             o.area = W * H
             o:Show()
             shown[#shown + 1] = o
         elseif o then
             o:Hide()
+            o.hover = nil
+            if self.selected == def.key then self.selected = nil end
         end
     end
     table.sort(shown, function(a, b) return a.area > b.area end)
-    for i, o in ipairs(shown) do o:SetFrameLevel(self.screen:GetFrameLevel() + 2 + i * 2) end
+    for i, o in ipairs(shown) do o:SetFrameLevel(self.screen:GetFrameLevel() + 2 + i) end
+    LookAll(self)
 end
 
 local function BringBack(self)
@@ -414,13 +616,26 @@ local function Glass()
     local ui = core and core.db and core:GetModule("UIManager", true)
     if ui and ui.moverFrame then return core, g[2], ui end
 end
-local function ChatMover(on)
+local function ChatMover(self, on)
     local core, K, ui = Glass()
     if not core then return end
     pcall(function()
         core:Dispatch(on and K.ACTIONS.UnlockMover() or K.ACTIONS.LockMover())
         if on and ui.moverDialog then ui.moverDialog:Hide() end
     end)
+    local mover = ui.moverFrame
+    if not self.chat then
+        local o = CreateFrame("Frame", nil, mover)
+        o:SetAllPoints(mover)
+        o.key, o.name = "chat", "Chat"
+        Dress(self, o)
+        o.tag:SetFrameLevel(o:GetFrameLevel() + 4)
+        mover:HookScript("OnEnter", function() o.hover = true; Look(self, o) end)
+        mover:HookScript("OnLeave", function() o.hover = nil; Look(self, o) end)
+        self.chat = o
+    end
+    if mover.bg then mover.bg:SetAlpha(0) end
+    Look(self, self.chat)
 end
 local function ChatSpot()
     local core = Glass()
@@ -436,64 +651,146 @@ local function PlaceChat(at)
     end)
 end
 
-local SCENES = { "off", "party", "boss", "raid", "arena" }
+local SCENES = { "off", "party", "boss", "raid", "arena", "all" }
 
-local function NextScene(self)
+local function Badge(on)
     local test = Mod("TestMode")
-    if not test then return end
-    local now = test.scene or "off"
-    for i, s in ipairs(SCENES) do
-        if s == now then now = SCENES[i % #SCENES + 1] break end
-    end
-    test:SetScene(now)
+    if test and test.badge then test.badge:SetShown(on and test.scene and true or false) end
+end
+
+local function ShowScene(self, scene)
+    local test = Mod("TestMode")
+    if not test or self.drag then return end
+    test:SetScene(scene)
+    Badge(false)
+    PlaceOverlays(self)
+    BringBack(self)
     self:Describe()
 end
 
-local FREE = { classic = true, corners = true }
-local function Advice()
+local function Grid(self)
+    local root, g, n = C.Root(), self.grid, 0
+    g:SetShown(self.db.profile.grid and true or false)
+    if not self.db.profile.grid then return end
+    local w, h = root:GetWidth(), root:GetHeight()
+    local c = C.Color("title")
+    local function Line(vertical, at, middle)
+        n = n + 1
+        local t = g.lines[n]
+        if not t then
+            t = g:CreateTexture(nil, "BACKGROUND")
+            t:SetTexture(WHITE)
+            g.lines[n] = t
+        end
+        t:ClearAllPoints()
+        if vertical then
+            t:SetSize(1, h)
+            t:SetPoint("TOP", g, "TOPLEFT", at, 0)
+        else
+            t:SetSize(w, 1)
+            t:SetPoint("LEFT", g, "TOPLEFT", 0, -at)
+        end
+        t:SetVertexColor(c[1], c[2], c[3], middle and 0.55 or 0.16)
+        t:Show()
+    end
+    for i = -math.floor(w / GRID / 2), math.floor(w / GRID / 2) do Line(true, w / 2 + i * GRID, i == 0) end
+    for i = -math.floor(h / GRID / 2), math.floor(h / GRID / 2) do Line(false, h / 2 + i * GRID, i == 0) end
+    for i = n + 1, #g.lines do g.lines[i]:Hide() end
+end
+
+local function Advice(self)
     local now, changed = C.Layout(), false
     for key in pairs(C.PIECES) do
         local x, y = C.Move(key)
         if x ~= 0 or y ~= 0 or C.PieceSize(key) ~= 1 then changed = true break end
     end
     local name = C.LAYOUT_NAMES[now]
-    if FREE[now] then
-        return changed and ("You are leaving the %s design. Reset all brings it back."):format(name) or ""
+    if not C.Like() and (not changed or self.selected and C.Fixed(self.selected)) then
+        return "Edit Mode is made for Blizzard Modern and Blizzard Classic. "
+            .. (C.FreeLayout() and ("In %s everything moves too."):format(name)
+                or ("In %s, your frame and your target's stay in place."):format(name))
     end
-    return (changed and "You are leaving the %s design. " or "%s is designed as one block. "):format(name)
-        .. "Move and resize only in Classic or Corners."
+    return changed and ("You are leaving the %s design. Reset all brings it back."):format(name) or ""
+end
+
+local CARD_W, CARD_H = 272, 146
+local function Shared(x, y, l, t, r, b)
+    return math.max(0, math.min(x + CARD_W, r) - math.max(x, l)) * math.max(0, math.min(y + CARD_H, b) - math.max(y, t))
+end
+
+local function PlaceCard(self, o)
+    local card, root = self.card, C.Root()
+    local l, t, r, b = Rect(o)
+    if not l then return end
+    local W, H = root:GetWidth(), root:GetHeight()
+    local bl, bt, br, bb = Rect(self.panel)
+    local gap = 26
+    local cx, cy = (l + r - CARD_W) / 2, (t + b - CARD_H) / 2
+    local near = self.drag and self.drag.near
+    if not near then
+        near = {}
+        for _, other in pairs(self.overlays) do
+            if other ~= o and other:IsShown() then
+                local ol, ot, oR, ob = Rect(other)
+                if ol then near[#near + 1] = { ol, ot, oR, ob, other.quiet and 0.2 or 1 } end
+            end
+        end
+        if self.drag then self.drag.near = near end
+    end
+    local best, least, side
+    for i, at in ipairs({ { cx, t - gap - CARD_H }, { cx, b + gap }, { l - gap - CARD_W, cy }, { r + gap, cy } }) do
+        local x = math.max(6, math.min(W - CARD_W - 6, at[1]))
+        local y = math.max(6, math.min(H - CARD_H - 6, at[2]))
+        local cost = Shared(x, y, l, t, r, b) * 20 + (bl and Shared(x, y, bl, bt, br, bb) * 20 or 0)
+        if self.drag and card.side ~= i then cost = cost + 20000 end
+        for _, n in ipairs(near) do cost = cost + Shared(x, y, n[1], n[2], n[3], n[4]) * n[5] end
+        if not least or cost < least then best, least, side = { x, y }, cost, i end
+    end
+    card.side = side
+    card:ClearAllPoints()
+    card:SetPoint("TOPLEFT", root, "TOPLEFT", best[1], -best[2])
 end
 
 M.Describe = function(self)
     local p = self.panel
     if not p then return end
     local o = self.selected and self.overlays[self.selected]
+    local held = o and C.Fixed(self.selected)
+    self.card:SetShown(o and true or false)
     if o then
         local x, y = C.Move(self.selected)
-        p.info:SetText((x == 0 and y == 0) and o.name .. ": in its place"
-            or ("%s: %+g, %+g"):format(o.name, x, -y))
-    else
-        p.info:SetText("Nothing selected")
+        local size = C.PieceSize(self.selected)
+        p.title:SetText(o.name)
+        p.info:SetText(held and "doesn't move here" or (x ~= 0 or y ~= 0 or size ~= 1) and "changed" or "in its place")
+        for box, v in pairs({ [p.x] = x, [p.y] = -y }) do
+            if not box:HasFocus() then box:SetText(("%g"):format(v)) end
+            box:SetEnabled(not held)
+            box.frame:SetAlpha(held and 0.4 or 1)
+        end
+        p.size:SetText(o.fixed and "-" or ("%d%%"):format(size * 100 + 0.5))
+        for _, b in ipairs({ p.less, p.more }) do
+            b:SetEnabled(not o.fixed)
+            b:SetAlpha(o.fixed and 0.4 or 1)
+        end
+        PlaceCard(self, o)
     end
-    p.advice:SetText((Advice()))
-    local free = o and not o.fixed
-    p.size:SetText(o and o.fixed and "This piece keeps its size" or o and ("Size: %d%%"):format(C.PieceSize(self.selected) * 100 + 0.5) or "Size")
-    for _, b in ipairs({ p.less, p.more }) do
-        b:SetEnabled(free or false)
-        b:SetAlpha(free and 1 or 0.4)
+    local advice = Advice(self)
+    p.advice:SetText(advice)
+    p.hint:SetShown(advice == "")
+    for scene, tab in pairs(p.tabs) do
+        local on = scene == Scene()
+        C.Paint(tab.text, (on or tab.hover) and "title" or "sub")
+        tab.line:SetShown(on)
     end
-    if p.preview then
-        local test = Mod("TestMode")
-        p.preview.label:SetText("Preview: " .. (test and test.SCENE_NAMES[test.scene or "off"] or "Off"))
-    end
+    p.lines.label:SetText(self.db.profile.lines ~= false and "Hide lines" or "Show lines")
+    p.gridButton.label:SetText(self.db.profile.grid and "Hide grid" or "Show grid")
 end
 
-local PANEL_W, BUTTON_W = 690, 152
+local TABS = { off = 52, party = 58, boss = 104, raid = 52, arena = 60, all = 94 }
 local function BuildPanel(self)
+    local Button = ns:GetModule("Options").ActionButton
     local p = CreateFrame("Frame", "GonkastUIEditModePanel", self.screen)
     self.panel = p
-    p:SetSize(PANEL_W, 216)
-    p:SetPoint("CENTER", self.screen, "CENTER", 0, 230)
     p:SetFrameLevel(self.screen:GetFrameLevel() + 80)
     C.Plate(p)
     C.SizePlate(p, 1)
@@ -501,42 +798,131 @@ local function BuildPanel(self)
     p:SetMovable(true)
     p:SetClampedToScreen(true)
     C.Draggable(p, p)
-    local function Line(size, role, y)
-        local fs = p:CreateFontString(nil, "OVERLAY")
+    local function Text(parent, size, role)
+        local fs = parent:CreateFontString(nil, "OVERLAY")
         C.StyleText(fs, size)
         C.Paint(fs, role)
-        fs:SetPoint("TOP", p, "TOP", 0, y)
         return fs
     end
-    Line(C.TEXT.title, "title", -14):SetText("EDIT MODE")
-    Line(C.TEXT.body, "text", -37):SetText("Drag to move, mouse wheel to resize. Right click: back to its place and size.")
-    Line(C.TEXT.body, "sub", -56):SetText("Arrow keys: 1 px, with Shift 10. Shift while dragging: no snapping.")
-    p.info = Line(C.TEXT.body, "title", -80)
-    p.size = Line(C.TEXT.body, "text", -112)
-    p.advice = Line(C.TEXT.body, "text", -144)
+    local title = Text(p, C.TEXT.title, "title")
+    title:SetPoint("LEFT", p, "LEFT", 20, 0)
+    title:SetText("Edit Mode")
+    local x = 122
+    p.tabs = {}
+    local test = Mod("TestMode")
+    for _, scene in ipairs(test and SCENES or {}) do
+        local tab = CreateFrame("Button", nil, p)
+        tab:SetSize(TABS[scene], 30)
+        tab:SetPoint("LEFT", p, "LEFT", x, 0)
+        x = x + TABS[scene]
+        tab.text = Text(tab, C.TEXT.head, "sub")
+        tab.text:SetPoint("CENTER")
+        tab.text:SetText(scene == "off" and "Solo" or test.SCENE_NAMES[scene])
+        tab.line = tab:CreateTexture(nil, "ARTWORK")
+        tab.line:SetTexture(WHITE)
+        local c = C.Color("title")
+        tab.line:SetVertexColor(c[1], c[2], c[3], 1)
+        tab.line:SetSize(TABS[scene] - 14, 2)
+        tab.line:SetPoint("BOTTOM", tab, "BOTTOM", 0, 2)
+        tab:SetScript("OnEnter", function() tab.hover = true; self:Describe() end)
+        tab:SetScript("OnLeave", function() tab.hover = nil; self:Describe() end)
+        tab:SetScript("OnClick", function() ShowScene(self, scene) end)
+        p.tabs[scene] = tab
+    end
+    x = x + 12
+    local prof = self.db.profile
+    for _, b in ipairs({
+        { "Hide lines", 104, function() prof.lines = prof.lines == false; LookAll(self); self:Describe() end, "lines" },
+        { "Show grid", 100, function() prof.grid = not prof.grid; Grid(self); self:Describe() end, "gridButton" },
+        { "Undo", 74, function() self:Undo() end },
+        { "Reset all", 96, function() self:ResetAll() end },
+        { "Done", 78, function() self:Close() end, "done" },
+    }) do
+        local btn = Button(p, b[1], b[4] == "done", b[2])
+        btn:SetPoint("LEFT", p, "LEFT", x, 0)
+        btn:SetScript("OnClick", b[3])
+        if b[4] then p[b[4]] = btn end
+        x = x + b[2] + 6
+    end
+    p:SetSize(x + 12, 50)
+    p:SetPoint("TOP", self.screen, "TOP", 0, -196)
+    p.hint, p.advice = Text(p, C.TEXT.body, "sub"), Text(p, C.TEXT.body, "text")
+    local strip = p:CreateTexture(nil, "BACKGROUND")
+    strip:SetTexture(WHITE)
+    strip:SetVertexColor(0.07, 0.05, 0.035, 0.85)
+    strip:SetPoint("TOP", p, "BOTTOM", 0, 0)
+    strip:SetSize(x - 20, 24)
+    p.hint:SetPoint("CENTER", strip, "CENTER", 0, 0)
+    p.advice:SetPoint("CENTER", strip, "CENTER", 0, 0)
+    p.hint:SetText("Drag to move, with Shift no snapping. Mouse wheel: size. Arrows: 1 px, with Shift 10. Right-click: back to its place.")
     p.advice:SetTextColor(1, 0.58, 0.3)
 
-    local Button = ns:GetModule("Options").ActionButton
-    for i, b in ipairs({ { "less", "-" }, { "more", "+" } }) do
-        local btn = Button(p, b[2], false, 64)
-        btn:SetPoint("CENTER", p, "TOP", i == 1 and -92 or 92, -118)
+    local card = CreateFrame("Frame", nil, self.screen)
+    self.card = card
+    card:SetFrameLevel(self.screen:GetFrameLevel() + 76)
+    card:SetSize(CARD_W, CARD_H)
+    C.Plate(card)
+    C.SizePlate(card, 1)
+    card:EnableMouse(true)
+    card:Hide()
+    p.title, p.info = Text(card, C.TEXT.head, "title"), Text(card, C.TEXT.small, "sub")
+    p.info:SetPoint("TOPRIGHT", card, "TOPRIGHT", -16, -17)
+    p.title:SetPoint("TOPLEFT", card, "TOPLEFT", 16, -14)
+    p.title:SetPoint("RIGHT", p.info, "LEFT", -6, 0)
+    p.title:SetJustifyH("LEFT")
+    p.title:SetWordWrap(false)
+    for i, name in ipairs({ "x", "y" }) do
+        local label = Text(card, C.TEXT.body, "sub")
+        label:SetPoint("LEFT", card, "TOPLEFT", 16 + (i - 1) * 122, -50)
+        label:SetText(name:upper())
+        local box = CreateFrame("Frame", nil, card)
+        box:SetSize(94, 24)
+        box:SetPoint("LEFT", label, "LEFT", 18, 0)
+        local rim, back = box:CreateTexture(nil, "BACKGROUND", nil, 0), box:CreateTexture(nil, "BACKGROUND", nil, 1)
+        rim:SetTexture(WHITE)
+        rim:SetAllPoints(box)
+        rim:SetVertexColor(0.36, 0.28, 0.2, 1)
+        back:SetTexture(WHITE)
+        back:SetPoint("TOPLEFT", 1, -1)
+        back:SetPoint("BOTTOMRIGHT", -1, 1)
+        back:SetVertexColor(0.045, 0.04, 0.035, 1)
+        local edit = CreateFrame("EditBox", nil, box)
+        edit:SetPoint("TOPLEFT", box, "TOPLEFT", 8, 0)
+        edit:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -8, 0)
+        edit:SetAutoFocus(false)
+        edit:SetMaxLetters(7)
+        C.StyleText(edit, C.TEXT.body)
+        C.Paint(edit, "text")
+        edit.frame = box
+        edit:SetScript("OnEnterPressed", function()
+            local v = tonumber(edit:GetText())
+            edit:ClearFocus()
+            if v and self.selected and not InCombatLockdown() then
+                local mx, my = C.Move(self.selected)
+                local k = C.ParentSize(self.selected)
+                MoveBy(self, self.selected, name == "x" and (v - mx) * k or 0, name == "y" and (-v - my) * k or 0)
+                Settle()
+            end
+            self:Describe()
+        end)
+        edit:SetScript("OnEscapePressed", function() edit:ClearFocus() end)
+        edit:SetScript("OnEditFocusLost", function() self:Describe() end)
+        p[name] = edit
+    end
+    local label = Text(card, C.TEXT.body, "sub")
+    label:SetPoint("LEFT", card, "TOPLEFT", 16, -82)
+    label:SetText("Size")
+    p.size = Text(card, C.TEXT.body, "text")
+    p.size:SetPoint("CENTER", card, "TOPLEFT", 172, -82)
+    for i, b in ipairs({ { "less", "-", 124 }, { "more", "+", 220 } }) do
+        local btn = Button(card, b[2], false, 44)
+        btn:SetPoint("CENTER", card, "TOPLEFT", b[3], -82)
         btn:SetScript("OnClick", function() Resize(self, self.selected, i == 1 and -1 or 1) end)
         p[b[1]] = btn
     end
-    local list = {
-        { "Preview: Off", function() NextScene(self) end, "preview" },
-        { "Undo changes", function() self:Undo() end },
-        { "Reset all", function() self:ResetAll() end },
-        { "Done", function() self:Close() end, "done" },
-    }
-    if not Mod("TestMode") then table.remove(list, 1) end
-    local x = (PANEL_W - #list * (BUTTON_W + 10) + 10) / 2
-    for i, b in ipairs(list) do
-        local btn = Button(p, b[1], b[3] == "done", BUTTON_W)
-        btn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", x + (i - 1) * (BUTTON_W + 10), 18)
-        btn:SetScript("OnClick", b[2])
-        if b[3] then p[b[3]] = btn end
-    end
+    p.home = Button(card, "Back to its place", false, CARD_W - 32)
+    p.home:SetPoint("BOTTOM", card, "BOTTOM", 0, 13)
+    p.home:SetScript("OnClick", function() if self.selected then Home(self, self.selected) end end)
     return p
 end
 
@@ -549,6 +935,10 @@ local function Build(self)
     s:SetFrameStrata("DIALOG")
     s:Hide()
     self.screen, self.overlays = s, {}
+    self.grid = CreateFrame("Frame", nil, s)
+    self.grid:SetAllPoints(s)
+    self.grid:SetFrameLevel(s:GetFrameLevel() + 1)
+    self.grid.lines = {}
     local guides = CreateFrame("Frame", nil, s)
     guides:SetAllPoints(s)
     guides:SetFrameLevel(s:GetFrameLevel() + 70)
@@ -605,13 +995,16 @@ M.Open = function(self)
     PlaceOverlays(self)
     self.screen:Show()
     BringBack(self)
-    for _, o in pairs(self.overlays) do Look(self, o) end
-    ChatMover(true)
+    Grid(self)
+    Badge(false)
+    ChatMover(self, true)
     self:Describe()
     if ns.Pad then
         self.panel.padWhen = function() return false end
         self.screen.padClose = function() self:Close() end
         ns.Pad.Window(self.panel)
+        self.card.padWhen = self.panel.padWhen
+        ns.Pad.Window(self.card)
         ns.Pad.Window(self.screen)
     end
 end
@@ -621,13 +1014,14 @@ M.Close = function(self, quiet)
     self.active = nil
     StopDrag(self)
     self.screen:Hide()
-    ChatMover(false)
+    ChatMover(self, false)
     local fd, test = Mod("Fader"), Mod("TestMode")
     if test and test.scene then
         test.prevForced = self.prevForced
         if not (quiet or self.hadScene) then test:Stop() end
     end
     if fd and not (test and test.scene) then fd.forced = self.prevForced end
+    Badge(true)
     self.prevForced = nil
 end
 

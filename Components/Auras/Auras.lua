@@ -257,6 +257,7 @@ local function PlaceAt(c, group, row, centered)
 end
 
 local LINE_GAP = 5
+local TARGET_AT = { modern = { 1455, 850 }, legacy = { 446, 206 } }
 local function PlaceStack(parent, unit, group, near, far, growX, opts)
     opts.up, opts.stack = true, LINE_GAP
     local row, groups = near and near.row or far.row, {}
@@ -361,9 +362,13 @@ local function Available()
         and AuraContainerSortMethod and AnchorUtil and AnchorUtil.FlowDirection and true or false
 end
 
-local BAR_GAP = 10
+local BAR_GAP, SITE_CLEAR = 10, 250
 local function PerLine(row, least)
     local bar = C.Get("target-boss-health-frame")
+    local site = C.Site("buffs")
+    if site then
+        bar = { x = 960, w = SITE_CLEAR - site[2] }
+    end
     local x = bar and bar.x + bar.w or 1240
     local room = C.Root():GetWidth() / 2 - (1920 - row.right) - (x - 960) - BAR_GAP
     return math.max(least, math.floor((room + row.spacing) / (row.w + row.spacing)))
@@ -380,6 +385,7 @@ local function Build(self)
     local buffs, debuffs = Row("buff"), Row("debuff")
     if buffs then
         local g = C.Group("AurasGroup", "TOPRIGHT")
+        C.Seat(g, "buffs")
         local hideOnTarget = C.Layout() == "corners"
         local holder = Holder(g, hideOnTarget)
         if hideOnTarget then RegisterStateDriver(holder, "visibility", "[@target,exists] hide; show") end
@@ -430,8 +436,8 @@ local function Build(self)
         return out
     end
 
-    local plates = C.Layout() == "plates"
-    if not plates then
+    local plates, like = C.Layout() == "plates", C.Like()
+    if not (plates or like) then
         local pb = p.playerBuffs ~= false and Row("player-buff") or nil
         local pd = p.playerDebuffs ~= false and Row("player-debuff") or nil
         if pb or pd then
@@ -504,15 +510,21 @@ local function Build(self)
                 "Left", { tooltip = "ANCHOR_TOPRIGHT" })
             self.containers[#self.containers + 1] = self.targetContainer
         elseif ta then
-            local g = C.Group("TargetAurasGroup", "TOP")
+            local g = C.Group("TargetAurasGroup", like == "modern" and "BOTTOM" or like and "TOPLEFT" or "TOP")
             local holder = Holder(g, true)
             RegisterStateDriver(holder, "visibility", "[@target,exists] show; hide")
             local perLine = ta.n + 1
             local groups = {}
             if td then groups[1] = { key = "GonkastTargetHarm", filter = "HARMFUL", harmful = true, max = perLine } end
             if th then groups[#groups + 1] = { key = "GonkastTargetHelp", filter = "HELPFUL", max = perLine } end
-            local c = CreateContainer(holder, "target", ta, groups, "Right", perLine, { tooltip = "ANCHOR_BOTTOMRIGHT" })
-            PlaceAt(c, g, ta, true)
+            if like then
+                local at, w = TARGET_AT[like], ta.right - ta.left
+                ta.left, ta.top = at[1], at[2]
+                ta.right = ta.left + w
+            end
+            local c = CreateContainer(holder, "target", ta, groups, "Right", perLine,
+                { tooltip = "ANCHOR_BOTTOMRIGHT", stack = like and LINE_GAP or nil })
+            PlaceAt(c, g, ta, not like)
             self.containers[#self.containers + 1] = c
             self.targetContainer = c
         end
@@ -705,14 +717,11 @@ M.CreatePlate = function(f)
         return c
     end
     local own = Make("own", PLATE_OWN, row, "Right", PLATE_PER_LINE)
-    if own then
-        own:ClearAllPoints()
-        own:SetPoint("BOTTOM", holder, "TOPLEFT", (row.left + row.right) / 2 - f.canvasX, -(row.top + row.h - f.canvasY))
-    end
     local help = Make("help", PLATE_HELP, Sized(HELP_SIZE), "Left", 3)
     local control = Make("control", PLATE_CONTROL, Sized(CONTROL_SIZE), "Right", 2)
     local mid = bar.y + bar.h / 2 - f.canvasY
     local atLeft, atRight
+    local k = 1
     p.Place = function(left, right)
         left, right = left or bar.x, right or bar.x + bar.w
         if left == atLeft and right == atRight then return end
@@ -720,14 +729,27 @@ M.CreatePlate = function(f)
         atLeft, atRight = left, right
         if help then
             help:ClearAllPoints()
-            help:SetPoint(help.anchor, holder, "TOPLEFT", left - PLATE_GAP - f.canvasX, -(mid + HELP_SIZE / 2))
+            help:SetPoint(help.anchor, holder, "TOPLEFT", (left - PLATE_GAP - f.canvasX) / k, -mid / k - HELP_SIZE / 2)
         end
         if control then
             control:ClearAllPoints()
-            control:SetPoint(control.anchor, holder, "TOPLEFT", right + PLATE_GAP - f.canvasX, -(mid + CONTROL_SIZE / 2))
+            control:SetPoint(control.anchor, holder, "TOPLEFT", (right + PLATE_GAP - f.canvasX) / k, -mid / k - CONTROL_SIZE / 2)
         end
     end
-    p.Place()
+    p.Scale = function(to)
+        if to == p.k then return end
+        if InCombatLockdown() and holder:IsProtected() then return end
+        k, p.k = to, to
+        for _, c in ipairs(p.containers) do c:SetScale(k) end
+        if own then
+            own:ClearAllPoints()
+            own:SetPoint("BOTTOM", holder, "TOPLEFT", ((row.left + row.right) / 2 - f.canvasX) / k, -(row.top + row.h - f.canvasY) / k)
+        end
+        local left, right = atLeft, atRight
+        atLeft, atRight = nil, nil
+        p.Place(left, right)
+    end
+    p.Scale(1)
     p.Move = function(to)
         if InCombatLockdown() and holder:IsProtected() then return false end
         holder:SetParent(to)
@@ -754,6 +776,7 @@ M.CreateStrips = function(f, list, textK)
     Try(holder.EnableMouse, holder, false)
     local p = { holder = holder, containers = {} }
     local below
+    local spots = {}
     for _, s in ipairs(list) do
         local row = { w = s.size, h = s.size, spacing = s.gap or 4 }
         local groups = PlateGroups(STRIPS[s.set])
@@ -766,13 +789,26 @@ M.CreateStrips = function(f, list, textK)
                 { plate = true, up = not s.down, low = s.low, textK = textK and textK * (s.low and LOW or 1), tips = true, tooltip = s.tooltip or "ANCHOR_TOP" })
             c:ClearAllPoints()
             if s.x then
-                c:SetPoint(c.anchor, holder, "TOPLEFT", s.x - f.canvasX, -(s.y - f.canvasY))
+                spots[c] = { s.x - f.canvasX, -(s.y - f.canvasY) }
+                c:SetPoint(c.anchor, holder, "TOPLEFT", spots[c][1], spots[c][2])
             elseif below then
                 c:SetPoint(c.anchor, below, right and "TOPRIGHT" or "TOPLEFT", 0, row.spacing)
             end
             below = c
             p.containers[#p.containers + 1] = c
             p[s.set] = c
+        end
+    end
+    p.Scale = function(k)
+        if k == (p.k or 1) or InCombatLockdown() and holder:IsProtected() then return end
+        p.k = k
+        for _, c in ipairs(p.containers) do
+            c:SetScale(k)
+            local at = spots[c]
+            if at then
+                c:ClearAllPoints()
+                c:SetPoint(c.anchor, holder, "TOPLEFT", at[1] / k, at[2] / k)
+            end
         end
     end
     return Follow(p)

@@ -404,13 +404,13 @@ local function PageFade(self)
     local t = 0
     if self.pageText then C.Paint(self.pageText, "title") end
     for _, btn in ipairs(self.buttons) do
-        if btn.icon then btn.icon:SetAlpha(FADE_FROM) end
+        if btn.icon and not btn.side then btn.icon:SetAlpha(FADE_FROM) end
     end
     f:SetScript("OnUpdate", function(_, elapsed)
         t = t + elapsed
         local k = math.min(1, t / FADE_TIME)
         for _, btn in ipairs(self.buttons) do
-            if btn.icon then btn.icon:SetAlpha(FADE_FROM + (1 - FADE_FROM) * k) end
+            if btn.icon and not btn.side then btn.icon:SetAlpha(FADE_FROM + (1 - FADE_FROM) * k) end
         end
         if t >= GOLD_TIME then
             if self.pageText then C.Paint(self.pageText, "text") end
@@ -457,7 +457,10 @@ local function ShowPeek(self, on)
 end
 
 local function BuildPeek(self)
-    local bar, list = self.bar, self.buttons
+    local bar, list = self.bar, {}
+    for _, btn in ipairs(self.buttons) do
+        if not btn.side then list[#list + 1] = btn end
+    end
     local first, second = list[1], list[2]
     if not (first and first.frameBox and first.iconBox) then return end
     local fe = first.frameBox
@@ -679,6 +682,12 @@ local function RaiseArrow(btn, over)
     if a.SetDrawLayer then a:SetDrawLayer("OVERLAY", 7) else a:SetFrameLevel(over:GetFrameLevel() + 2) end
 end
 
+local function NewButton(id, name, parent)
+    local btn = LAB:CreateButton(id, name, parent, nil)
+    btn.UpdateFlyout, btn.UpdateFlyoutPopup = nil, nil
+    return btn
+end
+
 local function PagedButton(bar, i, name, setup, dynamic)
     local fe = C.Get("action-" .. i .. "-frame")
     if not (C.Get("action-" .. i) and fe) then return end
@@ -687,7 +696,7 @@ local function PagedButton(bar, i, name, setup, dynamic)
     local bg = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
     C.Place(bg, nil, bar, ib)
     bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
-    local btn = LAB:CreateButton(i, name, bar, nil)
+    local btn = NewButton(i, name, bar)
     btn.slotBg, btn.frameBox, btn.iconBox = bg, fe, ib
     C.Place(btn, nil, bar, ib)
     setup(btn)
@@ -879,7 +888,10 @@ local STACK = {
 }
 local STACK_N, STACK_SIZE, STACK_STEP, STACK_ROW = 12, 42, 50, 48
 
+local ROWS_LIKE = { x = 674, y = 882, size = 44, step = 48 }
+
 local function StackGeometry()
+    if C.Like() then return ROWS_LIKE.x, ROWS_LIKE.y, (STACK_N - 1) * STACK_STEP + STACK_SIZE end
     local a1, a8 = C.Get("action-1"), C.Get("action-" .. NUM)
     local cx = (a1 and a8) and (a1.x + a8.x + a8.w) / 2 or 960
     local top = a1 and (a1.y - 8) or 938
@@ -889,6 +901,7 @@ end
 
 local function StackBox(row, i)
     local x0, top = StackGeometry()
+    if C.Like() then row = #STACK + 1 - row end
     return { x = x0 + (i - 1) * STACK_STEP, y = top + (row - 1) * STACK_ROW, w = STACK_SIZE, h = STACK_SIZE }
 end
 
@@ -898,7 +911,7 @@ local function SlotButton(parent, id, name, box, setup)
     local bg = parent:CreateTexture(nil, "BACKGROUND", nil, 1)
     C.Place(bg, nil, parent, ib)
     bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
-    local btn = LAB:CreateButton(id, name, parent, nil)
+    local btn = NewButton(id, name, parent)
     C.Place(btn, nil, parent, ib)
     setup(btn)
     btn:SetAttribute("checkselfcast", true)
@@ -933,6 +946,16 @@ local function SlotButton(parent, id, name, box, setup)
     return btn, over
 end
 
+local SHADE_OUT = 0.14
+local function KeyLabel(btn, over)
+    local key = over:CreateFontString(nil, "OVERLAY")
+    C.StyleText(key, KEY_SIZE - 2)
+    C.Paint(key, "text")
+    key:SetPoint("TOPRIGHT", over, "TOPRIGHT", -4, -3)
+    key:SetJustifyH("RIGHT")
+    btn.keyText = key
+end
+
 local function MakeStackButton(self, parent, row, i)
     local def = STACK[row]
     local btn, over = SlotButton(parent, (row - 1) * STACK_N + i, def.name .. i, StackBox(row, i), function(b)
@@ -948,23 +971,21 @@ local function MakeStackButton(self, parent, row, i)
         b:UpdateConfig(cfg)
         b.__binding = def.binding .. i
     end)
-    local key = over:CreateFontString(nil, "OVERLAY")
-    C.StyleText(key, KEY_SIZE - 2)
-    C.Paint(key, "text")
-    key:SetPoint("TOPRIGHT", over, "TOPRIGHT", -4, -3)
-    key:SetJustifyH("RIGHT")
-    btn.keyText = key
+    KeyLabel(btn, over)
     return btn
 end
 
 local function BuildStacked(self, g)
+    if C.Like() then STACK_SIZE, STACK_STEP, STACK_ROW = ROWS_LIKE.size, ROWS_LIKE.step, ROWS_LIKE.step end
     local x0, top, w = StackGeometry()
     local h = (#STACK - 1) * STACK_ROW + STACK_SIZE
     local bar = CreateFrame("Frame", "GonkastUIActionBar", g, "SecureHandlerStateTemplate")
-    C.Place(bar, nil, g, { x = x0, y = top, w = w, h = STACK_SIZE })
+    local up = C.Like() and #STACK - 1 or 0
+    C.Place(bar, nil, g, { x = x0, y = top + up * STACK_ROW, w = w, h = STACK_SIZE })
     bar:SetAttribute("_onstate-page", PAGE_SNIPPET)
     local rest = CreateFrame("Frame", "GonkastUIActionBar2", g, "SecureHandlerStateTemplate")
-    C.Place(rest, nil, g, { x = x0, y = top + STACK_ROW, w = w, h = h - STACK_ROW })
+    C.Place(rest, nil, g, { x = x0, y = top + (up > 0 and 0 or STACK_ROW), w = w, h = h - STACK_ROW })
+    if up > 0 then Kit.RowShade(bar, x0, top, w, h) end
     self.bar, self.bar2 = bar, rest
     self.buttons, self.dots = {}, {}
     for row = 1, #STACK do
@@ -977,6 +998,43 @@ local function BuildStacked(self, g)
     RegisterStateDriver(bar, "visibility", "[petbattle] hide; show")
     RegisterStateDriver(rest, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; show")
     for _, btn in ipairs(self.buttons) do btn:UpdateAction() end
+end
+
+Kit.RowShade = function(owner, x, y, w, h)
+    local t = owner:CreateTexture(nil, "BACKGROUND", nil, -8)
+    C.ApplyTexture(t, "fx/soft_disc")
+    t:SetVertexColor(0, 0, 0)
+    t:SetAlpha(0.42 * C.ShadowAlpha())
+    t:SetPoint("TOPLEFT", owner, "TOPLEFT", x - owner.canvasX - w * SHADE_OUT, owner.canvasY - y + h * SHADE_OUT)
+    t:SetSize(w * (1 + 2 * SHADE_OUT), h * (1 + 2 * SHADE_OUT))
+    return t
+end
+
+local SIDE = { x = 1866, y = 400, size = 40, step = 45, n = 12, first = 25, binding = "MULTIACTIONBAR3BUTTON" }
+M.HasSide = function(self) return C.Like() ~= nil and self.db.profile.sideBar ~= false end
+local function BuildSide(self)
+    if not M.HasSide(self) then return end
+    local g = C.Group("SideBarGroup", "RIGHT")
+    local bar = CreateFrame("Frame", "GonkastUISideBar", g, "SecureHandlerStateTemplate")
+    C.Place(bar, nil, g, { x = SIDE.x, y = SIDE.y, w = SIDE.size, h = (SIDE.n - 1) * SIDE.step + SIDE.size })
+    self.sideBar = bar
+    for i = 1, SIDE.n do
+        local box = { x = SIDE.x, y = SIDE.y + (i - 1) * SIDE.step, w = SIDE.size, h = SIDE.size }
+        local made, btn, over = pcall(SlotButton, bar, #STACK * STACK_N + i, "GonkastUISideButton" .. i, box, function(b)
+            for k = 0, 18 do b:SetState(k, "action", SIDE.first + i - 1) end
+            local cfg = ButtonConfig(i)
+            cfg.keyBoundTarget = SIDE.binding .. i
+            b:UpdateConfig(cfg)
+            b.__binding = SIDE.binding .. i
+        end)
+        if made and btn then
+            btn.side = true
+            KeyLabel(btn, over)
+            self.buttons[#self.buttons + 1] = btn
+            btn:UpdateAction()
+        end
+    end
+    RegisterStateDriver(bar, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; show")
 end
 
 local PAD_STICKS = {
@@ -1184,6 +1242,7 @@ M.OnEnable = function(self)
     if C.Layout() == "plates" and mode ~= "stacked" and self.db.profile.comb ~= false then MoveToComb() end
     if mode == "stacked" then BuildStacked(self, g)
     else BuildPaged(self, g) end
+    BuildSide(self)
 
     HideBlizzard()
     WatchConsolePortBar(self)

@@ -80,14 +80,15 @@ local function Apply()
     end
 end
 
-local function Restore()
+local ZOOM = "cameraDistanceMaxZoomFactor"
+local function Restore(leaving)
     local g = ns.db.global
     local orig = g.cameraOrig
     if not orig then return end
     Silence()
     local kept
     for name, val in pairs(orig) do
-        if Shared(name) then
+        if Shared(name) or leaving and name == ZOOM then
             kept = kept or {}
             kept[name] = val
         elseif GetCVar(name) ~= nil then SetCVar(name, val) end
@@ -502,6 +503,12 @@ M.OnEnable = function(self)
             end)
         end)
     end
+end
+
+M.GiveBack = function(self, leaving)
+    EndTalk(self, true)
+    glider:Hide()
+    Restore(leaving)
 end
 
 M.OnDisable = function(self)

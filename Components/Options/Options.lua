@@ -6,12 +6,10 @@ M.defaults = { profile = { point = false } }
 
 local C = ns.Canvas
 
-local W, H = 1000, 710
+local W, H = 1000, 680
 local MAP_W, MAP_H = 432, 243
-local SIDE = 240
-local LIST_X, CW = 278, 406
-local WIDE_X, WIDE_W = 272, 706
-local VIEW_X, VIEW_W = 726, 250
+local STAGE = { x = 28, y = 156, w = 548, h = 308 }
+local LIST_X, LIST_Y, CW, ROOM = 612, 156, 360, 454
 local K = 0.55
 
 local function Art() return ns.GetConfig("OptionsArt") or {} end
@@ -131,6 +129,11 @@ local function SkinButton(btn, widget, w, h)
     return btn
 end
 
+local function Live(db, key)
+    local function Now() return key and db.profile[key] or db.profile end
+    return setmetatable({}, { __index = function(_, k) return Now()[k] end, __newindex = function(_, k, v) Now()[k] = v end })
+end
+
 local function MarkReload(self, key, on)
     self.pending = self.pending or {}
     self.pending[key or "other"] = on ~= false or nil
@@ -140,14 +143,31 @@ local function MarkReload(self, key, on)
     if not self.applyBtn then return end
     self.applyBtn:SetShown(n > 0)
     self.applyBtn.glow:SetShown(n > 0)
-    self.version:SetShown(n == 0)
-    C.Paint(self.reloadNote, n > 0 and "ready" or "sub")
+    C.Paint(self.reloadNote, n > 0 and "title" or "sub")
     self.reloadNote:SetText(n == 0 and "Everything is saved" or n == 1 and "1 change needs a reload" or (n .. " changes need a reload"))
     self.reloadNote:ClearAllPoints()
-    self.reloadNote:SetPoint("BOTTOM", self.frame, "BOTTOMLEFT", 122, n > 0 and 54 or 42)
+    self.reloadNote:SetPoint("RIGHT", self.frame, "BOTTOMLEFT", n > 0 and W - 204 or W - 28, 37)
 end
 
-local LINE_H, IN = 29, 31
+local LINE_H, SMALL_H, IN = 52, 36, 31
+
+local function Lit(row, right)
+    local wash = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    wash:SetPoint("TOPLEFT", row, "TOPLEFT", -12, -1)
+    wash:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", right or 12, row.mid and row.mid * 2 + 1 or 1)
+    wash:SetColorTexture(1, 1, 1, 1)
+    wash:SetGradient("HORIZONTAL", CreateColor(1, 0.78, 0.35, 0.24), CreateColor(1, 0.78, 0.35, 0.04))
+    local edge = row:CreateTexture(nil, "BORDER")
+    edge:SetPoint("TOPLEFT", wash, "TOPLEFT", 0, 0)
+    edge:SetPoint("BOTTOMLEFT", wash, "BOTTOMLEFT", 0, 0)
+    edge:SetWidth(2)
+    edge:SetColorTexture(1, 0.78, 0.35, 1)
+    local glow = {}
+    glow.Show = function() wash:Show(); edge:Show() end
+    glow.Hide = function() wash:Hide(); edge:Hide() end
+    glow:Hide()
+    row.glow = glow
+end
 
 local function Hover(self, row, f)
     f:HookScript("OnEnter", function() self:Point(row) end)
@@ -155,41 +175,29 @@ end
 
 local function Row(self, page, label, desc, reload, h)
     local row = CreateFrame("Frame", nil, page)
-    local wide = page.wide and desc and desc ~= ""
-    row:SetHeight(h or wide and 46 or LINE_H)
+    h = h or LINE_H
+    row:SetHeight(h)
+    row.mid = h < LINE_H and 0 or 2
     row.label, row.words = label, (label .. " " .. (desc or "")):lower()
     row.desc, row.reload, row.info, row.sec = desc, reload and true or false, self.INFO[label], page.sec
-    local glow = row:CreateTexture(nil, "BACKGROUND", nil, -1)
-    glow:SetPoint("TOPLEFT", row, "TOPLEFT", -8, 0)
-    glow:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 6, 0)
-    glow:SetColorTexture(1, 1, 1, 1)
-    glow:SetGradient("HORIZONTAL", CreateColor(1, 0.78, 0.35, 0.2), CreateColor(1, 0.78, 0.35, 0.05))
-    glow:Hide()
-    row.glow = glow
-    row.x = page.wide and 0 or IN
-    local fs = Text(row, 14)
+    Lit(row, h < LINE_H and 2 or nil)
+    if h >= LINE_H then
+        local line = row:CreateTexture(nil, "BORDER")
+        line:SetHeight(1)
+        line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 3)
+        line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 3)
+        C.PaintLine(line, 0.5)
+        row.line = line
+    end
+    local fs = Text(row, h < LINE_H and 14 or 15)
     fs:SetJustifyH("LEFT")
     fs:SetText(label)
     row.text = fs
     row.Indent = function(x)
-        row.x = x
         fs:ClearAllPoints()
-        if wide then
-            fs:SetPoint("TOPLEFT", row, "TOPLEFT", x, -6)
-        elseif h then
-            fs:SetPoint("TOPLEFT", row, "TOPLEFT", x, -8)
-        else
-            fs:SetPoint("LEFT", row, "LEFT", x, 0)
-        end
+        if h > LINE_H then fs:SetPoint("TOPLEFT", row, "TOPLEFT", x, -15) else fs:SetPoint("LEFT", row, "LEFT", x, row.mid) end
     end
-    row.Indent(row.x)
-    if wide then
-        local d = Text(row, 12, "muted")
-        d:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
-        d:SetJustifyH("LEFT")
-        d:SetText(desc)
-        row.under = d
-    end
+    row.Indent(0)
     row:EnableMouse(true)
     Hover(self, row, row)
     tinsert(self.controls, row)
@@ -228,23 +236,17 @@ local function Tick(self, row, kind)
     local hl = ArtTex(btn, kind .. "_unchecked", "hover_add", "HIGHLIGHT")
     Fit(hl, box, kind .. "_unchecked", "hover_add"); hl:SetBlendMode("ADD")
     box:SetSize(w * 21 / h, 21)
-    row.Sub = function(x)
-        box:ClearAllPoints()
-        box:SetPoint("LEFT", row, "LEFT", x, 0)
-        row.Indent(x + IN)
-    end
-    row.Sub(0)
+    box:SetPoint("LEFT", row, "LEFT", 0, row.mid)
+    row.Indent(IN)
     row.Mark = function(v) on:SetShown(v); off:SetShown(not v) end
     row.button = btn
     Hover(self, row, btn)
     return btn
 end
 
-local function Toggle(self, page, label, get, set, needsReload, desc)
-    local row = Row(self, page, label, desc, needsReload)
+local function Flip(self, row, btn, get, set, needsReload)
     local truth = function() return get() and true or false end
     local mark = Watch(self, row, truth, needsReload)
-    local btn = Tick(self, row, "checkbox")
     row.Refresh = function()
         local on = truth()
         row.Mark(on)
@@ -259,7 +261,22 @@ local function Toggle(self, page, label, get, set, needsReload, desc)
     return row
 end
 
-local TRACK_H, TRACK_W = 21, 159
+local function Toggle(self, page, label, get, set, needsReload, desc)
+    local row = Row(self, page, label, desc, needsReload)
+    local btn = Switch(row)
+    btn:SetPoint("RIGHT", row, "RIGHT", 0, row.mid)
+    btn:SetHitRectInsets(-CW, 0, -8, -8)
+    Hover(self, row, btn)
+    row.button, row.Mark = btn, btn.Set
+    return Flip(self, row, btn, get, set, needsReload)
+end
+
+local function Check(self, page, label, get, set, desc, h)
+    local row = Row(self, page, label, desc, nil, h or SMALL_H)
+    return Flip(self, row, Tick(self, row, "checkbox"), get, set)
+end
+
+local TRACK_H, TRACK_W = 21, 146
 local FILL_GOLD = { 0.86, 0.62, 0.16 }
 
 local function Slider(self, page, label, min, max, step, get, set, fmt, needsReload, desc)
@@ -269,13 +286,13 @@ local function Slider(self, page, label, min, max, step, get, set, fmt, needsRel
     local tw = te and math.min(TRACK_W, math.floor(TRACK_H * te.w / te.h + 0.5)) or TRACK_W
     local track = CreateFrame("Frame", nil, row)
     track:SetSize(tw, TRACK_H)
-    track:SetPoint("RIGHT", row, "RIGHT", -54, 0)
+    track:SetPoint("RIGHT", row, "RIGHT", -50, row.mid)
     local shadow = ArtTex(track, "slider_track", "shadow_outer", "BACKGROUND", -1)
     Fit(shadow, track, "slider_track", "shadow_outer")
     local tex = ArtTex(track, "slider_track", "base", "BACKGROUND", 0)
     tex:SetAllPoints(track)
     local val = Text(row, 14, "title")
-    val:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    val:SetPoint("RIGHT", row, "RIGHT", 0, row.mid)
     val:SetJustifyH("RIGHT")
     local ch = te and te.channel or { 0.077, 0.36, 0.923, 0.65 }
     local s = CreateFrame("Slider", nil, track)
@@ -428,8 +445,7 @@ local function ActionButton(parent, label, primary, width, template)
 end
 
 local covers = 0
-local function ReloadButton(parent, label, width, plain)
-    local btn = ActionButton(parent, label, not plain, width)
+local function Secured(btn, parent)
     btn:RegisterForClicks("AnyUp")
     local armed, cover, sign = false, nil, nil
     local function Forward(event)
@@ -498,22 +514,18 @@ local function ReloadButton(parent, label, width, plain)
     return btn
 end
 
+local function ReloadButton(parent, label, width)
+    return Secured(ActionButton(parent, label, true, width), parent)
+end
+
 local function ButtonRow(self, page, label, desc, text, onClick, primary)
-    local row = Row(self, page, label, desc, nil, not page.wide and 36 or nil)
-    if not page.wide then
-        row.text:ClearAllPoints()
-        row.text:SetPoint("LEFT", row, "LEFT", row.x, 0)
-    end
-    local btn = ActionButton(row, text, primary, 136)
-    btn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    local row = Row(self, page, label, desc)
+    local btn = ActionButton(row, text, primary, 140)
+    btn:SetPoint("RIGHT", row, "RIGHT", 0, row.mid)
     btn:SetScript("OnClick", onClick)
     Hover(self, row, btn)
     row.button = btn
     return row
-end
-
-local function Check(self, page, label, get, set, desc)
-    return Toggle(self, page, label, get, set, nil, desc)
 end
 
 local function Radio(self, page, label, list, names, get, set, needsReload, desc)
@@ -521,7 +533,7 @@ local function Radio(self, page, label, list, names, get, set, needsReload, desc
     local mark = Watch(self, row, get, needsReload)
     for _, v in ipairs(list) do row.words = row.words .. " " .. tostring(names[v] or v):lower() end
     local btn = DropButton(row, CONTROL_W)
-    btn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    btn:SetPoint("RIGHT", row, "RIGHT", 0, row.mid)
     Hover(self, row, btn)
     row.drop = btn
     row.Refresh = function() btn.value:SetText(names[get()] or tostring(get())) end
@@ -544,10 +556,10 @@ local function Choice(self, page, label, list, names, get, set, desc)
     return Radio(self, page, label, list, names, get, set, nil, desc)
 end
 
-local function Pick(self, page, col, list, get, set, needsReload, words)
+local function Pick(self, page, col, list, get, set, needsReload, words, small)
     local base, rows = get(), {}
     for i, it in ipairs(list) do
-        local row = Row(self, page, it[2], it[3], needsReload)
+        local row = Row(self, page, it[2], it[3], needsReload, small and SMALL_H or nil)
         row.words = row.words .. " " .. (words or "")
         row.pic, row.value = it[4], it[1]
         local btn = Tick(self, row, "radio")
@@ -565,6 +577,9 @@ local function Pick(self, page, col, list, get, set, needsReload, words)
         end)
         rows[i] = col.Add(row)
     end
+    page.Start = function()
+        for _, row in ipairs(rows) do if row.value == get() then return row end end
+    end
     return rows
 end
 
@@ -574,7 +589,14 @@ local function Needs(row, used)
         refresh()
         row:SetAlpha(used() and 1 or 0.45)
     end
-    if row.Sub then row.Sub(24) end
+    return row
+end
+
+local function Place(page, row, x, y, w)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", page, "TOPLEFT", x, -y)
+    row:SetWidth(w)
+    row.home = { page, x, y, w }
     return row
 end
 
@@ -582,48 +604,40 @@ local function Column(page, x, y, width)
     local col = { x = x, y = y, w = width }
     col.Add = function(row, gap)
         if not row then return end
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", page, "TOPLEFT", col.x, -col.y)
-        row:SetWidth(col.w)
-        row.home = { page, col.x, col.y, col.w }
+        Place(page, row, col.x, col.y, col.w)
         col.y = col.y + row:GetHeight() + (gap or 0)
         return row
     end
     return col
 end
 
-local function Title(page, x, y, w, label, size)
-    local fs = Text(page, size or 16, "title")
-    fs:SetPoint("TOPLEFT", page, "TOPLEFT", x, -y)
-    fs:SetText(label)
-    local line = page:CreateTexture(nil, "ARTWORK")
-    line:SetHeight(1)
-    line:SetWidth(w)
-    line:SetPoint("TOPLEFT", page, "TOPLEFT", x - 4, -(y + 26))
-    line:SetColorTexture(1, 1, 1, 1)
-    line:SetGradient("HORIZONTAL", CreateColor(0.66, 0.5, 0.31, 1), CreateColor(0.66, 0.5, 0.31, 0))
-    local gem = page:CreateTexture(nil, "ARTWORK", nil, 2)
-    C.ApplyTexture(gem, "skin/05_diamond_badge")
-    gem:SetSize(14, 15)
-    gem:SetPoint("CENTER", page, "TOPLEFT", x - 7, -(y + 26.5))
-    return fs
+local function Halves(page, col)
+    local n, top, w = 0, col.y, math.floor(col.w / 2) - 6
+    return { Add = function(row)
+        Place(page, row, col.x + n % 2 * (w + 12), top + math.floor(n / 2) * SMALL_H, w)
+        n = n + 1
+        col.y = top + math.ceil(n / 2) * SMALL_H + 6
+        return row
+    end }
 end
 
 local function Head(page, col, label)
-    col.y = col.y + (col.y > 0 and 14 or 0)
-    Title(page, col.x, col.y, col.w, label, 14)
-    col.y = col.y + 36
+    col.y = col.y + (col.y > 0 and 12 or 0)
+    local fs = Text(page, 15, "title")
+    fs:SetPoint("TOPLEFT", page, "TOPLEFT", col.x, -(col.y + 4))
+    fs:SetText(label)
+    col.y = col.y + 30
+    return fs
 end
 
 local function Note(page, col, text)
-    local fs = Text(page, 12, "muted")
-    local x = page.wide and 0 or IN
-    fs:SetPoint("TOPLEFT", page, "TOPLEFT", col.x + x, -(col.y + 8))
-    fs:SetWidth(col.w - x)
+    local fs = Text(page, 13, "muted")
+    fs:SetPoint("TOPLEFT", page, "TOPLEFT", col.x, -(col.y + 10))
+    fs:SetWidth(col.w)
     fs:SetJustifyH("LEFT")
     fs:SetText(text)
     local high = fs:GetStringHeight()
-    col.y = col.y + 10 + math.max(13, ns.API.IsSafeNumber(high) and high or 0)
+    col.y = col.y + 12 + math.max(14, ns.API.IsSafeNumber(high) and high or 0)
     return fs
 end
 
@@ -700,47 +714,37 @@ end
 
 local function Group(name) return ns:GetModule(name, true) end
 
-local function Halves(page, col)
-    local w = math.floor(col.w / 2) - 24
-    local a, b = Column(page, 0, col.y, w), Column(page, w + 40, col.y, w)
-    return a, b, function() col.y = math.max(a.y, b.y) end
-end
-
 local function BuildSize(self, page, col)
-    local p = ns.db.profile
-    local a, b, done = Halves(page, col)
-    a.Add(Slider(self, page, "HUD scale", 0.6, 1.2, 0.05, C.HudScale, C.SetHudScale, Percent, nil, "The whole interface"))
-    b.Add(Slider(self, page, "Shadows", 0, 1, 0.05,
-        function() return p.shadowAlpha or 1 end, function(v) p.shadowAlpha = v end, Percent, true, "How dark they are"))
-    a.Add(Slider(self, page, "Shadow size", 0, 12, 1,
+    local p = Live(ns.db)
+    col.Add(Slider(self, page, "HUD scale", 0.6, 1.2, 0.05, C.HudScale, C.SetHudScale, Percent))
+    col.Add(Slider(self, page, "Shadows", 0, 1, 0.05,
+        function() return p.shadowAlpha or 1 end, function(v) p.shadowAlpha = v end, Percent, true))
+    col.Add(Slider(self, page, "Shadow size", 0, 12, 1,
         function() return C.ShadowSize() end, function(v) p.shadowSize = v end,
-        function(v) return math.floor(v + 0.5) .. " px" end, true, "How far it spreads"))
-    b.Add(Toggle(self, page, "Inner shadows",
-        function() return p.innerShadow ~= false end, function(v) p.innerShadow = v end, true, "Depth inside bars and icons"))
-    a.Add(ButtonRow(self, page, "Default look", "Shadows and text", "Reset Look",
+        function(v) return math.floor(v + 0.5) .. " px" end, true))
+    col.Add(Toggle(self, page, "Inner shadows",
+        function() return p.innerShadow ~= false end, function(v) p.innerShadow = v end, true))
+    col.Add(Toggle(self, page, "Combat animations",
+        function() return p.juice ~= false end, function(v) p.juice = v end))
+    col.Add(ButtonRow(self, page, "Default look", nil, "Reset look",
         function() StaticPopup_Show("GONKASTUI_RESET_LOOK") end))
-    b.Add(Toggle(self, page, "Combat animations",
-        function() return p.juice ~= false end, function(v) p.juice = v end, nil, "Bars slide and ready abilities shine"))
-    done()
 end
 
 local function BuildText(self, page, col)
-    local f = ns.db.profile.font
-    local function live(key) return function(v) f[key] = v; C.RestyleAll(); if self.RestyleOwn then self:RestyleOwn() end end end
+    local f = Live(ns.db, "font")
+    local function live(key) return function(v) f[key] = v; C.RestyleAll() end end
     local function names(tbl)
         local t = {}
         for k, v in pairs(tbl) do t[k] = (v.name or k):gsub(" %(.*", ""):gsub("^%l", string.upper) end
         return t
     end
     local function get(key) return function() return C.FontSettings()[key] end end
-    local a, b, done = Halves(page, col)
-    a.Add(Choice(self, page, "Font", C.FontFaceOrder, names(C.FontFaces), get("face"), live("face")), 4)
-    a.Add(Choice(self, page, "Text style", C.FontStyleOrder, names(C.FontStyles), get("style"), live("style")), 4)
-    a.Add(Choice(self, page, "Text color", C.PaletteOrder, names(C.Palettes), get("palette"), live("palette")))
-    b.Add(Slider(self, page, "Text size", -2, 4, 1, get("size"), live("size"),
-        function(v) return (v > 0 and "+" or "") .. v end), 4)
-    b.Add(Slider(self, page, "Text opacity", 0.6, 1, 0.05, get("alpha"), live("alpha"), Percent))
-    done()
+    col.Add(Choice(self, page, "Font", C.FontFaceOrder, names(C.FontFaces), get("face"), live("face")))
+    col.Add(Choice(self, page, "Text style", C.FontStyleOrder, names(C.FontStyles), get("style"), live("style")))
+    col.Add(Choice(self, page, "Text color", C.PaletteOrder, names(C.Palettes), get("palette"), live("palette")))
+    col.Add(Slider(self, page, "Text size", -2, 4, 1, get("size"), live("size"),
+        function(v) return (v > 0 and "+" or "") .. v end))
+    col.Add(Slider(self, page, "Text opacity", 0.6, 1, 0.05, get("alpha"), live("alpha"), Percent))
 end
 
 local function BuildPortrait(self, page, col)
@@ -762,7 +766,7 @@ end
 local function BuildFrames(self, page, col)
     local uf, cb = Group("UnitFrames"), Group("CastBar")
     if cb then
-        local row = Radio(self, page, "Your casts and target's", { "bar", "health", "off" },
+        local row = Radio(self, page, "Cast bars", { "bar", "health", "off" },
             { bar = "Separate bar", health = "Fill the health bar", off = "Off" },
             function() return cb.db.profile.enabled == false and "off" or cb.db.profile.castStyle end,
             function(v)
@@ -772,7 +776,7 @@ local function BuildFrames(self, page, col)
                 end
                 MarkReload(self, "CastBar", (v ~= "off") ~= (cb:IsEnabled() and true or false))
             end)
-        row.words = row.words .. " cast bar"
+        row.words = row.words .. " your casts and target's"
         col.Add(row)
     end
     if uf then BuildPortrait(self, page, col) end
@@ -781,7 +785,7 @@ end
 local function BuildGroup(self, page, col)
     local uf = Group("UnitFrames")
     if not uf then return end
-    local p = uf.db.profile
+    local p = Live(uf.db)
     col.Add(Toggle(self, page, "Raid frames", function() return p.raid ~= false end, function(v) p.raid = v end, true, "Off: the game's own raid frames"))
     Needs(col.Add(Toggle(self, page, "Healers' mana", function() return p.raidMana ~= false end,
         function(v) if uf:IsEnabled() then uf:SetRaidMana(v) else p.raidMana = v end end, nil,
@@ -795,7 +799,7 @@ end
 local function BuildAuras(self, page, col)
     local au = Group("Auras")
     if not au then return end
-    local p, plates = au.db.profile, C.Layout() == "plates"
+    local p, plates = Live(au.db), C.Layout() == "plates"
     local function Kind(key, label, desc)
         col.Add(Toggle(self, page, label, function() return p[key] ~= false end,
             function(v) p[key] = v end, true, desc))
@@ -835,7 +839,7 @@ M.EXTRAS = {
         "Each ability comes down as its time gets closer. Off: the game's own.", timersOn, setTimers },
     { "guild", "NamePlates", "Guild under allies' names", "The guild of other players, under their name.",
         "Out in the world. In dungeons and raids the game draws those names.", guildOn, setGuild },
-    { "plates", "NamePlates", "Our nameplate settings", "Sets the game's own nameplate options for this interface.",
+    { "plates", "NamePlates", "Suggested nameplate settings", "Sets the game's own nameplate options for this interface.",
         "Nameplates for everyone, stacked, and no names twice. Off: yours come back.",
         function() return Group("NamePlates").Recommended() end, function(v) Group("NamePlates").SetRecommended(nil, v) end },
 }
@@ -843,7 +847,7 @@ M.EXTRAS = {
 local function BuildAllies(self, page, col)
     local np = Group("NamePlates")
     if not np then return end
-    local p = np.db.profile
+    local p = Live(np.db)
     col.Add(Toggle(self, page, "Name only", function() return p.friendlyNameOnly ~= false end,
         function(v) if np:IsEnabled() and np.SetNameOnly then np:SetNameOnly(v) else p.friendlyNameOnly = v end self:Refresh() end,
         nil, "No health bar over friendly players"))
@@ -858,12 +862,7 @@ end
 local function BuildPlates(self, page, col)
     local np, uf = Group("NamePlates"), Group("UnitFrames")
     if not np then return end
-    local p = np.db.profile
-    if np.Recommended then
-        local row = col.Add(Toggle(self, page, "Nameplate settings", function() return np.Recommended() end,
-            function(v) np.SetRecommended(nil, v) end, nil, "The game's own nameplate options, as we suggest them"))
-        row.words = row.words .. " recommended"
-    end
+    local p = Live(np.db)
     col.Add(Slider(self, page, "Size", 0.7, 1.5, 0.05, function() return p.size or 1 end,
         function(v) if np:IsEnabled() then np:SetSize(v) else p.size = v end end, Percent, nil,
         "Bar, name and icons"))
@@ -886,13 +885,20 @@ local function BuildPlates(self, page, col)
                 if m:IsEnabled() and m.SetThreat then m:SetThreat(v) else m.db.profile.threat = v end
             end
         end, nil, "Red: it's on you, or you lost it as a tank"))
+    if np.Recommended then
+        local row = col.Add(Toggle(self, page, "Suggested game settings", function() return np.Recommended() end,
+            function(v) np.SetRecommended(nil, v) end, nil, "The game's own nameplate options, as we suggest them"))
+        row.words = row.words .. " recommended nameplate settings"
+    end
+end
+
+local function BuildNumbers(self, page, col)
     local hud = Group("PlateHUD")
     if hud and hud.SetDamageText then
-        Head(page, col, "Numbers over the world")
         col.Add(Toggle(self, page, "Our damage numbers", function() return hud.db.profile.damageText ~= false end,
             function(v) if hud:IsEnabled() then hud:SetDamageText(v) else hud.db.profile.damageText = v end end,
             nil, "Off shows the game's own instead"))
-        Needs(col.Add(Slider(self, page, "Damage number size", 0.7, 2, 0.1, function() return hud.db.profile.textSize or 1 end,
+        Needs(col.Add(Slider(self, page, "Number size", 0.7, 2, 0.1, function() return hud.db.profile.textSize or 1 end,
             function(v) hud.db.profile.textSize = v end, Percent)), function() return hud.db.profile.damageText ~= false end)
         Needs(col.Add(Toggle(self, page, "Smaller experience text", xpOn, setXP, nil, "The experience that floats over the world")),
             function() return hud.db.profile.damageText ~= false end)
@@ -902,7 +908,7 @@ end
 local function BuildPlateIcons(self, page, col)
     local np = Group("NamePlates")
     if not np then return end
-    local p = np.db.profile
+    local p = Live(np.db)
     local function aura(key, label, desc)
         return col.Add(Toggle(self, page, label, function() return p[key] ~= false end,
             function(v) p[key] = v; if np:IsEnabled() then np:ApplyAuras() end end, nil, desc))
@@ -912,14 +918,13 @@ local function BuildPlateIcons(self, page, col)
     aura("plateBuffs", "Enemy buffs", "On the left: the important ones")
     local only = aura("aurasTargetOnly", "Only on your target", "Off shows them on every enemy")
     Needs(only, function() return p.plateDebuffs or p.plateControl or p.plateBuffs end)
-    only.Sub(0)
     Needs(col.Add(Slider(self, page, "Icon size", 0.7, 1.6, 0.1, function() return p.auraSize or 1 end,
         function(v) if np:IsEnabled() then np:SetAuraSize(v) else p.auraSize = v end end, Percent)),
         function() return p.plateDebuffs or p.plateControl or p.plateBuffs end)
     local hud = C.Layout() == "plates" and Group("PlateHUD")
     if hud and hud.SetIconSize then
         Head(page, col, "By your frame and your target's")
-        for _, it in ipairs({ { "myIcons", "Your icon size", "Your buffs and debuffs" }, { "targetIcons", "Your target's icon size", "Over its bar" } }) do
+        for _, it in ipairs({ { "myIcons", "Your icon size", "Your buffs and debuffs" }, { "targetIcons", "Target's icon size", "Over its bar" } }) do
             col.Add(Slider(self, page, it[2], 0.7, 1.6, 0.1, function() return hud.db.profile[it[1]] or 1 end,
                 function(v) if hud:IsEnabled() then hud:SetIconSize(it[1], v) else hud.db.profile[it[1]] = v end end, Percent, nil, it[3]))
         end
@@ -938,16 +943,15 @@ local function BuildBars(self, page, col)
     if like then list = { list[2], list[4] } end
     for _, it in ipairs(list) do it[4] = "bars:" .. it[1] end
     page.cards = Pick(self, page, col, list, function() return C.BarMode() end, C.SetBar, true, "action bar style buttons")
-    col.y = col.y + 10
     if ab then
-        local b = ab.db.profile
+        local b = Live(ab.db)
         if like then
             col.Add(Toggle(self, page, "Side bar", function() return b.sideBar ~= false end,
                 function(v) b.sideBar = v end, true, "12 more buttons on the right edge: the game's right bar"))
         else
-        Needs(col.Add(Toggle(self, page, "Honeycomb", function() return b.comb ~= false end,
-            function(v) b.comb = v end, true, "Only in the Nameplates layout, without Stacked")),
-            function() return C.Layout() == "plates" and C.BarMode() ~= "stacked" end).Sub(0)
+            Needs(col.Add(Toggle(self, page, "Honeycomb", function() return b.comb ~= false end,
+                function(v) b.comb = v end, true, "Only in the Nameplates layout, without Stacked")),
+                function() return C.Layout() == "plates" and C.BarMode() ~= "stacked" end)
         end
     end
     if _G.C_GamePad and not _G.ConsolePort then
@@ -968,20 +972,232 @@ end
 local function BuildDynamic(self, page, col)
     local ab = Group("ActionBars")
     if not ab then return end
-    local p = ab.db.profile
+    local p = Live(ab.db)
     local function used() return C.BarMode() == "dynamic" end
     Needs(col.Add(Toggle(self, page, "Diamonds next to the bar", function() return p.modGems ~= false end,
-        function(v) p.modGems = v; ab:ApplyModGems() end, nil, "Show which keys you are holding")), used).Sub(0)
+        function(v) p.modGems = v; ab:ApplyModGems() end, nil, "Show which keys you are holding")), used)
     Needs(col.Add(Toggle(self, page, "Mouse buttons 4 and 5", function() return p.mouseHold ~= false end,
-        function(v) p.mouseHold = v; ab:ApplyMouseHold() end, nil, "Hold one to change bars. Off: use Alt")), used).Sub(0)
+        function(v) p.mouseHold = v; ab:ApplyMouseHold() end, nil, "Hold one to change bars. Off: use Alt")), used)
     Note(page, col, "Keys: Shift, Ctrl, mouse 4 or mouse 5.")
     Note(page, col, "Controller: LT, LB, RT or RB.")
+end
+
+local function Bound(...)
+    for i = 1, select("#", ...) do
+        local key = GetBindingKey((select(i, ...)))
+        if key then return GetBindingText and GetBindingText(key) or key end
+    end
+end
+
+local function ActionCombat()
+    local m = ns:GetModule("ActionCombat", true)
+    return m and m.Active and m.Active() or false
+end
+
+local function MouseHold()
+    local m = ns:GetModule("ActionBars", true)
+    return not (m and m.db) or m.db.profile.mouseHold ~= false
+end
+
+local RADIAL_KEY = "GONKASTUI_RADIAL"
+local CONTROLS = {
+    { "radial", "Radial menu", function()
+        local key = Bound(RADIAL_KEY)
+        if not key then
+            return "No key yet", "Mounts, group marks, emotes and game menus. It needs a key to open.",
+                "Set its key in Action bars, Radial menu."
+        end
+        return key, "Hold the key, point at an option and release. Or tap it and click.",
+            "The mouse wheel changes the theme. Right-click adds an option to Favorites."
+    end },
+    { "frames", "Menu of a frame", function(w)
+        return "Right-click", "Right-click a frame: invite, whisper, trade, inspect, set focus...",
+            w.layout == "plates" and "In combat, use the next one for you and your target." or "Left-click selects it. Your portrait opens your character."
+    end },
+    { "frames", "Menu in combat", function(w)
+        if w.layout ~= "plates" then
+            return "Right-click", "The same as out of combat: right-click the frame.", "With the Nameplates layout it is Alt + right-click."
+        elseif ActionCombat() then
+            return "Not available", "Action Combat Mode uses Alt + right-click for itself.", "Out of combat, free the cursor and right-click the frame."
+        end
+        return "Alt + right-click", "Opens your target's menu from anywhere on the screen, in combat too.", "With no target, it opens yours."
+    end },
+    { "bars", "Change bar", function(w)
+        if w.bar == "stacked" then
+            return "Not needed", "The three bars are always visible.", "Paged and Dynamic use one small bar that changes."
+        elseif w.bar == "pad" then
+            if not _G.ConsolePort then
+                return "D-pad", "Left and right turn the page; up goes back to the first.", "Hold LT with X, Y or B for buttons 6, 7 and 8."
+            end
+            return "ConsolePort", "The buttons and modifiers are the ones you set in ConsolePort.", "Each button shows the controller button that casts it."
+        elseif w.bar == "dynamic" then
+            return "Hold a key", MouseHold() and "Shift: bar 2. Ctrl: bar 3. Mouse button 4: bar 4. Mouse button 5: bar 5."
+                or "Shift: bar 2. Ctrl: bar 3. Alt: bar 4.", "Hold two for more bars. With a controller: LT, LB, RT and RB."
+        end
+        return "Alt + wheel", "Turns the page with the mouse anywhere, in combat too.", "Over the bar, the wheel alone is enough."
+    end },
+    { "bags", "Bags", function()
+        return Bound("TOGGLEBACKPACK", "OPENALLBAGS") or "No key yet", "Opens and closes the bag window.", "/gui bags does the same."
+    end },
+    { "quests", "Quests", function()
+        return "Click", "Click a quest to see it on the map. Right-click to follow it.", "Shift + click removes it from the list."
+    end },
+    { "map", "Addon buttons", function()
+        return "Click", "Click the medallion on the minimap to see the buttons of your addons.",
+            "Right-click it to change between experience, reputation and honor."
+    end },
+    { "explorer", "Show the interface", function()
+        return Bound("GONKASTUI_PEEK") or "No key yet", "Explorer Mode hides the interface. Hold this key to see it.",
+            "Set it in the game's Options > Keybindings > AddOns."
+    end },
+    { "edit", "Edit Mode", function(w)
+        return "/gui edit", "Drag each piece where you want it, resize it with the mouse wheel. Right-click puts it back.",
+            C.FreeLayout(w.layout) and "/gui edit reset puts them all back." or "Your frame and your target's stay in place. /gui edit reset puts all back."
+    end },
+    { "all", "Options", function()
+        return Bound("GONKASTUI_OPTIONS") or "/gui", "Opens and closes this window.", "/gui welcome opens the welcome again."
+    end },
+}
+local function Native() return ns.Pad and ns.Pad.Native() or false end
+
+local WORDS = { PADFORWARD = "Menu", PAD4 = "Y", PADLSHOULDER = "LB", PADRSHOULDER = "RB", PADLTRIGGER = "LT", PADRTRIGGER = "RT",
+    PADDUP = "Up", PAD2 = "B", PADDRIGHT = "Right" }
+local function Keys(...)
+    local out = {}
+    for i, key in ipairs({ ... }) do out[i] = ns.Pad.Icon(key) or WORDS[key] end
+    return table.concat(out, " + ")
+end
+
+local PAD_CONTROLS = {
+    [1] = { "Radial menu", function()
+        return Keys("PADFORWARD"), "Point with the right stick and release: character, bags, map, spells and more.",
+            "Inside: left for favorites, right for the GonkastUI options, up for emotes, B to close."
+    end },
+    [2] = { "Menu of your target", function()
+        return Keys("PAD4"), "With a target: invite, whisper, trade, inspect, set focus...", "For yourself or an ally, target them first."
+    end },
+    [3] = { "Pick a target", function()
+        return Keys("PADLSHOULDER") .. " / " .. Keys("PADRSHOULDER"), "The left one picks allies, the right one enemies.",
+            "B cancels your spell. With nothing to cancel, it clears the target."
+    end },
+    [4] = { "Change bar", function()
+        return Keys("PADLTRIGGER") .. " / " .. Keys("PADRTRIGGER"), "Hold one, or both, and the buttons show another bar.",
+            "Hold LB and RB, then left or right, to turn the page."
+    end },
+    [5] = { "Bags", function()
+        return Keys("PADLSHOULDER", "PADRSHOULDER", "PAD2"), "Opens your bags. They are in the radial menu too.",
+            "In a window: D-pad to move, A to choose, X to use, B to close."
+    end },
+    [6] = { "Quests", function()
+        return Keys("PADLSHOULDER", "PADRSHOULDER", "PADDUP"), "Opens your quests.", "The map is in the radial menu."
+    end },
+    [8] = { "Show the interface", function()
+        return Keys("PADLSHOULDER", "PADRSHOULDER"), "Explorer Mode hides the interface. Hold both to see it.",
+            "Your bar also shows with a target, and in combat."
+    end },
+    [10] = { "Options", function()
+        return Keys("PADFORWARD", "PADDRIGHT"), "Opens and closes this window.", "/gui welcome opens the welcome again."
+    end },
+}
+local SHOWS = { radial = "rest:radial", frames = "at:you", bars = "at:Action bars", bags = "rest:bags", quests = "at:Quests", map = "at:Minimap",
+    explorer = "hides", edit = "icon:repair", all = "icon:misc" }
+local BY_KEYS, WITH_PAD = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, { 1, 2, 3, 4, 5, 6, 7, 8, 10 }
+
+local function BuildControls(self, page, col)
+    local pad = Native()
+    local function Now(i)
+        local c = pad and PAD_CONTROLS[i]
+        return (c and c[2] or CONTROLS[i][3])({ layout = C.Layout(), bar = C.BarMode() })
+    end
+    for _, i in ipairs(pad and WITH_PAD or BY_KEYS) do
+        local row = Row(self, page, pad and PAD_CONTROLS[i] and PAD_CONTROLS[i][1] or CONTROLS[i][2], nil, nil, 44)
+        row.pic = SHOWS[CONTROLS[i][1]]
+        local key = Text(row, 14, "title")
+        key:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+        key:SetJustifyH("RIGHT")
+        row.Refresh = function() key:SetText((Now(i))) end
+        row.Tell = function()
+            local _, what, more = Now(i)
+            return what .. " " .. more
+        end
+        row.says = key
+        col.Add(row)
+    end
+end
+
+local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+    LMETA = true, RMETA = true, UNKNOWN = true, PRINTSCREEN = true }
+
+local function StopAsking(self, hint)
+    self.clash, self.hint = nil, hint
+    self.catch:Hide()
+    self.keyRow.Refresh()
+    self:Explain()
+end
+
+local function TakeKey(self, key)
+    if MODIFIERS[key] then return end
+    if key == "ESCAPE" then return StopAsking(self) end
+    if InCombatLockdown() then return StopAsking(self, "Keys can't be changed in combat.") end
+    if C.BarMode() == "dynamic" and MouseHold() and (key == "BUTTON4" or key == "BUTTON5") then
+        self.clash, self.hint = nil, "The Dynamic bar uses that button. Press another one, or Esc to cancel."
+        return self:Explain()
+    end
+    key = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
+    local used = GetBindingAction(key)
+    if used and used ~= "" and used ~= RADIAL_KEY and self.clash ~= key then
+        self.clash = key
+        self.hint = ("%s is used by: %s. Press it again to replace it, or Esc to cancel."):format(
+            GetBindingText and GetBindingText(key) or key, _G["BINDING_NAME_" .. used] or used)
+        return self:Explain()
+    end
+    local old = { GetBindingKey(RADIAL_KEY) }
+    if not SetBinding(key, RADIAL_KEY) then return StopAsking(self, "The game doesn't allow that key. Try another one.") end
+    for _, k in ipairs(old) do if k ~= key then SetBinding(k) end end
+    SaveBindings(GetCurrentBindingSet())
+    StopAsking(self)
+end
+
+local function BuildKey(self, page, col)
+    if Native() then return end
+    local catch = CreateFrame("Frame", nil, self.frame)
+    catch:Hide()
+    catch:SetAllPoints(UIParent)
+    catch:SetFrameStrata("FULLSCREEN_DIALOG")
+    catch:EnableMouse(true)
+    catch:EnableKeyboard(true)
+    if catch.EnableGamePadButton then catch:EnableGamePadButton(true) end
+    catch:SetScript("OnKeyDown", function(_, key) TakeKey(self, key) end)
+    catch:SetScript("OnGamePadButtonDown", function(_, key) TakeKey(self, key) end)
+    catch:SetScript("OnMouseDown", function(_, button)
+        local n = button == "MiddleButton" and "3" or button:match("^Button(%d+)$")
+        if n then TakeKey(self, "BUTTON" .. n) else StopAsking(self) end
+    end)
+    catch:RegisterEvent("PLAYER_REGEN_DISABLED")
+    catch:SetScript("OnEvent", function(f)
+        if f:IsShown() then StopAsking(self, "Keys can't be changed in combat.") end
+    end)
+    local row
+    row = col.Add(ButtonRow(self, page, "Its key", "The key you hold to open it. A mouse button works too.", "", function()
+        Click()
+        self:Point(row)
+        if InCombatLockdown() then return StopAsking(self, "Keys can't be changed in combat.") end
+        self.clash, self.hint = nil, "Press a key or a mouse button. Esc cancels."
+        catch:Show()
+        row.Refresh()
+        self:Explain()
+    end))
+    row.words = row.words .. " radial menu bind keybinding"
+    row.Refresh = function() row.button.label:SetText(catch:IsShown() and "Press a key..." or Bound(RADIAL_KEY) or "Set a key") end
+    row.Tell = function() return self.hint end
+    self.catch, self.keyRow = catch, row
 end
 
 local function BuildRadial(self, page, col)
     local m = Group("Radial")
     if not m then return end
-    local p = m.db.profile
+    BuildKey(self, page, col)
+    local p = Live(m.db)
     col.Add(Radio(self, page, "Shape", { "arc", "crown" }, { arc = "Arc over your bars", crown = "Crown, in the center" },
         function() return p.style end, function(v) p.style = v end))
     Needs(col.Add(Toggle(self, page, "Hide the frames while open", function() return p.hideUnits end,
@@ -992,7 +1208,7 @@ end
 local function BuildLoot(self, page, col)
     local m = Group("Loot")
     if not m then return end
-    local p, plumber = m.db.profile, m.HasPlumber()
+    local p, plumber = Live(m.db), m.HasPlumber()
     local list = plumber and { "row", "plumber", "game" } or { "row", "game" }
     col.Add(Radio(self, page, "Loot window", list, { row = "GonkastUI row", plumber = "Plumber", game = "The game's own" },
         function() return m:Window() end, function(v) m:SetWindow(v) end, plumber))
@@ -1004,14 +1220,14 @@ local function BuildLoot(self, page, col)
     col.Add(Toggle(self, page, "Auto loot", function() return GetCVarBool("autoLootDefault") end,
         function(v) SetCVar("autoLootDefault", v and "1" or "0") end, nil, "The row shows only what is left"))
     Needs(col.Add(Toggle(self, page, "Take everything in combat", function() return p.combat end,
-        function(v) p.combat = v end, nil, "The row shows what could not be taken")), row).Sub(0)
+        function(v) p.combat = v end, nil, "The row shows what could not be taken")), row)
     col.Add(ButtonRow(self, page, "Try it", "Made-up loot, to see both. Escape closes it", "Test loot", function() m:Test() end))
 end
 
 local function BuildNotices(self, page, col)
     local m = Group("Loot")
     if not m then return end
-    local p, plumber = m.db.profile, m.HasPlumber()
+    local p, plumber = Live(m.db), m.HasPlumber()
     col.Add(Toggle(self, page, "Loot notices", function() return p.notices end,
         function(v) p.notices = v end, nil,
         plumber and "On the right. Plumber shows its own" or "What you pick up or win, on the right"))
@@ -1027,10 +1243,10 @@ end
 local function BuildDialogue(self, page, col)
     local m = Group("Dialogue")
     if not m then return end
-    local p, plumber = m.db.profile, m.HasPlumber()
+    local p, plumber = Live(m.db), m.HasPlumber()
     local list = plumber and { "gonkast", "plumber", "game" } or { "gonkast", "game" }
-    col.Add(Radio(self, page, "When an NPC talks to you", list, { gonkast = "GonkastUI text", plumber = "Plumber", game = "The game's own" },
-        function() return m:Window() end, function(v) m:SetWindow(v) end, plumber))
+    col.Add(Radio(self, page, "NPC speech", list, { gonkast = "GonkastUI text", plumber = "Plumber", game = "The game's own" },
+        function() return m:Window() end, function(v) m:SetWindow(v) end, plumber, "Who shows the words when a character talks to you"))
     col.Add(Toggle(self, page, "Light up the words being read", function() return p.follow end,
         function(v) p.follow = v end, nil, "The title color moves along the text at the pace of the voice"))
     col.Add(Slider(self, page, "Text size", 0.4, 1.5, 0.05, function() return p.scale end,
@@ -1045,7 +1261,7 @@ end
 
 local function BuildVoices(self, page, col)
     local m = Group("Dialogue")
-    local p = m.db.profile
+    local p = Live(m.db)
     if m.HasBirdy() then
         col.Add(Toggle(self, page, "Birdy in the same style", function() return p.birdy end,
             function(v) p.birdy = v; if m:IsEnabled() then m:ApplyBirdy() end end, nil, "Off: Birdy's own bubble, over the bird"))
@@ -1088,7 +1304,7 @@ end
 local function BuildChatLook(self, page, col)
     if not Glass() then Note(page, col, "The chat module is off.") return end
     GlassSlider(self, page, col, "messageFontSize", "Message size", 9, 24, 1)
-    GlassSlider(self, page, col, "editBoxFontSize", "Size of what you type", 9, 24, 1)
+    GlassSlider(self, page, col, "editBoxFontSize", "Typing size", 9, 24, 1)
     GlassSlider(self, page, col, "frameWidth", "Width", 300, 800, 10)
     GlassSlider(self, page, col, "frameHeight", "Height", 100, 600, 10)
     GlassSlider(self, page, col, "chatBackgroundOpacity", "Background", 0, 1, 0.05, Percent, "Behind each message")
@@ -1104,7 +1320,7 @@ local function BuildChatMessages(self, page, col)
         setTabs(not v)
     end, nil, "Messages and tabs never fade"))
     local hold, setHold = GlassSetting("chatHoldTime")
-    col.Add(Needs(Slider(self, page, "Time before they fade", 2, 60, 1, hold, setHold, function(v) return ("%d s"):format(v) end), fading))
+    col.Add(Needs(Slider(self, page, "They fade after", 2, 60, 1, hold, setHold, function(v) return ("%d s"):format(v) end), fading))
     local over, setOver = GlassSetting("chatShowOnMouseOver")
     col.Add(Needs(Toggle(self, page, "Show them with the mouse over", over, setOver), fading))
     GlassToggle(self, page, col, "shortChannelNames", "Short channel names", "For new messages")
@@ -1173,7 +1389,7 @@ end
 local function BuildQuests(self, page, col)
     local m = Group("Tracker")
     if not m then Note(page, col, "The quest tracker is off.") return end
-    local p = m.db.profile
+    local p = Live(m.db)
     col.Add(Slider(self, page, "Background", 0, 1, 0.05, function() return p.background end,
         function(v) m:SetBackground(v) end, Percent, nil, "A soft shade behind them"))
     if not _G.QuestieLoader then
@@ -1191,7 +1407,7 @@ end
 local function BuildCharacter(self, page, col)
     local m = Group("Character")
     if not m then return end
-    local p = m.db.profile
+    local p = Live(m.db)
     col.Add(Radio(self, page, "Character style", { "circle", "classic", "hall", "ring" }, { circle = "Circle", classic = "Classic", hall = "Honeycomb", ring = "Hexagon ring" },
         function() return p.style end, function(v) p.style = v end, true)).words = "character window style circle classic honeycomb hexagon ring"
 end
@@ -1199,26 +1415,25 @@ end
 local function BuildHides(self, page, col)
     local m, cam = Group("Fader"), Group("Camera")
     if not m then return end
-    local p, layout = m.db.profile, C.Layout()
-    col.Add(Toggle(self, page, "Explorer Mode", function() return m:IsExplorer() end,
-        function(v) if m:SetExplorer(v) then MarkReload(self, "Fader") end end, nil,
-        "Hides what you choose when you don't need it"))
+    local p, layout = Live(m.db), C.Layout()
     local function used() return m:IsExplorer() end
+    Head(page, col, "These hide")
+    local two = Halves(page, col)
     for _, it in ipairs({
         { "bars", "Action bars" }, { "player", layout == "split" and "Your frame and target" or layout == "plates" and "Your frame and pet" or "Your frame" },
         layout ~= "plates" and { "pet", "Pet frame" } or false, { "buffs", layout == "plates" and "Top-right buffs" or "Buffs and debuffs" },
         layout == "plates" and { "feet", "Buffs at your feet" } or false,
         { "tracker", "Quest tracker" }, { "chat", "Chat" }, { "minimap", "Minimap" }, { "micro", "Menu buttons" },
-        _G.BirdyPerch and { "birdy", "Birdy, with your frame" } or false,
+        _G.BirdyPerch and { "birdy", "Birdy" } or false,
     }) do
         if it then
-            Needs(col.Add(Check(self, page, it[2], function() return p.parts[it[1]] ~= false end,
-                function(v) p.parts[it[1]] = v; m:Reapply() end, "Whether Explorer Mode hides it too")), used)
+            Needs(two.Add(Check(self, page, it[2], function() return p.parts[it[1]] ~= false end,
+                function(v) p.parts[it[1]] = v; m:Reapply() end, "It hides while you travel. Marked on the picture: everything that hides now.")), used)
         end
     end
-    col.Add(Slider(self, page, "Opacity when hidden", 0, 0.8, 0.05,
+    col.Add(Slider(self, page, "How much stays", 0, 0.8, 0.05,
         function() return p.hiddenAlpha end, function(v) p.hiddenAlpha = v; m:Reapply() end, Percent))
-    col.Add(Toggle(self, page, cam and ns:IsAddOnEnabled("DialogueUI") and "Hidden while flying or talking" or "Hidden while flying",
+    col.Add(Toggle(self, page, cam and ns:IsAddOnEnabled("DialogueUI") and "Also flying or talking" or "Also while flying",
         function() return p.flying ~= false end, function(v) p.flying = v; m:Reapply() end, nil, "Even with a target"))
     if ns.Pad and ns.Pad.Native() then
         col.Add(Needs(Toggle(self, page, "Cleaner with the gamepad", function() return p.pad ~= false end,
@@ -1229,29 +1444,31 @@ end
 local function BuildReturns(self, page, col)
     local m = Group("Fader")
     if not m then return end
-    local p = m.db.profile
+    local p = Live(m.db)
+    Head(page, col, "It comes back with")
+    local two = Halves(page, col)
     for _, it in ipairs({
-        { "combat", "Entering combat" }, { "target", "A target you can attack" }, { "friendly", "Any target, friends too" },
-        { "mouseover", "Mouse over a hidden part" },
-        { "dungeons", "In a dungeon or raid" }, { "pvp", "In a battleground or arena" }, { "casting", "Casting a spell" }, { "power", "Power not full" },
+        { "combat", "Combat", "Entering combat" }, { "target", "An enemy target", "A target you can attack" },
+        { "friendly", "Any target", "Any target, friends too" }, { "mouseover", "The mouse over it", "The mouse over a hidden part" },
+        { "dungeons", "Dungeons, raids", "Being in a dungeon or raid" }, { "pvp", "PvP", "Being in a battleground or arena" },
+        { "casting", "Casting a spell", "Casting a spell" }, { "power", "Power not full", "Your mana, rage or energy not being full" },
     }) do
-        col.Add(Check(self, page, it[2], function() return p[it[1]] ~= false end, function(v) p[it[1]] = v; m:Reapply() end,
-            "Brings the hidden parts back"))
+        two.Add(Check(self, page, it[2], function() return p[it[1]] ~= false end, function(v) p[it[1]] = v; m:Reapply() end,
+            it[3] .. " brings the hidden parts back."))
     end
-    col.Add(Needs(Toggle(self, page, "Hide again after the last boss", function() return p.cleared ~= false end,
+    col.Add(Needs(Toggle(self, page, "Hide after the last boss", function() return p.cleared ~= false end,
         function(v) p.cleared = v; m:Reapply() end, nil, "In dungeons and raids"), function() return p.dungeons ~= false end))
     col.Add(Slider(self, page, "Health below", 0, 1, 0.05,
         function() return p.lowHealth end, function(v) p.lowHealth = v end,
         function(v) return v <= 0 and "Never" or Percent(v) end))
     col.Add(Slider(self, page, "Wait before hiding", 0.5, 5, 0.5,
         function() return p.hold end, function(v) p.hold = v end, function(v) return ("%.1f s"):format(v) end))
-    Note(page, col, "The chat also comes back when a message arrives.")
-end
+    end
 
 local function BuildCamera(self, page, col)
     local cam = Group("Camera")
     if not cam then return end
-    local p = cam.db.profile
+    local p = Live(cam.db)
     col.Add(Toggle(self, page, "Dynamic camera", function() return p.on ~= false end,
         function(v) if cam:IsEnabled() and cam.SetOn then cam:SetOn(v) else p.on = v end end,
         nil, "Centered, with pitch; follows your layout"))
@@ -1283,9 +1500,9 @@ local function BuildProfiles(self, page, col)
         return r ~= "" and (n .. " - " .. r) or n
     end
     local function Pair(label, desc, a, onA, b, onB)
-        local row = Row(self, page, label, desc, nil, 74)
-        local one, two = ActionButton(row, a, false, 182), ActionButton(row, b, false, 182)
-        one:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", IN, 9)
+        local row = Row(self, page, label, desc, nil, 92)
+        local one, two = ActionButton(row, a, false, 175), ActionButton(row, b, false, 175)
+        one:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 13)
         two:SetPoint("LEFT", one, "RIGHT", 10, 0)
         Hover(self, row, one)
         Hover(self, row, two)
@@ -1296,19 +1513,19 @@ local function BuildProfiles(self, page, col)
     end
     local active = col.Add(Row(self, page, "Active profile", "The settings this character uses"))
     local drop = DropButton(active, CONTROL_W)
-    drop:SetPoint("RIGHT", active, "RIGHT", 0, 0)
+    drop:SetPoint("RIGHT", active, "RIGHT", 0, active.mid)
     drop:SetScript("OnClick", function() OpenList(self, drop, List(), Current(), Use) end)
     active.Refresh = function() drop.value:SetText(Current()) end
     Pair("Who shares these settings", "One set for everyone, or one for this character",
-        "Use Character Profile", function() Use(CharKey()) end, "Use Shared Default", function() Use("Default") end)
+        "This character", function() Use(CharKey()) end, "Shared by all", function() Use("Default") end)
     local copy, del
-    local other = Row(self, page, "Another profile", "To copy it or delete it", nil, 74)
+    local other = Row(self, page, "Another profile", "To copy it or delete it", nil, 92)
     other.words = other.words .. " copy into active delete selected"
     col.Add(other)
     local pick = DropButton(other, CONTROL_W)
-    pick:SetPoint("TOPRIGHT", other, "TOPRIGHT", 0, -2)
-    copy, del = ActionButton(other, "Copy Into Active", false, 182), ActionButton(other, "Delete Selected", false, 182)
-    copy:SetPoint("BOTTOMLEFT", other, "BOTTOMLEFT", IN, 9)
+    pick:SetPoint("TOPRIGHT", other, "TOPRIGHT", 0, -9)
+    copy, del = ActionButton(other, "Copy into active", false, 175), ActionButton(other, "Delete it", false, 175)
+    copy:SetPoint("BOTTOMLEFT", other, "BOTTOMLEFT", 0, 13)
     del:SetPoint("LEFT", copy, "RIGHT", 10, 0)
     for _, b in ipairs({ drop, pick, copy, del }) do Hover(self, b == drop and active or other, b) end
     other.Refresh = function()
@@ -1334,7 +1551,7 @@ local function BuildProfiles(self, page, col)
     del:SetScript("OnClick", function()
         if picked then StaticPopup_Show("GONKASTUI_DELETE_PROFILE", picked, nil, { name = picked, refresh = other.Refresh }) end
     end)
-    col.Add(ButtonRow(self, page, "Start over", "Every setting of the active profile", "Reset Profile",
+    col.Add(ButtonRow(self, page, "Start over", "Every setting of the active profile", "Reset profile",
         function() StaticPopup_Show("GONKASTUI_RESET_ALL") end))
 end
 
@@ -1348,105 +1565,77 @@ local function BuildHelp(self, page, col)
     if self.Welcome then
         col.Add(ButtonRow(self, page, "Welcome", "Set everything up step by step", "Open", function() self:Welcome() end))
     end
-    Note(page, col, "Also: /gui report. Nothing is sent on its own.")
-    Note(page, col, "To turn off one part: /gui off <module>. To see the names: /gui status.")
+    Note(page, col, "/gui report makes that text too. Nothing is sent on its own.")
+    Note(page, col, "To turn off one part, use the switch at the top right of its page, or /gui off and its name. /gui status shows the names.")
     Note(page, col, "For the game's own interface, disable GonkastUI in the AddOns list.")
+    local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    Note(page, col, "GonkastUI " .. (getMeta and getMeta(Addon, "Version") or ""))
 end
 
 local function BuildTest(self, page, col)
     local t = Group("TestMode")
     if not t then return end
     local list = {}
-    for i, v in ipairs(t.SCENES) do list[i] = { v, v == "off" and "Nothing" or t.SCENE_NAMES[v], v == "off" and "Ends the test" or "Made-up units, to see your frames without a group" } end
+    for i, v in ipairs(t.SCENES) do list[i] = { v, v == "off" and "Nothing" or t.SCENE_NAMES[v], v == "off" and "Ends the test." or "Made-up units, to see your frames without a group. This window closes so you can look." } end
     Pick(self, page, col, list, function() return t.scene or "off" end, function(v) self:TryScene(v) end, nil, "test mode show made-up units")
-    Head(page, col, "Situations")
+    Note(page, col, "It ends on its own when combat starts. Also: /gui test")
+end
+
+local function BuildSituations(self, page, col)
+    local t = Group("TestMode")
+    if not t then return end
     for _, o in ipairs(t.OPTIONS) do
         col.Add(Check(self, page, o[2], function() return t.opt[o[1]] end,
-            function(v) t.opt[o[1]] = v; t:Update() end, "What the made-up units are doing"))
-    end
-    Note(page, col, "Ends on its own when combat starts. Also: /gui test")
-end
-
-local PARTS = {
-    { "Combat", { "UnitFrames", "Unit frames" }, { "Auras", "Buffs and debuffs" }, { "CastBar", "Cast bars" }, { "NamePlates", "Nameplates" },
-        { "ActionBars", "Action bars" }, { "Radial", "Radial menu" } },
-    { "Map and menus", { "Minimap", "Minimap" }, { "StatusBars", "Experience wheel" }, { "MicroMenu", "Menu buttons" },
-        { "Housing", "House layout" }, { "Tracker", "Quest tracker" }, { "WorldMap", "World map" }, { "GameMenu", "Game menu (Escape)" } },
-    { "Windows", { "Bags", "Bags" }, { "Bank", "Bank", "Bags" }, { "Merchant", "Merchants", "Bags" }, { "Mail", "Mail", "Bags" },
-        { "Character", "Character", "Bags" } },
-    { "Loot, chat and the rest", { "Loot", "Loot" }, { "Dialogue", "Dialogue" }, { "Chat", "Chat" }, { "Tooltip", "Tooltips" },
-        { "GroupAlerts", "Group alerts" }, { "MirrorTimers", "Breath and fatigue" }, { "PadAlert", "Controller notice" } },
-}
-
-local function PartOn(name)
-    local m = Group(name)
-    return m ~= nil and m.db.profile.enabled ~= false
-end
-
-local function PartCheck(self, page, name, label, needs)
-    if not Group(name) then return end
-    local row = Module(self, page, name, label, "Off: the game's own comes back")
-    row.words = nil
-    if needs then
-        Needs(row, function() return PartOn(needs) end)
-    end
-    return row
-end
-
-local function BuildParts(self, page, col)
-    for _, group in ipairs(PARTS) do
-        Head(page, col, group[1])
-        for k = 2, #group do col.Add(PartCheck(self, page, group[k][1], group[k][2], group[k][3])) end
+            function(v) t.opt[o[1]] = v; t:Update() end, "What the made-up units are doing while the test is on."))
     end
 end
 
 local THEMES = {
-    { key = "style", label = "Style & layout", icon = "housing", book = "style", sections = {
-        { "layout", "Layout", function(self, ...) return self.BuildLayout(self, ...) end },
+    { key = "style", label = "Look", icon = "housing", sections = {
+        { "layout", "Layout", function(self, ...) return self.BuildLayout(self, ...) end, acts = { "move" } },
         { "skin", "Skin", function(self, ...) return self.BuildSkin(self, ...) end },
-        { "size", "Size & shadows", BuildSize }, { "text", "Text", BuildText } } },
-    { key = "parts", label = "Parts on or off", icon = "professions", sections = {
-        { "parts", "Parts on or off", BuildParts, sub = "Every part of the interface in one list. Turn off what you don't want and the game's own comes back.", pic = "icon:professions" } } },
-    { key = "explorer", label = "Explorer & camera", icon = "eye", sections = {
-        { "hides", "Explorer Mode", BuildHides, sub = "Hides the interface while you travel and brings it back when you need it.", pic = "icon:eye" },
-        { "returns", "What brings it back", BuildReturns, sub = "What makes the hidden parts appear again.", pic = "icon:eye" },
+        { "size", "Size & shadows", BuildSize, sub = "How big and how deep everything looks.", pic = "at:you" },
+        { "text", "Text", BuildText, sub = "The letters of the whole interface. The picture changes with them.", pic = "words" } } },
+    { key = "explorer", label = "Travel", icon = "eye", sections = {
+        { "hides", "What hides", BuildHides, "Explorer", title = "Hide the interface while you travel", acts = { "try" },
+            sub = "What is marked fades away when nothing is going on, and comes back when you need it.", pic = "hides" },
+        { "returns", "What brings it back", BuildReturns, "Explorer", acts = { "try" },
+            sub = "What makes the hidden parts appear again. The chat also comes back when a message arrives.", pic = "hides" },
         { "camera", "Camera", BuildCamera, sub = "How the camera looks at your character and at who you talk to.", pic = "icon:tracking" } } },
-    { key = "unitframes", label = "You & your target", icon = "character", group = "In a fight", acts = { "move", "boss" }, sections = {
-        { "you", "You & your target", BuildFrames, "UnitFrames", sub = "Your frame, your target's and what you are both casting.", pic = "at:you" },
-        { "buffs", "Buffs & debuffs", BuildAuras, "Auras", sub = "What is on you and on your target, and how long it lasts.", pic = "at:Buffs" } } },
-    { key = "group", label = "Group & raid", icon = "guild", acts = { "move", "raid" }, sections = {
-        { "group", "Group & raid", BuildGroup, sub = "Your party, your raid and the arena.", pic = "raid" } } },
+    { key = "unitframes", label = "Frames", icon = "character", sections = {
+        { "you", "You & your target", BuildFrames, "UnitFrames", acts = { "move", "boss" }, sub = "Your frame, your target's and what you are both casting.", pic = "at:you" },
+        { "buffs", "Buffs & debuffs", BuildAuras, "Auras", acts = { "move" }, sub = "What is on you and on your target, and how long it lasts.", pic = "at:Buffs" },
+        { "group", "Group & raid", BuildGroup, acts = { "move", "raid" }, sub = "Your party, your raid and the arena.", pic = "raid" } } },
     { key = "nameplates", label = "Nameplates", icon = "spells", sections = {
-        { "plates", "Nameplates", BuildPlates, "NamePlates", sub = "The bars over everyone's heads.", pic = "plate" },
-        { "icons", "Icons on nameplates", BuildPlateIcons, "NamePlates", sub = "The buffs and debuffs over your enemies.", pic = "plate" },
+        { "plates", "Bars", BuildPlates, "NamePlates", title = "Nameplates", sub = "The bars over everyone's heads.", pic = "plate" },
+        { "icons", "Icons", BuildPlateIcons, "NamePlates", title = "Icons on nameplates", sub = "The buffs and debuffs over your enemies.", pic = "plate" },
+        { "numbers", "Numbers", BuildNumbers, "NamePlates", title = "Numbers over the world", sub = "The damage and the experience that float over the world.", pic = "numbers" },
         { "allies", "Allies", BuildAllies, "NamePlates", sub = "What you see over other players and friendly characters.", pic = "ally" } } },
-    { key = "actionbars", label = "Action bars", icon = "combat", acts = { "move" }, sections = {
-        { "bars", "Action bars", BuildBars, "ActionBars", sub = "Your spells. Each layout remembers the bar you choose for it.", pic = "at:Action bars" },
-        { "dynamic", "Dynamic bar", BuildDynamic, "ActionBars", sub = "Only for the Dynamic bar.", pic = "bars:dynamic" },
-        { "radial", "Radial menu", BuildRadial, "Radial", sub = "Hold a key and pick a mount, a mark or an emote.", pic = "icon:favorites" } } },
-    { key = "alerts", label = "Bosses & damage", icon = "boss", acts = { "move", "boss" }, sections = {
-        { "alerts", "Bosses & damage", Modules({
+    { key = "actionbars", label = "Action bars", icon = "combat", sections = {
+        { "bars", "Bars", BuildBars, "ActionBars", acts = { "move" }, sub = "Your spells. Each layout remembers the bar you choose for it.", pic = "at:Action bars" },
+        { "dynamic", "Dynamic", BuildDynamic, "ActionBars", sub = "Only for the Dynamic bar.", pic = "bars:dynamic" },
+        { "radial", "Radial menu", BuildRadial, "Radial", sub = "Hold a key and pick a mount, a mark or an emote.", pic = "rest:radial" } } },
+    { key = "alerts", label = "Combat", icon = "boss", sections = {
+        { "alerts", "Bosses & warnings", Modules({
             TimersRow,
             MeterRow,
             WarningsRow,
-            { "MirrorTimers", "Breath and fatigue", "The bars that appear under water" },
+            { "MirrorTimers", "Breath and fatigue", "The bars that appear under water, or far out at sea" },
             { "PadAlert", "Controller notice", "When your controller connects or disconnects" } }),
-            sub = "What a fight tells you.", pic = "timers" } } },
-    { key = "minimap", label = "Map & quests", icon = "questlog", group = "In the world", acts = { "move" }, sections = {
-        { "map", "Minimap & menu", Modules({
-            { "Minimap", "Minimap", "Round, with your skin's frame" },
+            acts = { "move", "boss" }, sub = "What a fight tells you.", pic = "timers" } } },
+    { key = "minimap", label = "World", icon = "questlog", sections = {
+        { "map", "Minimap", Modules({
             ClockRow,
             { "MicroMenu", "Menu buttons", "Character, talents, map and the rest" },
             BagRowRow,
             { "Housing", "House layout", "On your own plot: just the map, with the house buttons around it" },
-            { "StatusBars", "Experience", "Your level, reputation and honor" } }), sub = "The map and what is around it.", pic = "at:Minimap" },
-        { "quests", "Quest tracker", BuildQuests, "Tracker", sub = "Your quests and what is left to do.", pic = "at:Quests" } } },
-    { key = "chat", label = "Chat & voices", icon = "letter", acts = { "move" }, sections = {
-        { "chat", "Chat", BuildChatLook, "Chat", sub = "The size and the look of the chat.", pic = "at:Chat" },
+            { "StatusBars", "Experience", "Your level, reputation and honor" } }), "Minimap", loose = true, acts = { "move" }, sub = "The map and what is around it.", pic = "at:Minimap" },
+        { "quests", "Quests", BuildQuests, "Tracker", acts = { "move" }, sub = "Your quests and what is left to do.", pic = "at:Quests" },
+        { "chat", "Chat", BuildChatLook, "Chat", acts = { "move" }, sub = "The size and the look of the chat.", pic = "at:Chat" },
         { "messages", "Messages", BuildChatMessages, "Chat", sub = "What the chat shows and when it fades.", pic = "at:Chat" },
         { "dialogue", "Dialogue", BuildDialogue, "Dialogue", sub = "What characters say when you talk to them.", pic = "icon:letter" },
         { "voices", "Voices", BuildVoices, "Dialogue", HasVoices, sub = "Birdy and the quest narrator.", pic = "icon:letter" } } },
-    { key = "windows", label = "Bags & windows", icon = "bags", sections = {
+    { key = "windows", label = "Windows", icon = "bags", sections = {
         { "windows", "Windows", Modules({
             { "Bags", "Bags", "One window for everything you carry" },
             { "Bank", "Bank", "Next to your bags. Needs Bags", "Bags" },
@@ -1454,24 +1643,26 @@ local THEMES = {
             { "Mail", "Mail", "Your letters and what they bring. Needs Bags", "Bags" },
             { "WorldMap", "World map", "Bigger, with your quests beside it" },
             { "GameMenu", "Game menu", "The window that opens with Escape" },
-            { "Tooltip", "Tooltips", "Same frame as the rest of the HUD" } }), sub = "The windows you open while you play.", pic = "icon:bags" },
+            { "Tooltip", "Tooltips", "Same frame as the rest of the HUD" } }), sub = "The windows you open while you play. Turn one off and the game's own comes back.", pic = "rest:bags" },
         { "character", "Character", BuildCharacter, "Character", sub = "Your gear, what else fits, and your attributes. It needs Bags.", pic = "icon:equipment" },
-        { "loot", "Loot window", BuildLoot, "Loot", sub = "What you pick up.", pic = "icon:money" },
-        { "notices", "Loot notices & rolls", BuildNotices, "Loot", sub = "What you won, and what your group rolls for.", pic = "icon:need" } } },
-    { key = "profiles", label = "Profiles", icon = "journal", book = "profiles", sections = {
+        { "loot", "Loot", BuildLoot, "Loot", sub = "What you pick up.", pic = "icon:money" },
+        { "notices", "Notices & rolls", BuildNotices, "Loot", sub = "What you won, and what your group rolls for.", pic = "icon:need" } } },
+    { key = "test", label = "Test mode", foot = "need", sections = {
+        { "test", "Made-up units", BuildTest, title = "Test mode", sub = "Made-up units, to see your frames without looking for a group. This window closes so you can look.", pic = "raid" },
+        { "details", "What they do", BuildSituations, title = "What they do", sub = "What the made-up units are doing while the test is on.", pic = "raid" } } },
+    { key = "profiles", label = "Profiles", foot = "journal", sections = {
         { "profiles", "Profiles", BuildProfiles, sub = "Your settings, saved with a name. Share one between characters or keep one for each.", pic = "icon:journal" },
+        { "controls", "Controls", BuildControls, sub = "The keys and the clicks worth remembering.", pic = "icon:controller" },
         { "help", "Help", BuildHelp, sub = "When something is not right.", pic = "icon:unknown" } } },
-    { key = "test", label = "Test mode", icon = "need", book = "test", sections = {
-        { "test", "Test mode", BuildTest, sub = "Made-up units, to see your frames without looking for a group. This window closes so you can look.", pic = "raid" } } },
 }
 local ALIAS = {
-    skin = { "style", "skin" }, look = { "style", "size" }, layout = { "style", "layout" }, modules = { "parts", "parts" },
-    tooltips = { "windows", "windows" }, dialogue = { "chat", "dialogue" }, bags = { "windows", "windows" },
-    character = { "windows", "character" }, loot = { "windows", "loot" },
+    skin = { "style", "skin" }, look = { "style", "size" }, layout = { "style", "layout" }, modules = { "profiles", "help" }, parts = { "profiles", "help" },
+    tooltips = { "windows", "windows" }, bags = { "windows", "windows" }, character = { "windows", "character" }, loot = { "windows", "loot" },
+    chat = { "minimap", "chat" }, dialogue = { "minimap", "dialogue" }, quests = { "minimap", "quests" }, group = { "unitframes", "group" },
+    controls = { "profiles", "controls" }, help = { "profiles", "help" },
 }
 local LINKS = {
     { "Skin", "Walnut, iron, dwarf, Rexxar, hunter or winter", "style", "skin", "theme style" },
-    { "Parts on or off", "Every part of the interface in one list", "parts", "parts", "modules toggle disable enable switch" },
     { "HUD layout", "Classic, Split, Corners, Nameplates or like the game", "style", "layout", "position move" },
     { "Test mode", "Made-up party, boss, raid or arena", "test", "test", "try demo" },
     { "Profiles", "Save, copy and share your settings", "profiles", "profiles", "character shared" },
@@ -1752,243 +1943,228 @@ local function Strap(parent, w, h)
     return b
 end
 
-local OWN_NAME = { UnitFrames = "Unit frames", NamePlates = "Nameplates", ActionBars = "Action bars", Radial = "Radial menu", Loot = "Loot",
+local OWN_NAME = { UnitFrames = "Unit frames", NamePlates = "Nameplates", ActionBars = "Action bars", Radial = "Radial menu", Loot = "Loot", Minimap = "Minimap",
     Dialogue = "Dialogue", Auras = "Buffs and debuffs", Tracker = "Quest tracker", Chat = "Chat", Character = "Character window" }
-local BOOK_TOP, BOOK_H, STEP = 14, 682, 58
-local SECTION_GAP = 26
 
-local function NavRow(parent, t)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(210, 35)
-    local glow = b:CreateTexture(nil, "BACKGROUND")
-    glow:SetAllPoints(b)
-    glow:SetColorTexture(1, 1, 1, 1)
-    glow:SetGradient("HORIZONTAL", CreateColor(1, 0.78, 0.35, 0.28), CreateColor(1, 0.78, 0.35, 0))
-    local edge = b:CreateTexture(nil, "ARTWORK")
-    edge:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
-    edge:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
-    edge:SetWidth(2)
-    edge:SetColorTexture(1, 0.78, 0.35, 1)
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints(b)
-    hl:SetColorTexture(1, 1, 1, 1)
-    hl:SetGradient("HORIZONTAL", CreateColor(1, 0.9, 0.6, 0.14), CreateColor(1, 0.9, 0.6, 0))
-    local icon = b:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(33, 33)
-    icon:SetPoint("CENTER", b, "LEFT", 22, 0)
-    C.SetIcon(icon, ns.Icons[t.icon])
-    C.IconShadow(b, icon, "BORDER")
-    b.text = Text(b, 14)
-    b.text:SetPoint("LEFT", b, "LEFT", 46, 0)
-    b.text:SetWidth(162)
-    b.text:SetJustifyH("LEFT")
-    b.text:SetWordWrap(false)
-    b.text:SetText(t.label)
-    b.key = t.key
-    b.on = function(v) glow:SetShown(v); edge:SetShown(v) end
-    return b
+local function Grower(b, icon, size)
+    local at, want = size, size
+    local function Grow(_, el)
+        at = at + (want - at) * math.min(1, el * 16)
+        if math.abs(want - at) < 0.2 then at = want; b:SetScript("OnUpdate", nil) end
+        icon:SetSize(at, at)
+    end
+    icon:SetSize(at, at)
+    return function(v) want = v; b:SetScript("OnUpdate", Grow) end
 end
 
-local function BuildNav(self, f)
-    self.nav = {}
-    local y = 82
+local function IconButton(parent, name, size, x, y)
+    local b = CreateFrame("Button", nil, parent)
+    local halo = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    halo:SetTexture(ns.API.GetMedia("FX\\soft_light"))
+    halo:SetVertexColor(1, 0.76, 0.32)
+    halo:SetBlendMode("ADD")
+    halo:SetSize(size * 2.1, size * 2.1)
+    halo:Hide()
+    local icon = b:CreateTexture(nil, "ARTWORK", nil, 1)
+    icon:SetPoint("CENTER", b, x and "LEFT" or "TOP", x or 0, y)
+    halo:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    C.SetIcon(icon, ns.Icons[name])
+    C.IconShadow(b, icon, "BACKGROUND", 2)
+    local lit = b:CreateTexture(nil, "HIGHLIGHT")
+    lit:SetAllPoints(icon)
+    C.SetIcon(lit, ns.Icons[name])
+    lit:SetBlendMode("ADD")
+    lit:SetAlpha(0.35)
+    b.icon, b.halo, b.text = icon, halo, Text(b, 14)
+    return b, Grower(b, icon, size)
+end
+
+local THEME_STEP = 88
+local function BuildThemes(self, f)
+    self.nav, self.foot = {}, {}
+    local at = 0
     for _, t in ipairs(THEMES) do
-        if not t.book or t.book == "style" then
-            local group = t.key == "style" and "Start here" or t.group
-            if group then
-                y = y + (t.key == "style" and 0 or 10)
-                local head = Text(f, 12, "muted")
-                head:SetPoint("TOPLEFT", f, "TOPLEFT", 24, -y)
-                head:SetText(group)
-                y = y + 19
+        if t.icon then
+            local b, grow = IconButton(f, t.icon, 42, nil, -30)
+            b:SetSize(THEME_STEP, 84)
+            b:SetPoint("TOPLEFT", f, "TOPLEFT", 24 + at * THEME_STEP, -11)
+            b.text:SetPoint("TOP", b, "TOP", 0, -61)
+            b.text:SetText(t.label)
+            b.key = t.key
+            b.on = function(v)
+                b.active = v
+                b.halo:SetShown(v)
+                b.icon:SetAlpha(v and 1 or 0.85)
+                C.Paint(b.text, v and "title" or "sub")
+                grow(v and 52 or 42)
             end
-            local b = NavRow(f, t)
-            b:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -y)
-            b:SetScript("OnClick", function() self:ClearSearch(); self:ShowSection(t.key); Click() end)
-            self.nav[#self.nav + 1] = b
-            y = y + 39
+            b:SetScript("OnEnter", function() grow(b.active and 52 or 47) end)
+            b:SetScript("OnLeave", function() grow(b.active and 52 or 42) end)
+            b:SetScript("OnClick", function() Click(); self:ShowSection(t.key) end)
+            at = at + 1
+            self.nav[at] = b
         end
     end
-    self.navEnd = y
-end
-
-local ROOT = {
-    { "options", "Options", "misc", function(self) self:ShowSection(self.lastTheme or "style", self.lastTab) end },
-    { "profiles", "Profiles", "journal", function(self) self:ShowSection("profiles") end },
-    { "edit", "Edit Mode", "repair", function() ns:SlashCommand("edit") end },
-    { "test", "Test mode", "need", function(self) self:ShowSection("test") end },
-}
-local function BuildRoot(self, f)
-    self.root = {}
-    for i, it in ipairs(ROOT) do
-        local b = CreateFrame("Button", nil, f)
-        b:SetSize(84, 76)
-        b:SetPoint("TOP", f, "BOTTOM", (i - 2.5) * 92, 20)
-        b:SetFrameLevel(f:GetFrameLevel() + 30)
-        local halo = b:CreateTexture(nil, "BACKGROUND", nil, 1)
-        halo:SetTexture(ns.API.GetMedia("FX\\soft_light"))
-        halo:SetVertexColor(1, 0.76, 0.32)
-        halo:SetBlendMode("ADD")
-        halo:SetSize(96, 96)
-        local icon = b:CreateTexture(nil, "ARTWORK", nil, 1)
-        icon:SetPoint("CENTER", b, "TOP", 0, -28)
-        halo:SetPoint("CENTER", icon, "CENTER", 0, 0)
-        C.SetIcon(icon, ns.Icons[it[3]])
-        C.IconShadow(b, icon, "BACKGROUND", 2)
-        local lit = b:CreateTexture(nil, "HIGHLIGHT")
-        lit:SetAllPoints(icon)
-        C.SetIcon(lit, ns.Icons[it[3]])
-        lit:SetBlendMode("ADD")
-        lit:SetAlpha(0.35)
-        b.text = Text(b, 13)
-        b.text:SetPoint("TOP", b, "TOP", 0, -59)
+    local x = 24
+    for i, it in ipairs({ { "edit", "Edit Mode", "repair", function() ns:SlashCommand("edit") end },
+        { "test", "Test mode", "need", function() self:ShowSection("test") end },
+        { "profiles", "Profiles", "journal", function() self:ShowSection("profiles") end } }) do
+        local b, grow = IconButton(f, it[3], 32, 20, 0)
+        b.text:SetPoint("LEFT", b, "LEFT", 44, 0)
         b.text:SetText(it[2])
-        b.key, b.halo = it[1], halo
-        local at, want = 50, 50
-        local function Grow(_, el)
-            at = at + (want - at) * math.min(1, el * 16)
-            if math.abs(want - at) < 0.2 then at = want; b:SetScript("OnUpdate", nil) end
-            icon:SetSize(at, at)
-        end
-        icon:SetSize(at, at)
+        b:SetSize(math.ceil(b.text:GetStringWidth()) + 50, 40)
+        b:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", x, 17)
+        x = x + b:GetWidth() + 16
+        b.key = it[1]
         b.on = function(v)
             b.active = v
-            halo:SetShown(v)
-            halo:SetAlpha(0.95)
-            want = v and 58 or 50
+            b.halo:SetShown(v)
             C.Paint(b.text, v and "title" or "text")
-            b:SetScript("OnUpdate", Grow)
         end
-        b:SetScript("OnEnter", function() want = 60; b:SetScript("OnUpdate", Grow) end)
-        b:SetScript("OnLeave", function() want = b.active and 58 or 50; b:SetScript("OnUpdate", Grow) end)
-        b:SetScript("OnClick", function() Click(); self:ClearSearch(); it[4](self) end)
-        self.root[i] = b
+        b:SetScript("OnEnter", function() grow(36) end)
+        b:SetScript("OnLeave", function() grow(32) end)
+        b:SetScript("OnClick", function() Click(); it[4]() end)
+        self.foot[i] = b
     end
 end
 
-local function Book(self, f, name, x, w)
-    local panel = CreateFrame("Frame", nil, f)
-    panel:SetPoint("TOPLEFT", f, "TOPLEFT", x - 26, -BOOK_TOP)
-    panel:SetSize(w + 26 + 22, BOOK_H)
-    panel:Hide()
+local function BuildTabs(self, f, t)
+    local list, x = {}, 28
+    for _, sec in ipairs(t.shown) do
+        local b = CreateFrame("Button", nil, f)
+        b.text = Text(b, 15)
+        b.text:SetPoint("CENTER", b, "CENTER", 0, 1)
+        b.text:SetText(sec.label)
+        b:SetSize(math.ceil(b.text:GetStringWidth()) + 12, 32)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", x, -108)
+        x = x + b:GetWidth() + 16
+        local line = b:CreateTexture(nil, "ARTWORK")
+        line:SetHeight(2)
+        line:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+        line:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+        line:SetColorTexture(1, 0.78, 0.35, 1)
+        local wash = b:CreateTexture(nil, "HIGHLIGHT")
+        wash:SetAllPoints(b)
+        wash:SetColorTexture(1, 0.9, 0.7, 0.07)
+        b.tab = sec.tab
+        b.on = function(v) line:SetShown(v); C.Paint(b.text, v and "title" or "sub") end
+        b:SetScript("OnClick", function() Click(); self:ShowSection(t.key, sec.tab) end)
+        list[#list + 1] = b
+    end
+    self.tabs[t.key] = list
+end
+
+local function PartRow(self, f, name)
+    if self.moduleRows[name] then return end
+    local row
+    if name == "Explorer" then
+        local m = Group("Fader")
+        row = m and Toggle(self, f, "Explorer Mode", function() return m:IsExplorer() end,
+            function(v) if m:SetExplorer(v) then MarkReload(self, "Fader") end end, nil, "Hides what you choose when you don't need it")
+    else
+        row = Module(self, f, name, OWN_NAME[name], "Off: the game's own comes back.")
+    end
+    if not row then return end
+    local w = math.ceil(row.text:GetStringWidth()) + 64
+    row:SetPoint("TOPLEFT", f, "TOPLEFT", W - 28 - w, -98)
+    row:SetWidth(w)
+    row.button:SetHitRectInsets(0, 0, -4, -4)
+    row.home = { f, W - 28 - w, 98, w }
+    row.plain = true
+    row.line:Hide()
+    row:Hide()
+    self.moduleRows[name] = row
+end
+
+local function Scrolling(parent, x, y, w, h)
+    local panel = CreateFrame("Frame", nil, parent)
+    panel:SetPoint("TOPLEFT", parent, "TOPLEFT", x - 18, -(y - 6))
+    panel:SetSize(w + 30, h + 12)
     if ns.Pad then ns.Pad.Pass(panel) end
-    local book = { name = name, panel = panel, w = w, list = {}, y = 26, sections = {} }
-    ns.WindowKit.Scroller(book, panel, STEP)
-    book.child:SetWidth(w + 27)
-    local left = 0
-    local function Glide(p, el)
-        local part = math.abs(left) < 0.005 and left or left * (1 - math.exp(-14 * el))
-        left = left - part
-        book.Wheel(part)
-        if left == 0 then p:SetScript("OnUpdate", nil) end
-    end
-    local function Track() self:Track(book) end
-    panel:SetScript("OnMouseWheel", function(_, d)
-        if left * d < 0 then left = 0 end
-        left = math.max(-8, math.min(8, left + d * 1.6))
-        book.free = true
-        panel:SetScript("OnUpdate", Glide)
-    end)
-    panel:SetScript("OnHide", function() left = 0; panel:SetScript("OnUpdate", nil) end)
-    book.thumb:HookScript("OnMouseDown", function() left = 0; book.free = true end)
-    book.scroll:HookScript("OnVerticalScroll", Track)
-    book.Go = function(y, smooth)
-        book.free = false
-        local at = book.scroll:GetVerticalScroll() or 0
-        left = 0
-        if smooth and panel:IsVisible() then
-            left = (at - y) / STEP
-            panel:SetScript("OnUpdate", Glide)
-        else
-            panel:SetScript("OnUpdate", nil)
-            book.Wheel((at - y) / STEP)
-        end
-    end
-    return book
+    local list = { panel = panel }
+    ns.WindowKit.Scroller(list, panel, 58)
+    list.child:SetWidth(w + 9)
+    return list
 end
 
-local function BuildSection(self, book, t, d)
-    local name, off = d[4], nil
-    local sec = { theme = t, tab = d[1], label = d[2], sub = d.sub or "", pic = d.pic, y = book.y - 8, book = book }
-    local box = CreateFrame("Frame", nil, book.child)
-    box:SetPoint("TOPLEFT", book.child, "TOPLEFT", 20, -book.y)
-    box:SetWidth(book.w)
-    sec.title = Title(box, 0, 0, book.w, d[2], 16)
-    local body = CreateFrame("Frame", nil, box)
-    body.wide, body.sec = book.name == "style", sec
-    local top, from = 40, #self.controls
-    if name and Group(name) then
-        box.sec = sec
-        if not self.moduleRows[name] then
-            local row = Module(self, box, name, OWN_NAME[name] or d[2], "Off: the game's own comes back")
-            row:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -top)
-            row:SetWidth(book.w)
-            row.home = { box, 0, top, book.w }
-            self.moduleRows[name] = row
-            top = top + LINE_H + 2
-        end
-        off = { Refresh = function() body:SetAlpha(Group(name).db.profile.enabled ~= false and 1 or 0.45) end }
-    end
-    body:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -top)
-    body:SetWidth(book.w)
-    local col = Column(body, 0, 0, book.w)
-    local ok, err = pcall(d[3], self, body, col)
+local function BuildSection(self, f, t, d)
+    local name = d[4]
+    local sec = { theme = t, tab = d[1], label = d[2], title = d.title or d[2], sub = d.sub or "", pic = d.pic, acts = d.acts or {}, part = name }
+    local box = CreateFrame("Frame", nil, f)
+    box:SetPoint("TOPLEFT", f, "TOPLEFT", LIST_X, -LIST_Y)
+    box:SetSize(CW, ROOM)
+    local page = CreateFrame("Frame", nil, box)
+    page:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
+    page:SetWidth(CW)
+    page.sec, sec.page, sec.box = sec, page, box
+    local from = #self.controls
+    if name then PartRow(self, f, name) end
+    if self.moduleRows[name] and not self.moduleRows[name].sec then self.moduleRows[name].sec = sec end
+    local first, col = #self.controls, Column(page, 0, 0, CW)
+    local ok, err = pcall(d[3], self, page, col)
     if not ok then ns:Print("Options: " .. d[2] .. " failed: " .. tostring(err)) end
-    if off then tinsert(self.controls, off) end
-    body:SetHeight(math.max(1, col.y))
-    box:SetHeight(top + col.y)
-    body.bottom, sec.body, sec.key = col.y, body, t.key .. "/" .. d[1]
-    self.pages[sec.key], self.sections[sec.key] = body, sec
-    book.sections[#book.sections + 1] = sec
-    book.y = book.y + top + col.y + SECTION_GAP
+    page:SetHeight(math.max(1, col.y))
+    page.bottom = col.y
+    if col.y > ROOM then
+        local list = Scrolling(box, 0, 0, CW, ROOM)
+        page:SetParent(list.child)
+        page:ClearAllPoints()
+        page:SetPoint("TOPLEFT", list.child, "TOPLEFT", 12, 0)
+        for i = first + 1, #self.controls do
+            local h = self.controls[i].home
+            if h and h[1] == page and h[4] == CW then
+                h[4] = CW - 14
+                self.controls[i]:SetWidth(h[4])
+            end
+        end
+        list.Fit(ROOM, col.y)
+        sec.list = list
+    end
+    if name and not d.loose then
+        tinsert(self.controls, { Refresh = function()
+            local m = name ~= "Explorer" and Group(name)
+            page:SetAlpha((not m or m.db.profile.enabled ~= false) and 1 or 0.45)
+        end })
+    end
+    box:Hide()
+    sec.key = t.key .. "/" .. d[1]
+    self.pages[sec.key], self.sections[sec.key] = page, sec
+    t.shown[#t.shown + 1] = sec
     for i = from + 1, #self.controls do
         local row = self.controls[i]
         if row.words then self.entries[#self.entries + 1] = { row = row, path = t.label .. (d[2] ~= t.label and " > " .. d[2] or "") } end
     end
 end
 
-local function BuildBooks(self, f)
-    self.pages, self.sections, self.entries, self.moduleRows = {}, {}, {}, {}
-    self.books = {
-        style = Book(self, f, "style", WIDE_X, WIDE_W), list = Book(self, f, "list", LIST_X, CW),
-        profiles = Book(self, f, "profiles", LIST_X, CW), test = Book(self, f, "test", LIST_X, CW),
-    }
+local function BuildSections(self, f)
+    self.pages, self.sections, self.entries, self.moduleRows, self.tabs = {}, {}, {}, {}, {}
     for _, t in ipairs(THEMES) do
-        local book = self.books[t.book or "list"]
-        t.first = nil
+        t.shown = {}
         for _, d in ipairs(t.sections) do
-            if not d[5] or d[5]() then
-                BuildSection(self, book, t, d)
-                t.first = t.first or d[1]
-            end
+            if not d[5] or d[5]() then BuildSection(self, f, t, d) end
         end
-    end
-    local seen = BOOK_H - 12
-    for name, book in pairs(self.books) do
-        local last = book.sections[#book.sections]
-        local total = book.y
-        if name == "list" then
-            for i = #book.sections, 1, -1 do if book.sections[i].theme == last.theme then last = book.sections[i] end end
-            total = math.max(total, last.y + seen)
-        end
-        book.Top()
-        book.Fit(seen, total)
+        BuildTabs(self, f, t)
     end
     local hidden = CreateFrame("Frame", nil, f)
     hidden:Hide()
     for _, l in ipairs(LINKS) do
-        local row = ButtonRow(self, hidden, l[1], l[2], "Open", function() self:ClearSearch(); self:ShowSection(l[3], l[4]) end)
+        local row = ButtonRow(self, hidden, l[1], l[2], "Open", function() self:ShowSection(l[3], l[4]) end)
         row.words = row.words .. " " .. l[5]
         row.home = { hidden, 0, 0, CW }
-        row.pic = "icon:" .. Theme(l[3]).icon
+        row.sec = self.sections[l[3] .. "/" .. l[4]]
+        row.pic = row.sec.pic or l[4] == "skin" and "skin:" .. C.Skin() or "layout:" .. C.Layout()
         tinsert(self.entries, 1, { row = row, path = Theme(l[3]).label })
     end
 end
 
 local ACTS = {
-    move = { "Move them: Edit Mode", function() ns:SlashCommand("edit") end },
+    move = { "Move things around", function() ns:SlashCommand("edit") end },
     raid = { "See a test raid", function(self) self:TryScene("raid") end },
     boss = { "See a test boss", function(self) self:TryScene("boss") end },
+    try = { "Try it now", function(self) self.frame:Hide() end, function()
+        local m = Group("Fader")
+        return m and m:IsExplorer() and m:IsEnabled()
+    end },
 }
 M.TryScene = function(self, scene)
     local t = Group("TestMode")
@@ -1999,23 +2175,23 @@ end
 
 local function BuildView(self, f)
     local v = CreateFrame("Frame", nil, f)
-    v:SetPoint("TOPLEFT", f, "TOPLEFT", VIEW_X, -48)
-    v:SetSize(VIEW_W, 640)
+    v:SetPoint("TOPLEFT", f, "TOPLEFT", STAGE.x, -STAGE.y)
+    v:SetSize(STAGE.w, 446)
     self.view = v
-    self:BuildPicture(v, VIEW_W, 216)
-    v.title = Text(v, 17, "title")
-    v.title:SetPoint("TOPLEFT", v, "TOPLEFT", 2, -230)
-    v.title:SetWidth(VIEW_W - 4)
+    self:BuildPicture(v, STAGE.w, STAGE.h)
+    v.title = Text(v, 19, "title")
+    v.title:SetPoint("TOPLEFT", v, "TOPLEFT", 4, -(STAGE.h + 14))
+    v.title:SetWidth(STAGE.w - 8)
     v.title:SetJustifyH("LEFT")
-    v.text = Text(v, 13, "sub")
-    v.text:SetPoint("TOPLEFT", v.title, "BOTTOMLEFT", 0, -10)
-    v.text:SetWidth(VIEW_W - 8)
+    v.text = Text(v, 14)
+    v.text:SetPoint("TOPLEFT", v.title, "BOTTOMLEFT", 0, -7)
+    v.text:SetWidth(STAGE.w - 8)
     v.text:SetJustifyH("LEFT")
-    v.text:SetSpacing(4)
+    v.text:SetSpacing(3)
     v.acts = {}
     for i = 1, 2 do
-        local b = ActionButton(v, "", i == 1, VIEW_W - 4)
-        b:SetPoint("BOTTOM", v, "BOTTOM", 0, (i - 1) * 38)
+        local b = ActionButton(v, "", false, 184)
+        b:SetPoint("BOTTOMLEFT", v, "BOTTOMLEFT", 4 + (i - 1) * 196, 2)
         v.acts[i] = b
     end
 end
@@ -2024,7 +2200,7 @@ M.Point = function(self, row)
     if self.pointed == row then return end
     if self.pointed and self.pointed.glow then self.pointed.glow:Hide() end
     self.pointed = row
-    if row and row.glow then row.glow:Show() end
+    if row and row.glow and not (row.plain and not self.searching) then row.glow:Show() end
     self:Explain()
 end
 
@@ -2034,65 +2210,61 @@ M.Explain = function(self)
     local row, sec = self.pointed, self.sections[self.section]
     if row and row.sec then sec = row.sec end
     local info = row and row.info
-    v.title:SetText(row and row.label or sec.label)
-    local text = info and info[2] or row and row.desc or sec.sub
-    if row and row.reload then text = text .. (text ~= "" and "\n\n" or "") .. "- Changes after a reload." end
+    v.title:SetText(row and row.label or sec.title)
+    local text = row and row.Tell and row.Tell() or info and info[2] or row and row.desc or sec.sub
+    if row and row.reload then text = text .. (text:find("%.$") and "" or ".") .. " Changes after a reload." end
     v.text:SetText(text)
     self.kind = row and row.pic or info and info[1] or sec.pic
     self:Picture()
-    for i, b in ipairs(v.acts) do
-        local act = ACTS[sec.theme.acts and sec.theme.acts[i]]
-        b:SetShown(act ~= nil and not self.searching)
-        if act then
+    local n = 0
+    for _, name in ipairs(self.searching and {} or sec.acts) do
+        local act = ACTS[name]
+        if not act[3] or act[3]() then
+            n = n + 1
+            local b = v.acts[n]
             b.label:SetText(act[1])
             b:SetScript("OnClick", function() Click(); act[2](self) end)
         end
     end
+    for i, b in ipairs(v.acts) do b:SetShown(i <= n) end
 end
 
 M.MarkNav = function(self)
-    local t = Theme(self.theme)
-    local root = t.book ~= "style" and t.book or "options"
-    if root == "options" then self.lastTheme, self.lastTab = self.theme, self.tab end
-    for _, b in ipairs(self.nav) do
-        local on = b.key == self.theme
-        b.on(on)
-        C.Paint(b.text, on and "title" or "text")
+    for _, list in ipairs({ self.nav, self.foot }) do
+        for _, b in ipairs(list) do b.on(b.key == self.theme and not self.searching) end
     end
-    for _, b in ipairs(self.root) do b.on(b.key == root) end
-end
-
-M.Track = function(self, book)
-    if not book.free or self.searching or self.book ~= book then return end
-    local at, now = (book.scroll:GetVerticalScroll() or 0) + 120, book.sections[1]
-    for _, s in ipairs(book.sections) do if s.y <= at then now = s end end
-    if now.key == self.section then return end
-    self.theme, self.tab, self.section = now.theme.key, now.tab, now.key
-    self:MarkNav()
+    for key, list in pairs(self.tabs) do
+        for _, b in ipairs(list) do
+            b:SetShown(key == self.theme and not self.searching)
+            b.on(b.tab == self.tab)
+        end
+    end
+    local part = self.sections[self.section].part
+    for name, row in pairs(self.moduleRows) do row:SetShown(not self.searching and name == part) end
 end
 
 local function SendHome(self)
     for _, e in ipairs(self.found or {}) do
         local r, h = e.row, e.row.home
         r:SetParent(h[1])
-        r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", h[1], "TOPLEFT", h[2], -h[3])
-        r:SetWidth(h[4])
+        r.glow:Hide()
+        Place(h[1], r, h[2], h[3], h[4])
     end
     self.found = nil
 end
 
-local RESULTS = 14
+local RESULTS = 30
 M.Search = function(self, query)
     SendHome(self)
     query = strtrim(query or ""):lower()
     local on = query ~= ""
     self.searching = on
-    self.results:SetShown(on)
+    self.results.panel:SetShown(on)
+    self.count:SetShown(on)
     if not on then self:ShowSection(self.theme, self.tab) return end
-    for _, b in pairs(self.books) do b.panel:Hide() end
-    self.rule:Show()
-    self.view:Show()
+    CloseList(self)
+    for _, sec in pairs(self.sections) do sec.box:Hide() end
+    self:MarkNav()
     local hits = {}
     for rank = 1, 3 do
         for _, e in ipairs(self.entries) do
@@ -2101,25 +2273,29 @@ M.Search = function(self, query)
             if at == rank then hits[#hits + 1] = e end
         end
     end
-    local y, room = 66, self.results:GetHeight()
+    local y, child = 0, self.results.child
     self.found = {}
-    for i, path in ipairs(self.paths) do
-        local e = hits[i]
-        local h = e and e.row:GetHeight() + 20
-        if e and #self.found == i - 1 and y + h <= room then
-            path:SetPoint("TOPLEFT", self.results, "TOPLEFT", IN, -y)
+    for i = 1, math.max(#self.paths, math.min(#hits, RESULTS)) do
+        local path, e = self.paths[i], i <= RESULTS and hits[i]
+        if not path then
+            path = Text(child, 12, "muted")
+            self.paths[i] = path
+        end
+        path:SetShown(e and true or false)
+        if e then
+            path:SetPoint("TOPLEFT", child, "TOPLEFT", 12, -(y + 4))
             path:SetText(e.path)
-            path:Show()
-            e.row:SetParent(self.results)
+            e.row:SetParent(child)
+            e.row:Show()
             e.row:ClearAllPoints()
-            e.row:SetPoint("TOPLEFT", self.results, "TOPLEFT", 0, -(y + 13))
-            e.row:SetWidth(CW)
+            e.row:SetPoint("TOPLEFT", child, "TOPLEFT", 12, -(y + 16))
+            e.row:SetWidth(CW - 14)
             self.found[i] = e
-            y = y + h
-        else
-            path:Hide()
+            y = y + e.row:GetHeight() + 20
         end
     end
+    self.results.Top()
+    self.results.Fit(ROOM, y)
     self.count:SetText(#hits == 0 and "Nothing found. Try another word." or #hits == 1 and "1 option"
         or #hits > #self.found and ("The first " .. #self.found .. " of " .. #hits .. " options") or (#hits .. " options"))
     self.pointed = nil
@@ -2137,8 +2313,8 @@ end
 
 local function BuildSearch(self, f)
     local s = CreateFrame("Frame", nil, f)
-    s:SetSize(204, 34)
-    s:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -22)
+    s:SetSize(176, 34)
+    s:SetPoint("TOPLEFT", f, "TOPLEFT", 756, -24)
     C.Long(s, s, "input_editbox", "base", "ARTWORK")
     local edit = CreateFrame("EditBox", nil, s)
     edit:SetPoint("TOPLEFT", s, "TOPLEFT", 16, 0)
@@ -2152,21 +2328,24 @@ local function BuildSearch(self, f)
     hint:SetText("Search")
     local function Hint() hint:SetShown(edit:GetText() == "" and not edit:HasFocus()) end
     self.edit = edit
-    local r = CreateFrame("Frame", nil, f)
-    r:SetPoint("TOPLEFT", f, "TOPLEFT", LIST_X, -40)
-    r:SetSize(CW, 650)
-    r:Hide()
-    Title(r, 0, 0, CW, "Search")
-    self.results = r
-    self.count = Text(r, 13, "sub")
-    self.count:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -38)
-    self.paths = {}
-    for i = 1, RESULTS do self.paths[i] = Text(r, 11, "title") end
+    self.results, self.paths = Scrolling(f, LIST_X, LIST_Y, CW, ROOM), {}
+    self.results.panel:Hide()
+    self.count = Text(f, 15, "title")
+    self.count:SetPoint("TOPLEFT", f, "TOPLEFT", 32, -116)
+    self.count:Hide()
     edit:SetScript("OnTextChanged", function() Hint(); self:Search(edit:GetText()) end)
     edit:SetScript("OnEditFocusGained", Hint)
     edit:SetScript("OnEditFocusLost", Hint)
     edit:SetScript("OnEnterPressed", function() edit:ClearFocus() end)
     edit:SetScript("OnEscapePressed", function() edit:SetText(""); edit:ClearFocus() end)
+end
+
+local function Rule(f, y)
+    local t = f:CreateTexture(nil, "BACKGROUND", nil, 2)
+    t:SetHeight(1)
+    t:SetPoint("TOPLEFT", f, "TOPLEFT", 24, -y)
+    t:SetPoint("TOPRIGHT", f, "TOPRIGHT", -24, -y)
+    C.PaintLine(t, 0.7)
 end
 
 local function Window(name, w, h)
@@ -2188,6 +2367,11 @@ local function Window(name, w, h)
     shadow:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 20, -24)
     shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 36 })
     shadow:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
+    local shade = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+    shade:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -8)
+    shade:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 8)
+    shade:SetColorTexture(0.04, 0.03, 0.02, 0.4)
+    Rule(f, h - 62)
     ns.EscClose(f)
     if ns.Pad then ns.Pad.Window(f) end
     return f
@@ -2198,70 +2382,45 @@ M.Build = function(self)
     self.controls = {}
     local f = Window("GonkastUIOptionsFrame", W, H)
     self.frame = f
-    f:SetClampRectInsets(0, 0, 0, -58)
 
     local pt = self.db.profile.point
     if type(pt) == "table" and pt[1] then
         f:SetPoint(pt[1], UIParent, pt[2] or pt[1], pt[3] or 0, pt[4] or 0)
     else
-        f:SetPoint("CENTER", UIParent, "CENTER", 0, 34)
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, 10)
     end
     C.Draggable(f, f, function()
         local a, _, b, x, y = f:GetPoint(1)
         self.db.profile.point = { a, b, x, y }
     end)
 
-    local function Shade(x0, x1, alpha)
-        local t = f:CreateTexture(nil, "BACKGROUND", nil, 1)
-        t:SetPoint("TOPLEFT", f, "TOPLEFT", x0, -8)
-        t:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", x1, 8)
-        t:SetColorTexture(0.04, 0.03, 0.02, alpha)
-    end
-    Shade(8, SIDE, 0.55)
-    Shade(SIDE, W - 8, 0.68)
-    local cut = f:CreateTexture(nil, "BACKGROUND", nil, 2)
-    cut:SetPoint("TOPLEFT", f, "TOPLEFT", SIDE, -10)
-    cut:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", SIDE + 1, 10)
-    C.PaintLine(cut, 0.7)
-    local under = f:CreateTexture(nil, "BACKGROUND", nil, 2)
-    under:SetSize(200, 1)
-    under:SetPoint("TOPLEFT", f, "TOPLEFT", 22, -69)
-    C.PaintLine(under, 0.6)
-    self.rule = CreateFrame("Frame", nil, f)
-    self.rule:SetAllPoints(f)
-
+    Rule(f, 100)
     local close = SkinButton(CreateFrame("Button", nil, f), "close_button_x")
-    close:SetSize(26, 26)
-    close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -16)
+    close:SetSize(30, 30)
+    close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -26, -26)
     close:SetFrameLevel(f:GetFrameLevel() + 55)
     close:SetScript("OnClick", function() f:Hide() end)
 
-    BuildNav(self, f)
-    BuildRoot(self, f)
-    BuildBooks(self, f)
+    BuildThemes(self, f)
     BuildView(self, f)
+    BuildSections(self, f)
     BuildSearch(self, f)
 
-    local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    local version = Text(f, 12, "muted")
-    version:SetPoint("BOTTOM", f, "BOTTOMLEFT", 122, 22)
-    version:SetText("GonkastUI " .. (getMeta and getMeta(Addon, "Version") or ""))
-    self.version = version
-    local apply = ReloadButton(f, "Apply & Reload", 196)
+    local apply = ReloadButton(f, "Apply & Reload", 164)
     apply.Arm(true)
     apply:SetScript("OnClick", function()
         ns:Print(InCombatLockdown() and "Leave combat, then press it again." or "Type /reload to apply your changes.")
     end)
-    apply:SetPoint("BOTTOM", f, "BOTTOMLEFT", 122, 18)
+    apply:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -26, 22)
     self.applyBtn = apply
-    self.reloadNote = Text(f, 13)
+    self.reloadNote = Text(f, 14)
     MarkReload(self, "none", false)
 
     f:SetScript("OnShow", function() self:Refresh() end)
     f:HookScript("OnHide", function()
         CloseList(self)
         self:ClearSearch()
-        if self.viewer then self.viewer:Hide() end
+        if self.catch then self.catch:Hide() end
     end)
     self:ShowSection("style")
 end
@@ -2270,22 +2429,16 @@ M.ShowSection = function(self, key, tab, part)
     if ALIAS[key] and not tab then key, tab = ALIAS[key][1], ALIAS[key][2] end
     local t = Theme(key)
     if not t then return end
-    local sec = self.sections[key .. "/" .. (tab or t.first)] or self.sections[key .. "/" .. t.first]
     if self.searching then self:ClearSearch() end
+    local sec = self.sections[key .. "/" .. (tab or "")] or t.shown[1]
     CloseList(self)
-    if self.viewer then self.viewer:Hide() end
-    local book = self.books[t.book or "list"]
-    local same = self.book == book
-    self.theme, self.tab, self.section, self.book = key, sec.tab, sec.key, book
-    for _, b in pairs(self.books) do b.panel:SetShown(b == book) end
-    self.results:Hide()
-    local wide = book.name == "style"
-    self.rule:SetShown(not wide)
-    self.view:SetShown(not wide)
+    self.theme, self.tab, self.section, self.hint = key, sec.tab, sec.key, nil
+    for _, other in pairs(self.sections) do other.box:SetShown(other == sec) end
     self:MarkNav()
-    book.Go(sec == book.sections[1] and 0 or sec.y, same)
     if self.pointed and self.pointed.glow then self.pointed.glow:Hide() end
-    self.pointed = part and self.moduleRows[part] or nil
+    self.pointed = nil
+    local first = part and self.moduleRows[part] or sec.page.Start and sec.page.Start()
+    if first then self:Point(first) end
     self:Refresh()
     self:Explain()
 end
@@ -2294,7 +2447,7 @@ M.Refresh = function(self)
     for _, row in ipairs(self.controls or {}) do
         if row.Refresh then pcall(row.Refresh) end
     end
-    self:Picture()
+    if self.view then self:Explain() end
 end
 
 M.Toggle = function(self, section)
@@ -2350,6 +2503,6 @@ M.Kit = {
     MAP_W = MAP_W, MAP_H = MAP_H, SCREEN = SCREEN, ICONS = SKIN_ICONS,
     Window = Window, Text = Text, Piece = Piece, Strap = Strap, Switch = Switch, ActionButton = ActionButton, SkinButton = SkinButton,
     Inset = Inset, Carved = Carved, SoftShadow = SoftShadow, SkinPiece = SkinPiece,
-    WIDE = WIDE_W, ROUND = ROUND, GLOW = GLOW, SkinHole = SkinHole, WorldArt = WorldArt, Watch = Watch, Title = Title,
-    DrawMap = DrawMap, DrawBar = DrawBar, DrawSlots = DrawSlots, Click = Click, ReloadButton = ReloadButton, Check = LooseCheck,
+    STAGE = STAGE, CW = CW, Lit = Lit, Rule = Rule, Secured = Secured, IconButton = IconButton, Place = Place, ROUND = ROUND, GLOW = GLOW, SkinHole = SkinHole, WorldArt = WorldArt, Watch = Watch,
+    Live = Live, DrawMap = DrawMap, DrawBar = DrawBar, DrawSlots = DrawSlots, Click = Click, ReloadButton = ReloadButton, Check = LooseCheck,
 }

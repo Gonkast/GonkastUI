@@ -388,6 +388,19 @@ local function SkinEditBox(self, eb)
     Apply()
 end
 
+M.GiveBack = function(_, leaving)
+    local store = _G.GonkastUIChatDB
+    local g = type(store) == "table" and store.global
+    if type(g) ~= "table" then return end
+    local get, set = C_CVar and C_CVar.GetCVar or GetCVar, C_CVar and C_CVar.SetCVar or SetCVar
+    if g.chatStyleBefore and get("chatStyle") == "classic" then pcall(set, "chatStyle", g.chatStyleBefore) end
+    if not leaving then g.chatStyleBefore = nil end
+    for name, was in pairs(g.whisperModesBefore or {}) do
+        if get(name) == "inline" then pcall(set, name, was) end
+    end
+    g.whisperModesBefore = nil
+end
+
 M.PostInitialize = function(self)
     if not self:ShouldRun() then return end
     local Core = Engine()

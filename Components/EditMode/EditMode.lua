@@ -830,10 +830,9 @@ local function BuildPanel(self)
         p.tabs[scene] = tab
     end
     x = x + 12
-    local prof = self.db.profile
     for _, b in ipairs({
-        { "Hide lines", 104, function() prof.lines = prof.lines == false; LookAll(self); self:Describe() end, "lines" },
-        { "Show grid", 100, function() prof.grid = not prof.grid; Grid(self); self:Describe() end, "gridButton" },
+        { "Hide lines", 104, function() self.db.profile.lines = self.db.profile.lines == false; LookAll(self); self:Describe() end, "lines" },
+        { "Show grid", 100, function() self.db.profile.grid = not self.db.profile.grid; Grid(self); self:Describe() end, "gridButton" },
         { "Undo", 74, function() self:Undo() end },
         { "Reset all", 96, function() self:ResetAll() end },
         { "Done", 78, function() self:Close() end, "done" },

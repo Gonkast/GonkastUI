@@ -755,9 +755,12 @@ function UIManager:OnEnable()
     Core.db.global.version = Core.Version
   end
 
-  if GetCVar("chatStyle") ~= "classic" then
+  local chatStyle = GetCVar("chatStyle")
+  if chatStyle ~= "classic" then
+    local known = Core.db.global.chatStyleBefore ~= nil
+    Core.db.global.chatStyleBefore = chatStyle
     SetCVar("chatStyle", "classic")
-    Utils.notify('Chat Style set to "Classic Style"')
+    if not known then Utils.notify('Chat Style set to "Classic Style"') end
 
     self.editBox:SetFocus()
     self.editBox:ClearFocus()

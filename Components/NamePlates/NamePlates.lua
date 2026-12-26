@@ -846,6 +846,7 @@ end
 
 local function ApplyCVars(self)
     NoticeNPCs(self)
+    M.TakeAgain(self)
     ApplyInstanceCVars(self)
     ApplyWorldNPCs(self)
 end
@@ -969,6 +970,7 @@ end
 M.SetStacking = function(self, on)
     if InCombatLockdown() then self.stackWant = on and true or false return end
     self.stackWant = nil
+    ns.db.global.npStackOurs, ns.db.global.npStackHeld = nil, nil
     pcall(C_CVar.SetCVarBitfield, STACKING, EnemyBit(), on and true or false)
 end
 
@@ -1059,7 +1061,71 @@ local function FirstStacking(self)
     local on = M.Stacking()
     if on == nil then return end
     g.npStacked = true
-    if not on then self:SetStacking(true) end
+    if not on then
+        self:SetStacking(true)
+        g.npStackOurs = true
+    end
+end
+
+local function Stack(bit, on) pcall(C_CVar.SetCVarBitfield, STACKING, bit, on) end
+
+local function LendRecommended(saved)
+    if not saved or saved.held then return end
+    local held = { cvars = {}, stack = {} }
+    saved.held = held
+    for cv, was in pairs(saved.cvars) do
+        if was ~= RECOMMENDED[cv] and ReadSetting(cv) == RECOMMENDED[cv] then
+            held.cvars[cv] = true
+            WriteSetting(cv, was)
+        end
+    end
+    if M.Stacking() == nil then return end
+    for i, bit in ipairs(StackBits()) do
+        local ok, on = pcall(C_CVar.GetCVarBitfield, STACKING, bit)
+        if saved.stack[i] == false and ok and on then
+            held.stack[i] = true
+            Stack(bit, false)
+        end
+    end
+end
+
+M.GiveBack = function(self, leaving)
+    local g = ns.db.global
+    if leaving then NoticeNPCs(self) end
+    LendRecommended(g.npRecommended)
+    if g.npStackOurs and not g.npStackHeld and M.Stacking() then
+        g.npStackHeld = true
+        Stack(EnemyBit(), false)
+    end
+    nameOnlyOn = false
+    ApplyInstanceCVars(self)
+    if g.npFriendlyNpcBefore ~= nil then
+        local cv = CVarName(NPC_CVAR)
+        if cv then pcall(SetCVar, cv, g.npFriendlyNpcBefore) end
+        g.npFriendlyNpcBefore = nil
+    end
+    SeenNPCs(true)
+end
+
+M.TakeAgain = function(self)
+    local g = ns.db.global
+    local saved = g.npRecommended
+    local held = saved and saved.held
+    if not (held or g.npStackHeld) then return end
+    if InCombatLockdown() then self.cvarPending = true return end
+    if held then
+        saved.held = nil
+        for cv in pairs(held.cvars) do
+            if ReadSetting(cv) == saved.cvars[cv] then WriteSetting(cv, RECOMMENDED[cv]) end
+        end
+        for i, bit in ipairs(StackBits()) do
+            if held.stack[i] then Stack(bit, true) end
+        end
+    end
+    if g.npStackHeld then
+        g.npStackHeld = nil
+        Stack(EnemyBit(), true)
+    end
 end
 
 local function ReadSize(self)

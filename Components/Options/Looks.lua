@@ -9,8 +9,6 @@ local PX = Kit.MAP_W / Kit.SCREEN
 local ROW_W, ROW_H = 339, 132
 local HUD_X, HUD_K, HUD_LOW = 22, 0.47, 10
 local RING_W, RING_EDGE = 100, 18
-local CARD_W, STEP = 226, 240
-local MAP_H = 122
 local GREEN = { 0.66, 0.83, 0.58 }
 
 local function SkinHud(area, skin)
@@ -65,85 +63,89 @@ local function SkinMap(area, skin, cw)
     SkinPiece(area, skin, key, x, y, RING_W, h, 6, true)
 end
 
-local EDGE_GLOW = { size = 512, corner = 40, straight = 60, k = 0.6 }
-local ANCHOR = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" } }
-local IN, OUT = { 0, 1, -1 }, { 1, -1, 0 }
-local function EdgeGlow(row)
-    local f = CreateFrame("Frame", nil, row)
-    f:SetFrameLevel(row:GetFrameLevel() + 2)
-    local art = ns.GetConfig("OptionsArt", "walnut").skin_preview_card_frame
-    local g, base, E = art.glow, art.base, EDGE_GLOW
-    local S, k, c = E.size, E.k, E.corner * E.k
-    f:SetPoint("TOPLEFT", row, "TOPLEFT", -(base.l - g.l) * S * k, (base.t - g.t) * S * k)
-    f:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", (g.r - base.r) * S * k, -(g.b - base.b) * S * k)
-    local cu, su = E.corner / S, E.straight / S
-    local X = { { g.l, g.l + cu }, { g.l + cu, g.l + su }, { g.r - cu, g.r } }
-    local Y = { { g.t, g.t + cu }, { g.t + cu, g.t + su }, { g.b - cu, g.b } }
-    for i = 1, 3 do
-        for j = 1, 3 do
-            if not (i == 2 and j == 2) then
-                local t = f:CreateTexture(nil, "OVERLAY")
-                t:SetTexture(C.SkinFile("options\\skin_preview_card_frame_glow.tga", "walnut"))
-                t:SetTexCoord(X[i][1], X[i][2], Y[j][1], Y[j][2])
-                t:SetVertexColor(GLOW[1], GLOW[2], GLOW[3])
-                t:SetBlendMode("ADD")
-                t:SetPoint("TOPLEFT", f, ANCHOR[j == 3 and 2 or 1][i == 3 and 2 or 1], IN[i] * c, -IN[j] * c)
-                t:SetPoint("BOTTOMRIGHT", f, ANCHOR[j == 1 and 1 or 2][i == 1 and 1 or 2], OUT[i] * c, -OUT[j] * c)
-            end
-        end
+local function Gold(f)
+    local g = CreateFrame("Frame", nil, f)
+    g:SetPoint("TOPLEFT", f, "TOPLEFT", -2, 2)
+    g:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 2, -2)
+    g:SetFrameLevel(f:GetFrameLevel() + 45)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT", true }, { "TOPRIGHT", "BOTTOMRIGHT", true } }) do
+        local t = g:CreateTexture(nil, "OVERLAY")
+        t:SetPoint(e[1]); t:SetPoint(e[2])
+        if e[3] then t:SetWidth(2) else t:SetHeight(2) end
+        t:SetColorTexture(GLOW[1], GLOW[2], GLOW[3], 1)
     end
-    return f
+    g:Hide()
+    return g
 end
 
-local function SkinCard(page, skin, name, width, size)
-    local row = CreateFrame("Button", nil, page, "BackdropTemplate")
-    row:SetSize(ROW_W, ROW_H)
-    row:SetScale((width or CARD_W) / ROW_W)
-    row:SetBackdrop({
+local function SkinCard(page, skin, width)
+    local card = CreateFrame("Button", nil, page, "BackdropTemplate")
+    card:SetSize(ROW_W, ROW_H)
+    card:SetScale(width / ROW_W)
+    card:SetBackdrop({
         bgFile = C.SkinFile("window_bg.tga", skin), edgeFile = C.SkinFile("window_border.tga", skin),
         tile = true, tileSize = 192, edgeSize = 22,
         insets = { left = 5, right = 5, top = 5, bottom = 5 },
     })
-    local shadow = CreateFrame("Frame", nil, row, "BackdropTemplate")
-    shadow:SetPoint("TOPLEFT", row, "TOPLEFT", -12, 10)
-    shadow:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 12, -14)
-    shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 22 })
-    shadow:SetFrameLevel(math.max(0, row:GetFrameLevel() - 1))
-    local hl = row:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -6)
-    hl:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 6)
-    hl:SetColorTexture(1, 0.9, 0.7, 0.08)
-    local area = CreateFrame("Frame", nil, row)
-    area:SetAllPoints(row)
+    local area = CreateFrame("Frame", nil, card)
+    area:SetAllPoints(card)
     SkinHud(area, skin)
     SkinMap(area, skin, ROW_W)
-    row.name = Text(area, size or 21)
-    row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 20, -12)
+    return card
+end
+
+local THUMB_H, PITCH = 60, 75
+local function ThumbRow(page, x, y, thumb, name, desc)
+    local row = CreateFrame("Button", nil, page)
+    row:SetSize(Kit.CW, THUMB_H + 10)
+    row:SetPoint("TOPLEFT", page, "TOPLEFT", x, -y)
+    Kit.Lit(row)
+    row.label, row.desc = name, desc
+    row.name = Text(row, 16)
+    row.name:SetPoint("TOPLEFT", row, "TOPLEFT", thumb + 16, -14)
     row.name:SetText(name)
-    row.state = Text(area, 16, "title")
-    row.state:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
-    row.halo = EdgeGlow(row)
+    row.under = Text(row, 13, "sub")
+    row.under:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -6)
+    row.under:SetText(desc)
+    row.Mark = function(on)
+        row.gold:SetShown(on)
+        C.Paint(row.name, on and "title" or "text")
+    end
     return row
 end
 
+local ABOUT = {
+    walnut = { "Warm, dark wood", "Dark wood and bronze. The first GonkastUI skin." },
+    iron = { "Cold, black metal", "Black iron, sober and dark." },
+    dwarf = { "From the mountains", "Dwarf work, for a life in the mountains." },
+    rexxar = { "For the Beastmaster", "Rexxar's own, for those who fight beside their beast." },
+    hunter = { "Deep in the woods", "The green of the woods, for hunters." },
+    winter = { "For the holidays", "Winter Veil, all year if you like." },
+}
+
 M.BuildSkin = function(self, page, col)
-    local p = ns.db.profile
+    local p = Kit.Live(ns.db)
     local rows, group = {}, CreateFrame("Frame", nil, page)
     local mark = Kit.Watch(self, group, function() return p.skin end, true)
+    local function Chosen() return C.SkinName(p.skin) and p.skin or C.Skins[1][1] end
     group.Refresh = function()
-        local chosen = C.SkinName(p.skin) and p.skin or C.Skins[1][1]
+        local chosen = Chosen()
         for key, row in pairs(rows) do
-            local on, used = key == chosen, key == C.Skin()
-            row.halo:SetShown(on)
-            C.Paint(row.name, on and "title" or "text")
-            row.state:SetText(on and not used and "After a reload" or "")
+            local soon = key == chosen and key ~= C.Skin()
+            row.Mark(key == chosen)
+            row.under:SetText(soon and "After a reload" or row.short)
+            C.Paint(row.under, soon and "title" or "sub")
         end
     end
-    local k = CARD_W / ROW_W
-    local tall = ROW_H * k + 8
     for i, s in ipairs(C.Skins) do
-        local row = SkinCard(page, s[1], s[2])
-        row:SetPoint("TOPLEFT", page, "TOPLEFT", (i - 1) % 3 * STEP / k, -(col.y + math.floor((i - 1) / 3) * tall) / k)
+        local about = ABOUT[s[1]] or { "", "" }
+        local row = ThumbRow(page, 0, (i - 1) * PITCH, 154, s[2], about[1])
+        row.short, row.desc, row.pic, row.sec, row.reload = about[1], about[2], "skin:" .. s[1], page.sec, true
+        local card = SkinCard(row, s[1], 154)
+        card:SetPoint("LEFT", row, "LEFT", 0, 0)
+        card:EnableMouse(false)
+        row.gold = Gold(card)
+        row:SetScript("OnEnter", function() self:Point(row) end)
         row:SetScript("OnClick", function()
             if p.skin == s[1] then return end
             p.skin = s[1]
@@ -154,7 +156,8 @@ M.BuildSkin = function(self, page, col)
         rows[s[1]] = row
     end
     page.rows = rows
-    col.y = col.y + math.ceil(#C.Skins / 3) * tall
+    page.Start = function() return rows[Chosen()] end
+    col.y = col.y + #C.Skins * PITCH
     tinsert(self.controls, group)
 end
 
@@ -168,13 +171,12 @@ local LAYOUTS = {
 }
 local MARKS = { ["Your frame"] = "You", ["Your target"] = "Your target", ["You and your target"] = "You and your target", ["Group"] = "Your group" }
 
-local SHORT = { ["Your target"] = "Target", ["Your group"] = "Group" }
 local FOE = { 1, 0.46, 0.36 }
 
-local function Marks(over, zones, k, size, big)
+local function Marks(over, zones, k, size)
     for _, z in ipairs(zones) do
         local label = MARKS[z[3]]
-        if label and (big or label ~= "Your group") then
+        if label then
             local w, h = over:GetWidth(), over:GetHeight()
             local x0, y0 = math.max(1, z[4] * k), math.max(1, z[5] * k)
             local x1, y1 = math.min(w - 1, (z[4] + z[6]) * k), math.min(h - 1, (z[5] + z[7]) * k)
@@ -188,20 +190,21 @@ local function Marks(over, zones, k, size, big)
                 if e[3] then t:SetWidth(1) else t:SetHeight(1) end
                 t:SetColorTexture(c[1], c[2], c[3], 0.95)
             end
-            local tag = CreateFrame("Frame", nil, f)
-            local back = tag:CreateTexture(nil, "BACKGROUND")
-            back:SetAllPoints(tag)
-            back:SetColorTexture(0.06, 0.04, 0.02, 0.85)
-            local fs = Text(tag, size, "title")
-            fs:SetPoint("CENTER")
-            fs:SetText(size < 11 and SHORT[label] or label)
-            fs:SetTextColor(c[1], c[2], c[3])
-            if size < 11 then C.TextScale(fs, size / 11) end
-            tag:SetSize(math.ceil(fs:GetStringWidth()) + 6, size + 4)
-            local mid = (x0 + x1) / 2
-            local half = tag:GetWidth() / 2
-            local dx = math.max(half + 1, math.min(w - half - 1, mid)) - mid
-            if y0 < size + 8 or label == "Your group" and y0 < h * 0.3 then tag:SetPoint("TOP", f, "BOTTOM", dx, -1) else tag:SetPoint("BOTTOM", f, "TOP", dx, 1) end
+            if size > 0 then
+                local tag = CreateFrame("Frame", nil, f)
+                local back = tag:CreateTexture(nil, "BACKGROUND")
+                back:SetAllPoints(tag)
+                back:SetColorTexture(0.06, 0.04, 0.02, 0.85)
+                local fs = Text(tag, size, "title")
+                fs:SetPoint("CENTER")
+                fs:SetText(label)
+                fs:SetTextColor(c[1], c[2], c[3])
+                tag:SetSize(math.ceil(fs:GetStringWidth()) + 6, size + 4)
+                local mid = (x0 + x1) / 2
+                local half = tag:GetWidth() / 2
+                local dx = math.max(half + 1, math.min(w - half - 1, mid)) - mid
+                if y0 < size + 8 or label == "Your group" and y0 < h * 0.3 then tag:SetPoint("TOP", f, "BOTTOM", dx, -1) else tag:SetPoint("BOTTOM", f, "TOP", dx, 1) end
+            end
         end
     end
 end
@@ -218,7 +221,7 @@ local function Scene(owner, layout, w, h, size)
     local bg = art:CreateTexture(nil, "BACKGROUND", nil, -8)
     bg:SetAllPoints(art)
     bg:SetTexture(ns.API.GetMedia("FX\\options_map"))
-    if size < 11 then
+    if size == 0 then
         local dim = art:CreateTexture(nil, "BACKGROUND", nil, -7)
         dim:SetAllPoints(art)
         dim:SetColorTexture(0.03, 0.02, 0.01, 0.28)
@@ -227,7 +230,7 @@ local function Scene(owner, layout, w, h, size)
     local over = CreateFrame("Frame", nil, holder)
     over:SetAllPoints(holder)
     over:SetFrameLevel(holder:GetFrameLevel() + 20)
-    Marks(over, zones, PX * k, size, w > 300)
+    Marks(over, zones, PX * k, size)
     return holder
 end
 
@@ -238,10 +241,11 @@ local function Show(owner, layout, w, h, size)
     for key, s in pairs(owner.scenes) do s:SetShown(key == id) end
 end
 
-local function Rim(f, edge)
+local function Rim(f, edge, out)
+    out = out or 5
     local rim = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    rim:SetPoint("TOPLEFT", f, "TOPLEFT", -5, 5)
-    rim:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 5, -5)
+    rim:SetPoint("TOPLEFT", f, "TOPLEFT", -out, out)
+    rim:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", out, -out)
     rim:SetFrameLevel(f:GetFrameLevel() + 40)
     Kit.Carved(rim, edge)
     return rim
@@ -257,151 +261,47 @@ local function Arrows(parent, size)
     return f
 end
 
+local function LayoutRows(page, x, y, pitch, enter, click)
+    local rows = {}
+    for i, it in ipairs(LAYOUTS) do
+        local row = ThumbRow(page, x, y + (i - 1) * pitch, 108, it[2], it[3])
+        row.v, row.desc, row.pic = it[1], it[4] .. (C.FreeLayout(it[1]) and " Everything can be moved in Edit Mode." or " Your frame and your target's stay in place; the rest can be moved."), "layout:" .. it[1]
+        local thumb = CreateFrame("Frame", nil, row)
+        thumb:SetSize(108, THUMB_H)
+        thumb:SetPoint("LEFT", row, "LEFT", 0, 0)
+        Rim(thumb, 12, 3)
+        row.thumb, row.gold = thumb, Gold(thumb)
+        if C.FreeLayout(it[1]) then Arrows(row, 18):SetPoint("TOPRIGHT", row, "TOPRIGHT", -2, -14) end
+        row:SetScript("OnEnter", function() enter(row) end)
+        row:SetScript("OnClick", function() click(row); Kit.Click() end)
+        rows[i] = row
+    end
+    rows.Refresh = function(chosen)
+        for _, row in ipairs(rows) do
+            Show(row.thumb, row.v, 108, THUMB_H + 1, 0)
+            row.Mark(row.v == chosen)
+        end
+    end
+    return rows
+end
+
 M.BuildLayout = function(self, page, col)
-    local cards, row = {}, CreateFrame("Frame", nil, page)
-    local mark = Kit.Watch(self, row, C.Layout, true)
-    self.UseLayout = function(key)
-        if C.Layout() == key then return end
-        C.ChooseLayout(key)
+    local group, rows = CreateFrame("Frame", nil, page), nil
+    local mark = Kit.Watch(self, group, C.Layout, true)
+    rows = LayoutRows(page, 0, 0, PITCH, function(row) self:Point(row) end, function(row)
+        if C.Layout() == row.v then return end
+        C.ChooseLayout(row.v)
         mark()
         self:Refresh()
-    end
-    local legend = Text(page, 12, "muted")
-    legend:SetPoint("TOPRIGHT", page, "TOPRIGHT", -56, 38)
-    legend:SetText("Everything can be moved")
-    Arrows(page, 15):SetPoint("RIGHT", legend, "LEFT", -6, 0)
-    local tall = MAP_H + 56
-    for i, it in ipairs(LAYOUTS) do
-        local card = CreateFrame("Button", nil, page)
-        card:SetSize(CARD_W - 10, MAP_H)
-        card:SetPoint("TOPLEFT", page, "TOPLEFT", (i - 1) % 3 * STEP + 5, -(col.y + 5 + math.floor((i - 1) / 3) * tall))
-        local rim = Rim(card, 20)
-        local halo = CreateFrame("Frame", nil, card, "BackdropTemplate")
-        halo:SetPoint("TOPLEFT", card, "TOPLEFT", -5, 5)
-        halo:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", 5, -5)
-        halo:SetFrameLevel(card:GetFrameLevel() + 41)
-        EdgeGlow(halo)
-        local lit = CreateFrame("Frame", nil, rim)
-        lit:SetAllPoints(card)
-        local wash = lit:CreateTexture(nil, "OVERLAY")
-        wash:SetAllPoints(card)
-        wash:SetColorTexture(1, 0.9, 0.7, 0.08)
-        lit:Hide()
-        card:SetScript("OnEnter", function() lit:Show() end)
-        card:SetScript("OnLeave", function() lit:Hide() end)
-        card:SetScript("OnClick", function() self.UseLayout(it[1]); Kit.Click() end)
-        local name = Text(page, 14)
-        name:SetPoint("TOPLEFT", card, "BOTTOMLEFT", -3, -10)
-        name:SetText(it[2])
-        local desc = Text(page, 12, "muted")
-        desc:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -5)
-        desc:SetWidth(CARD_W)
-        desc:SetJustifyH("LEFT")
-        desc:SetWordWrap(false)
-        desc:SetText(it[3])
-        local see = CreateFrame("Button", nil, page)
-        see:SetSize(26, 26)
-        see:SetPoint("TOPRIGHT", card, "BOTTOMRIGHT", 5, -4)
-        for _, layer in ipairs({ "ARTWORK", "HIGHLIGHT" }) do
-            local t = see:CreateTexture(nil, layer)
-            t:SetAllPoints(see)
-            C.SetIcon(t, ns.Icons.tracking)
-            if layer == "HIGHLIGHT" then t:SetBlendMode("ADD") else C.IconShadow(see, t) end
-        end
-        see:SetScript("OnClick", function() self:ShowBig(i); Kit.Click() end)
-        if C.FreeLayout(it[1]) then Arrows(page, 15):SetPoint("LEFT", name, "RIGHT", 8, 0) end
-        cards[i] = { v = it[1], button = card, see = see, halo = halo, name = name }
-    end
-    row.Refresh = function()
-        local cur = C.Layout()
-        for i, c in ipairs(cards) do
-            Show(c.button, LAYOUTS[i][1], CARD_W - 10, MAP_H, 10)
-            c.halo:SetShown(cur == c.v)
-            C.Paint(c.name, cur == c.v and "title" or "text")
-        end
-    end
-    page.cards = cards
-    tinsert(self.controls, row)
-    col.y = col.y + 2 * tall - 6
-end
-
-local BIG_W, BIG_H = 942, 530
-local function BuildBig(self)
-    local f = self.frame
-    local v = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    v:SetAllPoints(f)
-    v:SetFrameLevel(f:GetFrameLevel() + 60)
-    v:EnableMouse(true)
-    v:EnableMouseWheel(true)
-    v.padModal = true
-    Kit.Carved(v, 30, true)
-    local shade = v:CreateTexture(nil, "BACKGROUND", nil, 1)
-    shade:SetPoint("TOPLEFT", v, "TOPLEFT", 8, -8)
-    shade:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", -8, 8)
-    shade:SetColorTexture(0.04, 0.03, 0.02, 0.66)
-    local area = CreateFrame("Frame", nil, v)
-    area:SetSize(BIG_W, BIG_H)
-    area:SetPoint("TOP", v, "TOP", 0, -26)
-    Rim(area, 28)
-    v.area = area
-    v.name = Text(v, 22, "title")
-    v.name:SetPoint("TOPLEFT", v, "TOPLEFT", 34, -574)
-    v.desc = Text(v, 14)
-    v.desc:SetPoint("TOPLEFT", v.name, "BOTTOMLEFT", 0, -10)
-    v.move = Text(v, 13, "muted")
-    v.move:SetPoint("TOPLEFT", v.desc, "BOTTOMLEFT", 24, -12)
-    v.arrows = Arrows(v, 16)
-    v.arrows:SetPoint("RIGHT", v.move, "LEFT", -7, 0)
-    v.dots = {}
-    for i = 1, #LAYOUTS do
-        local d = v:CreateTexture(nil, "ARTWORK")
-        C.ApplyTexture(d, "skin/05_diamond_badge")
-        d:SetSize(14, 15)
-        d:SetPoint("CENTER", v, "TOP", (i - (#LAYOUTS + 1) / 2) * 20, -585)
-        local light = v:CreateTexture(nil, "ARTWORK", nil, 2)
-        light:SetTexture(C.SkinTga("fx\\gem_seal"))
-        light:SetSize(10, 11)
-        light:SetPoint("CENTER", d, "CENTER", 0, 0)
-        light:SetVertexColor(1, 0.8, 0.36)
-        v.dots[i] = light
-    end
-    local function Turn(d) self:ShowBig((self.big - 1 + d) % #LAYOUTS + 1); Kit.Click() end
-    for _, it in ipairs({ { "<", -1 }, { ">", 1 } }) do
-        local b = Kit.ActionButton(v, it[1], false, 44)
-        b:SetPoint("CENTER", v, "TOP", it[2] * 96, -585)
-        b:SetScript("OnClick", function() Turn(it[2]) end)
-        v[it[2] == 1 and "next" or "prev"] = b
-    end
-    v:SetScript("OnMouseWheel", function(_, d) Turn(-d) end)
-    v.use = Kit.ActionButton(v, "", true, 200)
-    v.use:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", -30, 30)
-    v.use:SetScript("OnClick", function()
-        Kit.Click()
-        self.UseLayout(LAYOUTS[self.big][1])
-        v:Hide()
     end)
-    v.back = Kit.ActionButton(v, "Back", false, 130)
-    v.back:SetPoint("RIGHT", v.use, "LEFT", -12, 0)
-    v.back:SetScript("OnClick", function() v:Hide(); Kit.Click() end)
-    v:SetScript("OnShow", function() for _, b in ipairs(self.root) do b:Hide() end end)
-    v:SetScript("OnHide", function() for _, b in ipairs(self.root) do b:Show() end end)
-    v:Hide()
-    self.viewer = v
+    for _, row in ipairs(rows) do row.sec, row.reload = page.sec, true end
+    group.Refresh = function() rows.Refresh(C.Layout()) end
+    page.cards = rows
+    page.Start = function()
+        for _, row in ipairs(rows) do if row.v == C.Layout() then return row end end
+    end
+    tinsert(self.controls, group)
+    col.y = col.y + #LAYOUTS * PITCH
 end
 
-Kit.LAYOUTS, Kit.ShowScene, Kit.Rim, Kit.EdgeGlow, Kit.SkinCard = LAYOUTS, Show, Rim, EdgeGlow, SkinCard
-
-M.ShowBig = function(self, i)
-    if not self.viewer then BuildBig(self) end
-    self.big = i
-    local v, it = self.viewer, LAYOUTS[i]
-    Show(v.area, it[1], BIG_W, BIG_H, 14)
-    v.name:SetText(it[2])
-    v.desc:SetText(it[4])
-    local free = C.FreeLayout(it[1])
-    v.move:SetText(free and "Everything can be moved" or "Your frame and your target's stay in place; the rest can be moved")
-    v.arrows:SetShown(free)
-    for n, d in ipairs(v.dots) do d:SetShown(n == i) end
-    v.use.label:SetText(C.Layout() == it[1] and "In use" or "Use this layout")
-    v:Show()
-end
+Kit.ShowScene, Kit.Rim, Kit.Gold, Kit.SkinCard, Kit.LayoutRows = Show, Rim, Gold, SkinCard, LayoutRows

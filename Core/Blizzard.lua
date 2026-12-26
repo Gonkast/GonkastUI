@@ -363,5 +363,10 @@ log:SetScript("OnEvent", function(_, event, addon, func)
             blocked[#blocked + 1] = key
         end
     end
-    if #blocked > 0 and ns.db then ns.db.global.blocked = blocked end
+    local g = ns.db and ns.db.global
+    if not g then return end
+    local read = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    blocked.version = blocked.version or read and read(Addon, "Version") or "?"
+    if #blocked > 0 then g.blocked = blocked
+    elseif g.blocked and g.blocked.version ~= blocked.version then g.blocked = nil end
 end)

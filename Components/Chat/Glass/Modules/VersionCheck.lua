@@ -62,7 +62,7 @@ local function OnMessage(prefix, message, _, sender)
   if Newer(version, Core.Version) then
     if not notified then
       notified = true
-      Utils.notify("there's a new version (" .. version .. "). Update it on CurseForge.")
+      Utils.notify("there's a new version (" .. version .. "). Update it.")
     end
   elseif Newer(Core.Version, version) and sender then
     local now = GetTime()

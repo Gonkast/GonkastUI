@@ -739,6 +739,8 @@ local function PlainText(self)
     Apply()
 end
 
+M.GiveBack = function() ReturnCVars() end
+
 M.OnEnable = function(self)
     if C.Layout() ~= "plates" then ReturnCVars() return PlainText(self) end
     if self.built then return end

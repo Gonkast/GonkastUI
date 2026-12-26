@@ -180,9 +180,39 @@ ns.OnInitialize = function(self)
     end
 end
 
+local function GiveBack(leaving)
+    for _, module in ipairs(ns.orderedModules or {}) do
+        local running = module.db and module:IsEnabled() or false
+        if module.db and module.GiveBack and running == leaving then
+            local ok, err = pcall(module.GiveBack, module, leaving)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+end
+
+local reloading = false
+local function Leaving()
+    if InCombatLockdown() or reloading and ns:IsAddOnEnabled(Addon) then return end
+    GiveBack(true)
+end
+
+local function Late(self)
+    self:UnregisterAllEvents()
+    GiveBack(false)
+end
+
 ns.OnEnable = function(self)
     for _, module in ipairs(self.orderedModules or {}) do
         if module.db then module:SetEnabledState((module:ShouldRun()) and true or false) end
+    end
+    if C_UI and C_UI.Reload then hooksecurefunc(C_UI, "Reload", function() reloading = true end) end
+    self.db.RegisterCallback(self, "OnDatabaseShutdown", Leaving)
+    if InCombatLockdown() then
+        local wait = CreateFrame("Frame")
+        wait:RegisterEvent("PLAYER_REGEN_ENABLED")
+        wait:SetScript("OnEvent", Late)
+    else
+        GiveBack(false)
     end
 end
 
@@ -207,7 +237,7 @@ end
 local PrintHelp = function(self)
     self:Print("Commands:")
     print("  /gui  (or /gui options) - open the options panel (layout, text, modules...)")
-    print("  /gui welcome - layouts, action bar, cast bar and features explained step by step")
+    print("  /gui welcome - choose the layout, the skin, the action bar and the extras in three steps")
     print("  /gui edit - Edit Mode: drag the pieces of the HUD, mouse wheel to resize | /gui edit reset")
     print("  /gui report - a text to copy when something does not work")
     print("  /gui status - state of each module")
@@ -216,7 +246,7 @@ local PrintHelp = function(self)
     print("  /gui micro  - list the micro menu buttons this client has")
     print("  /gui reset  - reset the current profile settings (needs /reload)")
     print("  /gui scale <60-120>  - size of the whole HUD, in %")
-    print("  /gui font  - text: /gui font <style|font|color|bigger|smaller|default|30-100>")
+    print("  /gui font  - text: /gui font <style|font|color|bigger|smaller|default|60-100>")
     print("  /gui cvars <text>  - list game CVars whose name contains <text> (default: friendly)")
     print("  /gui allies  - friendly nameplates: /gui allies name | bar (no argument toggles)")
     print("  /gui camera  - dynamic centered camera: /gui camera on | off (no argument toggles)")

@@ -4,50 +4,64 @@ local M = ns:GetModule("Options")
 local C, Kit = ns.Canvas, M.Kit
 local Text = Kit.Text
 local PX = Kit.MAP_W / Kit.SCREEN
-local SHADE = { 0.045, 0.035, 0.025 }
 
 M.INFO = {
-    ["Your casts and target's"] = { "cast", "Where you see a spell being cast.\n\n- Separate bar: its own bar, with icon, name and time.\n\n- Fill the health bar: fewer bars on screen." },
-    ["Face height"] = { "at:you", "Moves the face up or down inside your portrait and your target's. It changes at once on your screen." },
-    ["Face size"] = { "at:you", "Brings the face closer inside your portrait and your target's. It changes at once on your screen." },
+    ["Cast bars"] = { "cast", "Where you see a spell being cast. Separate bar: its own bar, with icon, name and time. Fill the health bar: fewer bars on screen." },
+    ["Face height"] = { "at:you", "Moves the face up or down inside your portrait and your target's." },
+    ["Face size"] = { "at:you", "Brings the face closer inside your portrait and your target's." },
     ["Target buffs"] = { "at:target" }, ["Target debuffs"] = { "at:target" },
-    ["Raid frames"] = { "raid", "Your raid, in groups of five.\n\n- Off: the game's own raid frames." },
-    ["Healers' mana"] = { "raid", "A thin mana bar inside the raid frames, only for the healers.\n\n- It follows the role: if someone changes, it changes.\n\n- It needs Raid frames." },
+    ["Raid frames"] = { "raid", "Your raid, in groups of five. Off: the game's own raid frames." },
+    ["Healers' mana"] = { "raid", "A thin mana bar inside the raid frames, only for the healers. It follows the role: if someone changes, it changes. It needs Raid frames." },
     ["Shields and incoming heals"] = { "at:you", "Shows on the health bars what a shield will absorb and what a heal will bring back." },
     ["Group alerts"] = { "icon:ready", "Ready checks, invitations and summons, with our art." },
     ["Arena frames"] = { "icon:combat" },
-    ["Nameplate settings"] = { "plate", "Sets the game's own nameplate options as we suggest: everyone's nameplates, stacked, and no names twice.\n\n- Off: yours come back." },
+    ["Suggested game settings"] = { "plate", "Sets the game's own nameplate options as we suggest: everyone's nameplates, stacked, and no names twice. Off: yours come back." },
     ["Stack enemy nameplates"] = { "stack", "Moves them apart so they don't overlap." },
     ["Space between them"] = { "stack", "How far apart they stay when there are many together." },
-    ["Our damage numbers"] = { "numbers", "The numbers that jump out of your enemies.\n\n- Off: the game's own." },
-    ["Damage number size"] = { "numbers", "From 70% to 200%. The picture changes with it." },
+    ["Our damage numbers"] = { "numbers", "The numbers that jump out of your enemies. Off: the game's own." },
+    ["Number size"] = { "numbers", "From 70% to 200%. The picture changes with it." },
     ["Smaller experience text"] = { "icon:upgrade", "The experience and honor that float up when you win them." },
-    ["Icon size"] = { "plate", "How big the icons over your enemies are, from 70% to 160%.\n\n- The picture changes with it.\n\n- In the Nameplates layout, yours and your target's have their own size." },
-    ["Your icon size"] = { "at:you", "Your buffs and debuffs, by your frame.\n\n- It changes at once on your screen." },
-    ["Your target's icon size"] = { "at:target", "Over its bar.\n\n- It changes at once on your screen." },
+    ["Icon size"] = { "plate", "How big the icons over your enemies are, from 70% to 160%. In the Nameplates layout, yours and your target's have their own size." },
+    ["Your icon size"] = { "at:you", "Your buffs and debuffs, by your frame." },
+    ["Target's icon size"] = { "at:target", "Over its bar." },
     ["Enemy cast bars"] = { "plate", "What your enemies are casting, under their bar." },
     ["Threat warning"] = { "plate", "The enemy's name warns you in red when it goes for you, or when you lose it as a tank." },
-    ["Boss timers"] = { "timers", "A line with what the boss does next. Each ability comes down as its time gets closer.\n\n- Off: the game's own." },
-    ["Damage meter"] = { "meter", "The damage and healing of your group.\n\n- It needs the game's own damage meter turned on.\n\n- Off: the game's look." },
+    ["Boss timers"] = { "timers", "A line with what the boss does next. Each ability comes down as its time gets closer. Off: the game's own." },
+    ["Damage meter"] = { "meter", "The damage and healing of your group. It needs the game's own damage meter turned on. Off: the game's look." },
     ["Smaller warnings"] = { "icon:dead", "The game's warnings, at 80% of their size: errors, raid warnings and what bosses say." },
     ["Breath and fatigue"] = { "icon:resting" }, ["Controller notice"] = { "icon:controller" },
-    ["Menu buttons"] = { "at:Minimap" }, ["House layout"] = { "icon:housing" },
-    ["Bags"] = { "icon:bags" }, ["Bank"] = { "icon:bank" }, ["Merchants"] = { "icon:merchant" }, ["Mail"] = { "icon:mailbox" },
+    ["Menu buttons"] = { "rest:micro" }, ["House layout"] = { "icon:housing" },
+    ["Bags"] = { "rest:bags" }, ["Bank"] = { "icon:bank" }, ["Merchants"] = { "icon:merchant" }, ["Mail"] = { "icon:mailbox" },
     ["World map"] = { "icon:questlog" }, ["Game menu"] = { "icon:menu" }, ["Tooltips"] = { "icon:tracking" },
-    ["Honeycomb"] = { "at:Action bars", "Your buttons as a honeycomb by your character.\n\n- Only in the Nameplates layout, without Stacked." },
+    ["Honeycomb"] = { "at:Action bars", "Your buttons as a honeycomb by your character. Only in the Nameplates layout, without Stacked." },
     ["Use a controller"] = { "icon:controller" }, ["Mouse buttons 4 and 5"] = { "bars:dynamic" },
     ["Conversation camera"] = { "icon:letter" },
-    ["Explorer Mode"] = { "icon:eye", "Hides what you choose while you travel. It comes back in combat, with a target and with whatever you pick in What brings it back." },
+    ["Explorer Mode"] = { "hides", "Hides what you choose while you travel. It comes back in combat, with a target and with whatever you pick in What brings it back." },
     ["part:UnitFrames"] = { "at:you" }, ["part:Auras"] = { "at:Buffs" }, ["part:CastBar"] = { "cast" }, ["part:NamePlates"] = { "plate" },
-    ["part:ActionBars"] = { "at:Action bars" }, ["part:Radial"] = { "icon:favorites" }, ["part:Minimap"] = { "at:Minimap" },
-    ["part:StatusBars"] = { "icon:upgrade" }, ["part:MicroMenu"] = { "at:Minimap" }, ["part:Housing"] = { "icon:housing" },
+    ["part:ActionBars"] = { "at:Action bars" }, ["part:Radial"] = { "rest:radial" }, ["part:Minimap"] = { "at:Minimap" },
+    ["part:StatusBars"] = { "icon:upgrade" }, ["part:MicroMenu"] = { "rest:micro" }, ["part:Housing"] = { "icon:housing" },
     ["part:Tracker"] = { "at:Quests" }, ["part:WorldMap"] = { "icon:questlog" }, ["part:GameMenu"] = { "icon:menu" },
-    ["part:Bags"] = { "icon:bags" }, ["part:Bank"] = { "icon:bank" }, ["part:Merchant"] = { "icon:merchant" }, ["part:Mail"] = { "icon:mailbox" },
+    ["part:Bags"] = { "rest:bags" }, ["part:Bank"] = { "icon:bank" }, ["part:Merchant"] = { "icon:merchant" }, ["part:Mail"] = { "icon:mailbox" },
     ["part:Character"] = { "icon:equipment" }, ["part:Loot"] = { "icon:money" }, ["part:Dialogue"] = { "icon:letter" }, ["part:Chat"] = { "at:Chat" },
     ["part:Tooltip"] = { "icon:tracking" }, ["part:GroupAlerts"] = { "icon:ready" }, ["part:MirrorTimers"] = { "icon:resting" }, ["part:PadAlert"] = { "icon:controller" },
+    ["HUD scale"] = { "layout", "The size of the whole interface. It changes at once on your screen." },
+    ["Shadows"] = { "at:you", "How dark the shadows under every piece are. 0% leaves none." },
+    ["Shadow size"] = { "at:you", "How far the shadow spreads around each piece." },
+    ["Inner shadows"] = { "at:you", "The depth inside bars and icons, under their frame." },
+    ["Combat animations"] = { "at:Action bars", "Bars slide when you lose health, and an ability shines when it is ready." },
+    ["Default look"] = { "at:you", "Puts the shadows and the text back as they came. It asks first." },
+    ["Font"] = { "words", "The letters of the whole interface. All of them know every alphabet the game uses." },
+    ["Text style"] = { "words", "The edge around the letters, so you can read them over anything." },
+    ["Text color"] = { "words", "The color of names, titles and notes." },
+    ["Text size"] = { "words", "Makes all the text bigger or smaller, a point at a time." },
+    ["Text opacity"] = { "words", "How solid the text looks." },
+    ["Clock"] = { "at:Minimap" }, ["Bag buttons and gold"] = { "rest:micro" }, ["Experience"] = { "icon:upgrade" },
+    ["How much stays"] = { "hides", "0% leaves nothing. Higher, and a shade of each part is always there." },
+    ["Its key"] = { "rest:radial" },
 }
 
-local W, H = 250, 216
+local W, H = Kit.STAGE.w, Kit.STAGE.h
+local SMALL_W, SMALL_H = 250, 216
 
 local function Profile(name)
     local m = ns:GetModule(name, true)
@@ -86,7 +100,7 @@ end
 
 local function Icon(area, name)
     local t = area:CreateTexture(nil, "ARTWORK")
-    t:SetSize(118, 118)
+    t:SetSize(150, 150)
     t:SetPoint("CENTER")
     C.SetIcon(t, ns.Icons[name] or ns.Icons.unknown)
     C.IconShadow(area, t, "BORDER")
@@ -95,19 +109,35 @@ end
 local WHERE = {
     you = { "Your frame", "You and your target" }, target = { "Your target", "You and your target" },
 }
-local function Zoom(area, label, bars)
+local function Backed(area)
     local map = CreateFrame("Frame", nil, area)
     map:SetSize(Kit.MAP_W, Kit.MAP_H)
     local bg = map:CreateTexture(nil, "BACKGROUND", nil, -7)
     bg:SetAllPoints(map)
     bg:SetTexture(ns.API.GetMedia("FX\\options_map"))
-    local zones, pick = Kit.DrawMap(map, C.Layout(), C.BarFor(C.Layout(), bars or C.BarMode()))
-    for _, want in ipairs(WHERE[label] or { label }) do
-        for _, z in ipairs(zones) do if z[3] == want then pick = pick or z end end
+    return map
+end
+
+local function Zoom(area, label, bars, rest)
+    local map, pick, zones = Backed(area), nil, nil
+    if rest then
+        local parts, marks = {}, {}
+        Kit.DrawMap(map, C.Layout(), C.BarFor(C.Layout(), C.BarMode()))
+        local over = CreateFrame("Frame", nil, map)
+        over:SetAllPoints(map)
+        over:SetFrameLevel(map:GetFrameLevel() + 12)
+        Kit.DrawRest(over, C.Layout(), parts, marks)
+        for name, part in pairs(parts) do part:SetShown(name == rest) end
+        for _, m in ipairs(marks) do if m[1] == rest then pick = { nil, nil, nil, m[3], m[4], m[5], m[6] } end end
+    else
+        zones = Kit.DrawMap(map, C.Layout(), C.BarFor(C.Layout(), bars or C.BarMode()))
+        for _, want in ipairs(WHERE[label] or { label }) do
+            for _, z in ipairs(zones) do if z[3] == want then pick = pick or z end end
+        end
     end
     pick = pick or { nil, nil, nil, 0, 0, Kit.SCREEN, Kit.MAP_H / PX }
     local s = math.min(W / (pick[6] * PX * 1.2), H / (pick[7] * PX * 1.2), 4)
-    s = math.max(s, H / Kit.MAP_H)
+    s = math.max(s, H / Kit.MAP_H, W / Kit.MAP_W)
     local x = math.max(W / 2 / s, math.min(Kit.MAP_W - W / 2 / s, (pick[4] + pick[6] / 2) * PX))
     local y = math.max(H / 2 / s, math.min(Kit.MAP_H - H / 2 / s, (pick[5] + pick[7] / 2) * PX))
     map:SetScale(s)
@@ -171,7 +201,7 @@ local function Stack(area)
         f:SetFrameLevel(area:GetFrameLevel() + i * 4)
         Bar(Stage(f, 0, 0, 1.2), "nameplate-health", 1.1 - i * 0.25, RED)
         local name = Text(f, 12)
-        name:SetPoint("BOTTOM", f, "TOP", 0, -5)
+        name:SetPoint("BOTTOM", f, "TOP", 0, 1)
         name:SetText(({ "Defias Bandit", "Defias Pillager", "Defias Trapper" })[i])
         plates[i] = f
     end
@@ -291,7 +321,7 @@ local function Meter(area)
         for n = 1, 2 do
             local bar = area:CreateTexture(nil, "ARTWORK", nil, n)
             bar:SetTexture(C.SkinFile("options\\slider_fill.tga"))
-            bar:SetSize((W - 48) * (n == 1 and 1 or it[3]), 6)
+            bar:SetSize((SMALL_W - 48) * (n == 1 and 1 or it[3]), 6)
             bar:SetPoint("TOPLEFT", area, "TOPLEFT", 24, -(y + 17))
             local k = n == 1 and 0.2 or 1
             bar:SetVertexColor(it[4] * k, it[5] * k, it[6] * k)
@@ -348,44 +378,74 @@ local function Cast(area)
     end
 end
 
-local DRAW = { plate = Plate, stack = Stack, ally = Ally, raid = Raid, numbers = Numbers, meter = Meter, timers = Timers, cast = Cast }
+local function Words(area)
+    local list = {}
+    for i, it in ipairs({ { "Thalindra", 26, "title" }, { "The Night Watch", 15, "sub" }, { "12.4K / 14.1K", 20, "text" }, { "Defias Bandit is casting Fireball.", 16, "text" },
+        { "You receive 42 gold, 15 silver.", 14, "muted" } }) do
+        local fs = Text(area, it[2], it[3])
+        fs:SetPoint("CENTER", area, "TOP", 0, -({ 44, 72, 108, 146, 176 })[i])
+        fs:SetText(it[1])
+        list[i] = fs
+    end
+end
+
+local HIDES = {
+    ["Action bars"] = "bars", ["Your frame"] = "player", ["You and your target"] = "player", ["Buffs"] = "buffs",
+    ["Quests"] = "tracker", ["Chat"] = "chat", ["Minimap"] = "minimap",
+}
+local function Hides(area)
+    local map, boxes = Backed(area), {}
+    map:SetScale(W / Kit.MAP_W)
+    map:SetPoint("TOPLEFT", area, "TOPLEFT", 0, 0)
+    local zones = Kit.DrawMap(map, C.Layout(), C.BarFor(C.Layout(), C.BarMode()))
+    for _, z in ipairs(zones) do
+        local part = HIDES[z[3]]
+        if part then
+            local f = CreateFrame("Frame", nil, map)
+            f:SetFrameLevel(map:GetFrameLevel() + 20)
+            local x, y = math.max(z[4], 6), math.max(z[5], 6)
+            f:SetPoint("TOPLEFT", map, "TOPLEFT", x * PX, -y * PX)
+            f:SetSize(math.min(z[6], Kit.SCREEN - 6 - x) * PX, math.min(z[7], Kit.MAP_H / PX - 6 - y) * PX)
+            local fill = f:CreateTexture(nil, "BACKGROUND")
+            fill:SetAllPoints(f)
+            fill:SetColorTexture(1, 0.78, 0.35, 0.14)
+            Kit.Gold(f):Show()
+            boxes[#boxes + 1] = { part, f }
+        end
+    end
+    return function()
+        local p, fader = Profile("Fader"), ns:GetModule("Fader", true)
+        local on = fader and fader:IsExplorer()
+        for _, b in ipairs(boxes) do b[2]:SetShown(on and (p.parts or {})[b[1]] ~= false and true or false) end
+    end
+end
+
+local DRAW = { plate = Plate, stack = Stack, ally = Ally, raid = Raid, numbers = Numbers, meter = Meter, timers = Timers, cast = Cast, words = Words }
 
 M.BuildPicture = function(self, parent, w, h)
-    W, H = w, h
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
-    f:SetSize(w, h)
+    local box = CreateFrame("Frame", nil, parent)
+    box:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+    box:SetSize(w, h)
+    Kit.Rim(box, 28)
+    local f = CreateFrame("Frame", nil, box)
+    f:SetAllPoints(box)
     f:SetClipsChildren(true)
     local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
     bg:SetAllPoints(f)
     bg:SetTexture(ns.API.GetMedia("FX\\options_map"))
-    bg:SetTexCoord(0.42, 0.72, 0.08, 0.08 + 0.3 * 2 * h / w)
+    bg:SetTexCoord(0.36, 0.78, 0.1, 0.1 + 0.42 * 2 * h / w)
     local dim = f:CreateTexture(nil, "BACKGROUND", nil, -6)
     dim:SetAllPoints(f)
-    dim:SetColorTexture(0, 0, 0, 0.25)
-    local soft = CreateFrame("Frame", nil, f)
-    soft:SetAllPoints(f)
-    soft:SetFrameLevel(f:GetFrameLevel() + 60)
-    local solid, clear = CreateColor(SHADE[1], SHADE[2], SHADE[3], 1), CreateColor(SHADE[1], SHADE[2], SHADE[3], 0)
-    for _, e in ipairs({
-        { "TOPLEFT", "BOTTOMLEFT", "HORIZONTAL", solid, clear }, { "TOPRIGHT", "BOTTOMRIGHT", "HORIZONTAL", clear, solid },
-        { "BOTTOMLEFT", "BOTTOMRIGHT", "VERTICAL", solid, clear }, { "TOPLEFT", "TOPRIGHT", "VERTICAL", clear, solid },
-    }) do
-        local t = soft:CreateTexture(nil, "OVERLAY")
-        t:SetPoint(e[1]); t:SetPoint(e[2])
-        if e[3] == "HORIZONTAL" then t:SetWidth(18) else t:SetHeight(18) end
-        t:SetColorTexture(1, 1, 1, 1)
-        t:SetGradient(e[3], e[4], e[5])
-    end
+    dim:SetColorTexture(0, 0, 0, 0.35)
     self.picture, self.pictures = f, {}
 end
 
 M.Picture = function(self)
     local f, kind = self.picture, self.kind
-    if not (f and kind and f:GetParent():IsShown()) then return end
+    if not (f and kind and self.view:IsShown()) then return end
     local what, arg = kind:match("^(%w+):(.+)$")
     local key = kind
-    if what == "at" or what == "bars" then
+    if what == "at" or what == "bars" or what == "rest" or kind == "hides" then
         local comb = Profile("ActionBars").comb ~= false
         key = kind .. ":" .. C.Layout() .. ":" .. C.BarMode() .. (comb and ":comb" or "")
     end
@@ -399,8 +459,20 @@ M.Picture = function(self)
             Zoom(p, arg)
         elseif what == "bars" then
             Zoom(p, "Action bars", arg)
+        elseif what == "rest" then
+            Zoom(p, nil, nil, arg)
+        elseif what == "layout" or kind == "layout" then
+            p.Update = function() Kit.ShowScene(p, arg or C.Layout(), W, H, 13) end
+        elseif what == "skin" then
+            Kit.SkinCard(p, arg, 500):SetPoint("CENTER")
+        elseif kind == "hides" then
+            p.Update = Hides(p)
         elseif DRAW[kind] then
-            p.Update = DRAW[kind](p)
+            local small = CreateFrame("Frame", nil, p)
+            small:SetSize(SMALL_W, SMALL_H)
+            small:SetScale(H / SMALL_H)
+            small:SetPoint("CENTER")
+            p.Update = DRAW[kind](small)
         end
         self.pictures[key] = p
     end

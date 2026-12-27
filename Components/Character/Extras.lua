@@ -209,7 +209,7 @@ X.SetsMenu = function(owner, native)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return native() end
     GameTooltip:Hide()
     local sets, titles = Sets(), Titles()
-    MenuUtil.CreateContextMenu(owner, function(_, root)
+    ns.Pad.Menu(owner, function(_, root)
         root:CreateTitle("Equipment sets")
         for _, e in ipairs(sets) do
             local text = ("|T%s:16:16:0:0:64:64:5:59:5:59|t %s"):format(e.icon or 134400, e.name)
@@ -252,7 +252,7 @@ X.Bind = function(view, kit, Drag, flat)
         local list = Titles()
         if #list == 0 or not (MenuUtil and MenuUtil.CreateContextMenu) then return end
         GameTooltip:Hide()
-        MenuUtil.CreateContextMenu(self, function(_, root)
+        ns.Pad.Menu(self, function(_, root)
             root:CreateTitle("Title")
             AddTitles(root, list)
         end)

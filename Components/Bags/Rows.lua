@@ -137,8 +137,7 @@ local function StarEnter(star)
     GameTooltip:Show()
 end
 
-local function StarClick(star)
-    local it = star:GetParent().item
+local function Favor(it)
     if not (it and it.id) then return end
     local on = not IsFavorite(it.id)
     M.db.profile.favorites[it.id] = on or nil
@@ -149,6 +148,87 @@ local function StarClick(star)
     B.Refresh(true)
     if M.OnFavorite then M.OnFavorite() end
 end
+
+local function StarClick(star) Favor(star:GetParent().item) end
+
+local RARE, HEIRLOOM = 3, 7
+
+local function There(at)
+    local ci = Call(C_Container.GetContainerItemInfo, at.bag, at.slot)
+    return ci and ci.itemID == at.id and not ci.isLocked and ci or nil
+end
+
+local function Largest(it)
+    local best, most = nil, 1
+    for _, w in ipairs(it.where) do
+        local at = { bag = w[1], slot = w[2], id = it.id }
+        local ci = There(at)
+        if ci and (ci.stackCount or 1) > most then best, most = at, ci.stackCount end
+    end
+    return best, most
+end
+
+local function Room()
+    for _, bag in ipairs(BagList()) do
+        local free, family = Call(C_Container.GetContainerNumFreeSlots, bag)
+        if bag ~= KEYS and (free or 0) > 0 and (family or 0) == 0 then return true end
+    end
+    return false
+end
+
+local function Split(btn, at, most)
+    if not Room() then return Kit.Say("Your bags are full.") end
+    Pad.Amount(btn, "Split stack", 1, most - 1, 1, "Split", function(n)
+        local ci = There(at)
+        if not ci or n < 1 or n >= (ci.stackCount or 1) or CursorHasItem() then return end
+        C_Container.SplitContainerItem(at.bag, at.slot, n)
+        if CursorHasItem() then B.DropItem() else C_Timer.After(0.1, B.DropItem) end
+    end)
+end
+
+local function Destroy(btn, at)
+    local ci = There(at)
+    if not ci or CursorHasItem() then return end
+    local n, yes = ci.stackCount or 1, DELETE or "Delete"
+    local what = (ci.hyperlink or "this") .. (n > 1 and " x" .. n or "")
+    local quest = Call(C_Container.GetContainerItemQuestInfo, at.bag, at.slot)
+    local function Go()
+        local now = There(at)
+        if not now or (now.stackCount or 1) ~= n or CursorHasItem() then return end
+        C_Container.PickupContainerItem(at.bag, at.slot)
+        local kind, id = GetCursorInfo()
+        if kind == "item" and id == at.id then DeleteCursorItem() else ClearCursor() end
+    end
+    local function Sure() Pad.Ask(btn, "It is a valuable item. Really destroy " .. what .. "?", yes, Go, true) end
+    Pad.Ask(btn, "Destroy " .. what .. "? You can't get it back." .. (quest and quest.isQuestItem and " It is a quest item." or ""),
+        yes, (ci.quality or 1) >= RARE and ci.quality ~= HEIRLOOM and Sure or Go, true)
+end
+
+local function ItemMenu(btn)
+    local it = btn.row.item
+    local at = { bag = it.bag, slot = it.slot, id = it.id }
+    local ci = There(at)
+    if not ci then return end
+    local big, most = Largest(it)
+    GameTooltip:Hide()
+    Pad.Menu(btn, function(_, root)
+        local function Add(text, fn, ...)
+            local a, b, c = ...
+            root:CreateButton(text, function() fn(a, b, c) end)
+        end
+        root:CreateTitle(it.name)
+        if big then Add("Split stack", Split, btn, big, most) end
+        Add(it.fav and "Remove from favorites" or "Add to favorites", Favor, it)
+        if it.link then Add("Link in chat", Pad.ToChat, it.link) end
+        Add("Destroy" .. ((ci.stackCount or 1) > 1 and " x" .. ci.stackCount or ""), Destroy, btn, at)
+    end)
+end
+
+local ITEM_KEYS = { PAD4 = { says = "Options", run = ItemMenu, when = function(btn)
+    local row = btn.row
+    local it = row and not row.win and row.item
+    return it and it.bag and it.bag ~= KEYS and not GetCursorInfo() and true or false
+end } }
 
 local function Guard(row)
     local it, b = row.item, row.button
@@ -235,6 +315,7 @@ local function MakeButton(holder, name, slot)
     b:SetScript("OnMouseWheel", Scroll)
     b:HookScript("OnMouseUp", GuardNotice)
     b.padUse = GuardUse
+    b.padKeys = ITEM_KEYS
     return b
 end
 

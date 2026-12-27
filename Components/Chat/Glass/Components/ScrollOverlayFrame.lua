@@ -84,8 +84,8 @@ function ScrollOverlayFrame:PlaceBelow()
   local editBox = _G.ChatFrame1EditBox
   local parent = self:GetParent()
   local detached = parent and parent.state and parent.state.detached
-  if editBox and not detached and editBox:IsShown()
-    and Core.db.profile.editBoxAnchor.position ~= "ABOVE" then
+  local place = Core.db.profile.editBoxAnchor
+  if editBox and place and not detached and editBox:IsShown() and place.position ~= "ABOVE" then
     anchor = editBox
   end
   local gap = 2

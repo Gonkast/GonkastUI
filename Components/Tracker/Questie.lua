@@ -105,7 +105,26 @@ Q.Spot = function(id)
     return map, x, y, name
 end
 
-Q.Menu = function(id)
+local function Real(v)
+    if type(v) == "function" then return v() end
+    return v
+end
+
+local function Fill(root, list)
+    for _, entry in ipairs(list) do
+        if entry.isTitle then
+            root:CreateTitle(entry.text)
+        elseif entry.text and not Real(entry.disabled) then
+            local text = entry.icon and "|T" .. entry.icon .. ":16|t " .. entry.text or entry.text
+            local function Go() if entry.func then entry.func("LeftButton") end end
+            if entry.menuList then Fill(root:CreateButton(text), entry.menuList)
+            elseif entry.checked ~= nil then root:CreateCheckbox(text, function() return Real(entry.checked) end, Go)
+            else root:CreateButton(text, Go) end
+        end
+    end
+end
+
+Q.Menu = function(id, beside)
     if not Q.On() then return false end
     local quest, menus = Quest(id), Mod("TrackerMenu")
     local list = quest and Run(menus.GetMenuForQuest, menus, quest)
@@ -121,7 +140,11 @@ Q.Menu = function(id)
     for _, entry in ipairs(list) do
         if not drop[entry.text] then kept[#kept + 1] = entry end
     end
-    return (pcall(show, kept))
+    if beside and ns.Pad and ns.Pad.Native() then
+        ns.Pad.Menu(beside, function(_, root) Fill(root, kept) end)
+        return true
+    end
+    return (pcall(show, kept, beside))
 end
 
 Q.Conceal = function()

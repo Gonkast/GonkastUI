@@ -4,13 +4,14 @@ local Pad = ns.Pad
 if not (Pad and _G.C_GamePad and SetOverrideBindingClick) then return end
 
 local KEY = "GonkastUIPadKey"
-local TICK, HOLD, AGAIN, GLIDE = 0.1, 0.35, 0.09, 22
+local TICK, HOLD, AGAIN, GLIDE, QUICK = 0.1, 0.35, 0.09, 22, 10
 local LOOKS = 5
 local STICK, SCROLL = 0.3, 14
 local POINTER, POINTER_SIZE, REACH = "gamepad-largecursor-white", 26, 8
 local STEPS = { Up = { 0, 1 }, Down = { 0, -1 }, Left = { -1, 0 }, Right = { 1, 0 } }
 local KEYS = { PADDUP = "Up", PADDDOWN = "Down", PADDLEFT = "Left", PADDRIGHT = "Right",
                PAD2 = "Back", PADLTRIGGER = "Before", PADRTRIGGER = "After" }
+local ASKS = { Select = "PAD1", Use = "PAD3", More = "PAD4" }
 local KINDS = { Button = true, CheckButton = true, Slider = true, EditBox = true, ItemButton = true }
 
 local cursor = CreateFrame("Frame", "GonkastUIPadCursor", UIParent)
@@ -81,8 +82,9 @@ local function Cover(f)
 end
 
 local function Nodes(windows)
-    local out = {}
-    for _, w in ipairs(windows) do
+    local out, top = {}, nil
+    for _, w in ipairs(windows) do if w.padTop and w:IsShown() then top = w end end
+    for _, w in ipairs(top and { top } or windows) do
         local from = #out
         Gather(w, out)
         for _, extra in ipairs(Pad.windows) do
@@ -95,7 +97,7 @@ local function Nodes(windows)
     end
     if not out.modal then return out end
     local only = Gather(out.modal, {})
-    for _, e in ipairs(only) do e.win = win end
+    for _, e in ipairs(only) do e.win = top or win end
     return only, out.modal
 end
 
@@ -118,6 +120,11 @@ local function Hover(f, on)
     if twin then Script(twin, on and "OnEnter" or "OnLeave") end
     local b = twin or f
     if b.LockHighlight then if on then b:LockHighlight() else b:UnlockHighlight() end end
+end
+
+local function Own(f, k)
+    local own = f and f.padKeys and f.padKeys[k]
+    return own and (not own.when or own.when(f)) and own or nil
 end
 
 local function Focus(e)
@@ -190,7 +197,17 @@ local function Step(way)
     local dx, dy = STEPS[way][1], STEPS[way][2]
     if grabbed then return grabbed.padGrab(dx, dy) end
     if dx ~= 0 and node.f:GetObjectType() == "Slider" then
-        node.f:SetValue(node.f:GetValue() + dx * node.f:GetValueStep())
+        local s, step = node.f, node.f:GetValueStep()
+        if s.padFast and held then
+            local low, high = s:GetMinMaxValues()
+            for _ = 1, math.floor((held.n or 0) / QUICK) do if step * 10 <= (high - low) / 3 then step = step * 10 end end
+        end
+        s:SetValue(s:GetValue() + dx * step)
+        return
+    end
+    if dy ~= 0 and win and win.padStep and win.padStep(node.f, dy) then
+        Hover(node.f, false)
+        Hover(node.f, true)
         return
     end
     local list = Nodes(shown)
@@ -199,7 +216,7 @@ local function Step(way)
 end
 
 local function Jump(by)
-    if #shown < 2 then return end
+    if #shown < 2 or win and win.padTop and win:IsShown() then return end
     local order = {}
     for _, w in ipairs(shown) do order[#order + 1] = w end
     table.sort(order, function(a, b) return (Spot(a) or 0) < (Spot(b) or 0) end)
@@ -226,7 +243,7 @@ local function Back()
     if grabbed then grabbed = nil return end
     if node and node.f:GetObjectType() == "EditBox" and node.f:HasFocus() then return node.f:ClearFocus() end
     local _, modal = Nodes(shown)
-    if modal then return modal:Hide() end
+    if modal then return (modal.padBack or modal.Hide)(modal) end
     local w = win and win:IsVisible() and win or shown[#shown]
     if not w then return end
     if w.padClose then w.padClose() else w:Hide() end
@@ -252,8 +269,10 @@ key:SetScript("OnClick", function(_, what, down)
         if down then Step(what) end
     elseif down then
         return
-    elseif what == "Select" or what == "Use" then
-        if node then Press(node.f, what == "Select" and "LeftButton" or "RightButton") end
+    elseif ASKS[what] then
+        local own = node and Own(node.f, ASKS[what])
+        if own then own.run(node.f)
+        elseif node and what ~= "More" then Press(node.f, what == "Select" and "LeftButton" or "RightButton") end
     elseif what == "Back" then Back()
     elseif what == "Before" then Jump(-1)
     elseif what == "After" then Jump(1)
@@ -271,6 +290,12 @@ local function Named(f, button)
     return name and _G[name] == f and name or nil
 end
 
+local function Straight(f, k, button)
+    local own = Own(f, k)
+    if own then return own.click and own.click(f) end
+    return Named(f, button)
+end
+
 local SHUT = "InputFunctionBindingButton_PAD2"
 local CIRCLE_KEYS = { PADDLEFT = { SHUT, "LeftButton" }, PADDRIGHT = { SHUT, "LeftButton" } }
 local WHEEL_KEYS = {
@@ -282,9 +307,11 @@ local function Wants(on, mine)
     local out = {}
     if on then
         for k, what in pairs(KEYS) do out[k] = { KEY, what } end
-        local a, x = Named(node and node.f, "LeftButton"), Named(node and node.f, "RightButton")
+        local f = node and node.f
+        local a, x = Straight(f, "PAD1", "LeftButton"), Straight(f, "PAD3", "RightButton")
         out.PAD1 = a and { a, "LeftButton" } or { KEY, "Select" }
-        out.PAD3 = x and { x, "RightButton" } or { KEY, "Use" }
+        out.PAD3 = x and { x, Own(f, "PAD3") and "LeftButton" or "RightButton" } or { KEY, "Use" }
+        out.PAD4 = { KEY, "More" }
     end
     if mine then out.PADBACK = { KEY, "Away" } end
     return out
@@ -324,6 +351,209 @@ local function Theirs()
     return false
 end
 
+local LINE, EDGE, SIDE, LEAST, MOST, MANY = 28, 6, 12, 170, 300, 14
+local board, box, Open
+
+local function Lines()
+    local d = {}
+    local function Add(kind, text, run, on)
+        local e = Lines()
+        e.kind, e.text, e.run, e.on = kind, text, run, on
+        d[#d + 1] = e
+        return e
+    end
+    d.CreateTitle = function(_, text) return Add("title", text) end
+    d.CreateButton = function(_, text, run) return Add("button", text, run) end
+    d.CreateCheckbox = function(_, text, on, run) return Add("button", text, run, on) end
+    d.CreateRadio = function(_, text, on, set, id)
+        return Add("button", text, function() set(id) end, function() return on(id) end)
+    end
+    d.CreateDivider = function() end
+    d.CreateCount = function(_, count) return Add("count", count) end
+    return d
+end
+
+local function Fit(root)
+    if #root <= MANY then return end
+    local rest = Lines()
+    rest.kind, rest.text = "button", "More"
+    for i = MANY, #root do
+        rest[#rest + 1] = root[i]
+        root[i] = nil
+    end
+    root[MANY] = rest
+end
+
+local function Choose(e)
+    if #e > 0 then
+        e.up = box.now
+        return Open(e, box.owner)
+    end
+    box:Hide()
+    if e.run then e.run(box.count) end
+end
+
+local function Label(parent)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    ns.Canvas.StyleText(fs, 14)
+    return fs
+end
+
+local function Slide()
+    local s = CreateFrame("Slider", nil, box)
+    s:SetOrientation("HORIZONTAL")
+    s:SetObeyStepOnDrag(true)
+    s:SetHeight(LINE)
+    local thumb = s:CreateTexture(nil, "ARTWORK")
+    thumb:SetColorTexture(1, 0.78, 0.31, 0.5)
+    thumb:SetSize(4, LINE - 6)
+    s:SetThumbTexture(thumb)
+    s.text = Label(s)
+    s.text:SetPoint("CENTER")
+    ns.Canvas.Paint(s.text, "title")
+    s.Say = function(_, v)
+        local step = s:GetValueStep()
+        box.count = math.floor(v / step + 0.5) * step
+        s.text:SetText((Pad.Icon("PADDLEFT") or "<") .. "   " .. box.count .. "   " .. (Pad.Icon("PADDRIGHT") or ">"))
+    end
+    s:SetScript("OnValueChanged", s.Say)
+    s.padFast = true
+    s.padKeys = { PAD1 = { says = function() return box.yes.text end, run = function() Choose(box.yes) end } }
+    return s
+end
+
+local function Build()
+    board = CreateFrame("Button", "GonkastUIPadList", UIParent)
+    board:Hide()
+    board:SetAllPoints(UIParent)
+    board:SetFrameStrata("FULLSCREEN_DIALOG")
+    board:RegisterForClicks("AnyUp")
+    box = CreateFrame("Frame", nil, board, "BackdropTemplate")
+    box:SetBackdrop({
+        bgFile = ns.Canvas.SkinTga("inset_bg"), edgeFile = ns.Canvas.SkinTga("inset_border"),
+        tile = true, tileSize = 128, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    local bg = box:CreateTexture(nil, "BACKGROUND", nil, -8)
+    bg:SetPoint("TOPLEFT", box, "TOPLEFT", 3, -3)
+    bg:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -3, 3)
+    bg:SetColorTexture(0.05, 0.04, 0.03, 0.96)
+    box:EnableMouse(true)
+    box:SetClampedToScreen(true)
+    box.padModal, box.rows = true, {}
+    box.padBack = function()
+        if box.now.up then Open(box.now.up, box.owner) else box:Hide() end
+    end
+    board:SetScript("OnClick", function() box:Hide() end)
+    board:SetScript("OnHide", function() box:Hide() end)
+    box:SetScript("OnHide", function()
+        board:Hide()
+        if box.owner then Pad.Go(box.owner) end
+    end)
+    board.padTop = true
+    ns.EscClose(board)
+    Pad.Window(board, true)
+end
+
+local function Row(i)
+    local r = box.rows[i]
+    if r then return r end
+    r = CreateFrame("Button", nil, box)
+    r.text = Label(r)
+    r.text:SetPoint("LEFT", r, "LEFT", SIDE, 0)
+    r.text:SetJustifyH("LEFT")
+    local hl = r:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(r)
+    hl:SetColorTexture(1, 0.9, 0.7, 0.10)
+    r:SetScript("OnClick", function() Choose(r.entry) end)
+    box.rows[i] = r
+    return r
+end
+
+Open = function(root, owner)
+    if not board then Build() end
+    Fit(root)
+    box.owner, box.now, box.count, box.yes = owner, root, nil, root[#root]
+    local wide, high, n = LEAST, EDGE, 0
+    for i, e in ipairs(root) do
+        if e.kind ~= "count" then
+            local r = Row(i)
+            r.entry = e
+            r.text:SetWidth(0)
+            r.text:SetText((e.text or "") .. (#e > 0 and "  >" or ""))
+            wide = math.max(wide, math.min(MOST, math.ceil(r.text:GetStringWidth() or 0) + 1))
+        end
+    end
+    if box.slide then box.slide:Hide() end
+    for i, e in ipairs(root) do
+        local r = box.rows[i]
+        if e.kind == "count" then
+            if r then r:Hide() end
+            box.slide = box.slide or Slide()
+            r = box.slide
+            r:SetValueStep(e.text.step)
+            r:SetMinMaxValues(e.text.low, e.text.high)
+            r:SetValue(e.text.low)
+            r:Say(e.text.low)
+        else
+            local title = e.kind == "title"
+            r:EnableMouse(not title)
+            ns.Canvas.Paint(r.text, (title or e.on and e.on()) and "title" or "text")
+            r.text:SetWidth(wide)
+            r:SetHeight(math.max(LINE, math.ceil(r.text:GetStringHeight() or 0) + 12))
+        end
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", box, "TOPLEFT", EDGE, -high)
+        r:SetWidth(wide + SIDE * 2)
+        r:Show()
+        high, n = high + r:GetHeight(), i
+    end
+    for i = n + 1, #box.rows do box.rows[i]:Hide() end
+    box:SetSize(wide + SIDE * 2 + EDGE * 2, high + EDGE)
+    box:ClearAllPoints()
+    local x = owner and owner:GetCenter()
+    if x then
+        local right = x * owner:GetEffectiveScale() > UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2
+        box:SetPoint(right and "RIGHT" or "LEFT", owner, right and "LEFT" or "RIGHT", right and -8 or 8, 0)
+    else
+        box:SetPoint("CENTER", board, "CENTER")
+    end
+    box:Show()
+    board:Show()
+    seen[board] = nil
+    cursor.wait = TICK
+end
+
+Pad.Menu = function(owner, fill)
+    if not Pad.Native() then return MenuUtil.CreateContextMenu(owner, fill) end
+    local root = Lines()
+    fill(owner, root)
+    Open(root, owner)
+end
+
+Pad.Ask = function(owner, text, yes, run, careful)
+    Pad.Menu(owner, function(_, root)
+        root:CreateTitle(text)
+        if careful then root:CreateButton(CANCEL or "Cancel") end
+        root:CreateButton(yes, run)
+        if not careful then root:CreateButton(CANCEL or "Cancel") end
+    end)
+end
+
+Pad.Amount = function(owner, text, low, high, step, yes, run)
+    Pad.Menu(owner, function(_, root)
+        root:CreateTitle(text)
+        root:CreateCount({ low = low, high = high, step = step })
+        root:CreateButton(yes, run)
+    end)
+end
+
+Pad.Popup = function(name, a, b, data)
+    local info = StaticPopupDialogs[name]
+    if not (Pad.Native() and info) then return StaticPopup_Show(name, a, b, data) end
+    Pad.Ask(Pad.node, info.text:format(a, b), info.button1, function() info.OnAccept(nil, data) end,
+        info.showAlert or info.padCareful)
+end
+
 local menus = {}
 Pad.OnMenu = function(fn) menus[#menus + 1] = fn end
 local function Menu()
@@ -350,6 +580,32 @@ local function Listen()
     for _, fn in ipairs(heard) do pcall(fn, now) end
 end
 
+Pad.FocusOn = function() return focus end
+
+Pad.Release = function(f)
+    local m = Pad.Native() and not InCombatLockdown() and Manager()
+    if m and f and m.FrameHidden then pcall(m.FrameHidden, m, f) end
+end
+
+Pad.OnShortcut = function(setup, name, fn)
+    local f = _G.GamepadMainActionBarFrame
+    local bar = f and f.PageUnit and f.PageUnit.ShortcutsActionBar
+    if not (bar and bar[setup]) then return false end
+    local function Hook()
+        local b = bar[name]
+        if b then b:HookScript("OnClick", function(_, _, down) if down then fn() end end) end
+    end
+    Hook()
+    hooksecurefunc(bar, setup, Hook)
+    return true
+end
+
+Pad.ToChat = function(link)
+    local u = _G.ChatFrameUtil or {}
+    local insert, open = u.InsertLink or _G.ChatEdit_InsertLink, u.OpenChat or _G.ChatFrame_OpenChat
+    if link and not (insert and insert(link)) and open then open(link) end
+end
+
 local function Help(on)
     local w = on and win
     if not w then return help:Hide() end
@@ -364,19 +620,29 @@ local function Help(on)
         local art = Pad.Icon(k)
         if art then out[#out + 1] = art .. " " .. text end
     end
+    local function Mine(k)
+        local own = Own(e, k)
+        local says = own and own.says
+        if own then Add(k, type(says) == "function" and says(e) or says) end
+        return own ~= nil
+    end
     local kind = e and e:GetObjectType()
-    if kind == "Slider" then Add("PADDRIGHT", "Adjust")
+    if Mine("PAD1") then
+    elseif kind == "Slider" then Add("PADDRIGHT", "Adjust")
     elseif kind == "EditBox" then Add("PAD1", "Type")
     elseif e and e.padGrab then Add("PAD1", grabbed and "Drop" or "Move")
     elseif e then Add("PAD1", GetCursorInfo() and "Place" or "Select") end
-    if e and e.padGrab then Add("PAD3", "Reset") elseif e and (e.row or Pad.Twin[e]) then Add("PAD3", "Use") end
-    if #shown > 1 then Add("PADRTRIGGER", "Next window") end
+    if Mine("PAD3") then
+    elseif e and e.padGrab then Add("PAD3", "Reset") elseif e and (e.row or Pad.Twin[e]) then Add("PAD3", "Use") end
+    Mine("PAD4")
+    if #shown > 1 and not w.padTop then Add("PADRTRIGGER", "Next window") end
     Add("PAD2", GetCursorInfo() and "Cancel" or w.padSays and w.padSays() or "Close")
     helpText:SetText(table.concat(out, "    "))
     help:ClearAllPoints()
-    if w:GetHeight() > UIParent:GetHeight() * 0.95 then help:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 24)
-    elseif (w:GetBottom() or 0) > 34 then help:SetPoint("TOP", w, "BOTTOM", 0, -14)
-    else help:SetPoint("BOTTOM", w, "TOP", 0, 14) end
+    local box = w.padBox or w
+    if box:GetHeight() > UIParent:GetHeight() * 0.95 then help:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 24)
+    elseif (box:GetBottom() or 0) > 34 then help:SetPoint("TOP", box, "BOTTOM", 0, -14)
+    else help:SetPoint("BOTTOM", box, "TOP", 0, 14) end
     help:Show()
 end
 
@@ -469,7 +735,7 @@ cursor:SetScript("OnUpdate", function(self, el)
     if held then
         held.t = held.t - el
         if held.t <= 0 then
-            held.t = AGAIN
+            held.t, held.n = AGAIN, (held.n or 0) + 1
             Step(held.way)
         end
     end
@@ -518,6 +784,7 @@ cursor:SetScript("OnEvent", function(self, event)
     end
     fight = event == "PLAYER_REGEN_DISABLED"
     if fight then
+        if box then box:Hide() end
         Off()
         Pad.swap = false
         local wheel = Radial()

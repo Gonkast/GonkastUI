@@ -122,9 +122,10 @@ local function Uncover()
     cover.owner = nil
     if not InCombatLockdown() then cover:Hide() end
 end
+B.Uncover = Uncover
 
 local function BuildCover()
-    cover = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    cover = CreateFrame("Button", "GonkastUIThrough", UIParent, "SecureActionButtonTemplate")
     cover:Hide()
     cover:RegisterForClicks("LeftButtonUp")
     cover:SetAttribute("useOnKeyDown", false)
@@ -151,22 +152,25 @@ local function BuildCover()
     cover:SetScript("OnEvent", Uncover)
 end
 
+B.Cover = function(b)
+    if InCombatLockdown() or not (b.throughReal and b.throughReal(b)) then return end
+    local left, bottom = b:GetLeft(), b:GetBottom()
+    if not (left and bottom) then return end
+    if not cover then BuildCover() end
+    cover.owner = b
+    cover:SetScale(b:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    cover:SetFrameStrata(b:GetFrameStrata())
+    cover:SetFrameLevel(math.min(b:GetFrameLevel() + 10, 9990))
+    cover:SetSize(b:GetWidth(), b:GetHeight())
+    cover:ClearAllPoints()
+    cover:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+    cover:Show()
+    return "GonkastUIThrough"
+end
+
 B.Through = function(btn, real, missed)
     btn.throughReal, btn.throughMissed = real, missed
-    btn:HookScript("OnEnter", function(b)
-        if InCombatLockdown() or not b.throughReal(b) then return end
-        local left, bottom = b:GetLeft(), b:GetBottom()
-        if not (left and bottom) then return end
-        if not cover then BuildCover() end
-        cover.owner = b
-        cover:SetScale(b:GetEffectiveScale() / UIParent:GetEffectiveScale())
-        cover:SetFrameStrata(b:GetFrameStrata())
-        cover:SetFrameLevel(math.min(b:GetFrameLevel() + 10, 9990))
-        cover:SetSize(b:GetWidth(), b:GetHeight())
-        cover:ClearAllPoints()
-        cover:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
-        cover:Show()
-    end)
+    btn:HookScript("OnEnter", B.Cover)
     local function Leave(b) if cover and cover.owner == b then Uncover() end end
     btn:HookScript("OnLeave", Leave)
     btn:HookScript("OnHide", Leave)
@@ -345,6 +349,24 @@ tips:SetScript("OnEvent", function(self)
     FitTips()
 end)
 
+local function Spoiled()
+    local mode, util, bar = _G.GamepadMode, _G.GamepadSharedUtility, _G.GamepadMainActionBarFrame
+    local m, b, out = mode and mode.FrameControlsManager, util and util.InputBindingManager, {}
+    local function Look(t, ...)
+        for _, k in ipairs({ ... }) do
+            local fine, who = issecurevariable(t, k)
+            if not fine then out[#out + 1] = tostring(k) .. "=" .. tostring(who) end
+        end
+    end
+    if m then Look(m, "isUIFocused", "focusedFrame", "topSuspendedFrame", "shownFrames") end
+    if b then
+        Look(b, "currentCoreBindingActive", "bindingSetStack")
+        for i = 1, #(b.bindingSetStack or {}) do Look(b.bindingSetStack, i) end
+    end
+    if bar and bar.PageUnit then Look(bar.PageUnit, "activeBar") end
+    return table.concat(out, " ")
+end
+
 local blocked, MAX_BLOCKED = {}, 20
 local log = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do pcall(log.RegisterEvent, log, e) end
@@ -359,6 +381,8 @@ log:SetScript("OnEvent", function(_, event, addon, func)
             e = { n = 1, what = key, event = event, at = date("%Y-%m-%d %H:%M:%S"), combat = InCombatLockdown() and true or false }
             local forced = type(addon) == "string" and addon:find("TaintForced", 1, true)
             if (addon == Addon or forced) and debugstack then e.stack = debugstack(3) end
+            local ok, pad = pcall(Spoiled)
+            e.pad = ok and pad ~= "" and pad or nil
             blocked[key] = e
             blocked[#blocked + 1] = key
         end

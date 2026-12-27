@@ -11,7 +11,7 @@ local Pad = ns.Pad
 local TOP, MIN, MAX = 116, 344, 616
 local TAB_W, TAB_H = 132, 32
 local SLOT, STEP = 28, 30
-local BATCH, WAIT = 8, 0.4
+local BATCH, WAIT, COPPER = 8, 0.4, 10000
 
 local B, K, Bags, Call
 local items, blocks, have = {}, {}, {}
@@ -62,7 +62,7 @@ StaticPopupDialogs["GONKASTUI_BANK_REFUND"] = {
 local function Deposit(it)
     if not Allowed(it.bag, it.slot) then return Say("That can't go in the warband bank.") end
     if Refundable(it.bag, it.slot) then
-        StaticPopup_Show("GONKASTUI_BANK_REFUND", nil, nil, { bag = it.bag, slot = it.slot, id = it.id, type = kind.type })
+        Pad.Popup("GONKASTUI_BANK_REFUND", nil, nil, { bag = it.bag, slot = it.slot, id = it.id, type = kind.type })
         return
     end
     Container("UseContainerItem", it.bag, it.slot, nil, kind.type, false)
@@ -115,7 +115,7 @@ local function DepositAll(_, mouse)
         if bag ~= K.KEYS then
             for slot = 1, (Container("GetContainerNumSlots", bag) or 0) do
                 if Container("GetContainerItemInfo", bag, slot) and Allowed(bag, slot) and Refundable(bag, slot) then
-                    StaticPopup_Show("ACCOUNT_BANK_DEPOSIT_ALL_NO_REFUND_CONFIRM", nil, nil, { bankType = kind.type })
+                    Pad.Popup("ACCOUNT_BANK_DEPOSIT_ALL_NO_REFUND_CONFIRM", nil, nil, { bankType = kind.type })
                     return
                 end
             end
@@ -397,6 +397,14 @@ local function BuildFoot()
     gold:SetScript("OnClick", function(_, mouse)
         local out = mouse == "RightButton"
         if not Ask(out and "CanWithdrawMoney" or "CanDepositMoney", kind.type) then return end
+        if Pad.Native() then
+            local most = math.floor((out and Ask("FetchDepositedMoney", kind.type) or not out and GetMoney() or 0) / COPPER)
+            if most < 1 then return Say("There is no gold to move.") end
+            local verb, type = out and "Withdraw" or "Deposit", kind.type
+            return Pad.Amount(gold, verb .. " how much gold?", 1, most, 1, verb, function(n)
+                Ask(out and "WithdrawMoney" or "DepositMoney", type, n * COPPER)
+            end)
+        end
         StaticPopup_Hide(out and "BANK_MONEY_DEPOSIT" or "BANK_MONEY_WITHDRAW")
         StaticPopup_Show(out and "BANK_MONEY_WITHDRAW" or "BANK_MONEY_DEPOSIT", nil, nil, { bankType = kind.type })
     end)

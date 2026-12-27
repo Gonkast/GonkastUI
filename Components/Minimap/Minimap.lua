@@ -571,6 +571,26 @@ M.Claim = function(self)
     FitMap(self)
 end
 
+local COAT = { key = "minimap", layout = "UI-HUD-Minimap-Frame", size = 1.18 }
+local function SetupCoat(self, ring)
+    local sky = _G.SkycoatWeatherProfiles
+    if not (ring and type(sky) == "table" and sky.RegisterTarget and sky.Invalidate) then return end
+    local size = math.floor(ring.w * COAT.size + 0.5)
+    local f = CreateFrame("Frame", nil, self.deco)
+    C.Place(f, nil, self.deco, { x = ring.x + (ring.w - size) / 2, y = ring.y + (ring.h - size) / 2, w = size, h = size })
+    f:SetFrameLevel(self.deco:GetFrameLevel())
+    if pcall(sky.RegisterTarget, COAT.key, function() return COAT.layout, f, f, f:GetWidth(), f:GetHeight() end) then
+        self.coat = f
+    end
+end
+
+local function WakeCoat(self)
+    if not self.coat then return end
+    local seen = self.coat:IsVisible() and self.coat:GetEffectiveAlpha() > 0.01
+    if seen and not self.coatSeen then pcall(_G.SkycoatWeatherProfiles.Invalidate, COAT.key) end
+    self.coatSeen = seen
+end
+
 M.OnEnable = function(self)
     if not Minimap then return end
     self.mapBox = MapBox()
@@ -654,12 +674,13 @@ M.OnEnable = function(self)
     SetupEye(self)
     SetupMail(self)
     SetupDrawer(self)
+    SetupCoat(self, ring)
     if self.OpenMapReady then self.OpenMapReady() end
     C.OnRestyle(function()
         UpdateZone(self)
         if self.clock then StyleClock(self) end
     end)
-    C_Timer.NewTicker(1, function() UpdateStats(self) UpdateClock(self) FindNote(self) end)
+    C_Timer.NewTicker(1, function() UpdateStats(self) UpdateClock(self) FindNote(self) WakeCoat(self) end)
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA",

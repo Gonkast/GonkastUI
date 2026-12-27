@@ -270,6 +270,11 @@ local function PartOn(self, part)
     return self.db.profile.parts[part] or PAD_ALSO[part] and (self.also or 0) > 0 or false
 end
 
+local function Picking()
+    local t = ns:GetModule("Tracker", true)
+    return t and t.picking and ns.Pad and ns.Pad.active or false
+end
+
 local function PadWanted(self)
     local P, p = ns.Pad, self.db.profile
     if self.peek or self.dragging or GetCursorInfo() then return true end
@@ -292,6 +297,7 @@ local function PadWanted(self)
         if lb and rb then set.buffs, set.feet, set.tracker, set.chat, set.minimap, set.player = true, true, true, true, true, true end
         if _G.SpellFlyout and _G.SpellFlyout:IsShown() then set.bars = true end
     end
+    if Picking() then set.tracker = true end
     if p.friendly and UnitExists("target") then set.player = true end
     if p.power ~= false and PowerAway() then set.player = true end
     if p.lowHealth > 0 and LowHealth(p.lowHealth) then set.player, set.pet = true, true end
@@ -301,7 +307,7 @@ end
 
 local function Usual(self)
     local p = self.db.profile
-    if self.peek then return true end
+    if self.peek or Picking() then return true end
     if p.combat ~= false and InCombat() then return true end
     if not (p.flying ~= false and Flying()) then
         if InDungeon(p) then return true end
@@ -329,13 +335,18 @@ end
 
 local function HouseWanted(self)
     if self.forced ~= nil then return self.forced end
-    if self.peek or InCombat() or Vehicle() or self.dragging or GetCursorInfo() then return true end
+    if self.peek or Picking() or InCombat() or Vehicle() or self.dragging or GetCursorInfo() then return true end
     if _G.SpellFlyout and _G.SpellFlyout:IsShown() then return true end
     return PadHeld() or Hovered(HOUSE_HOVER)
 end
 
+local function InChat()
+    local f = ns.Pad and ns.Pad.FocusOn and ns.Pad.FocusOn()
+    return f and f.editBox and f.GetName and tContains(_G.CHAT_FRAMES or {}, f:GetName()) or false
+end
+
 local function ChatWanted(self, now)
-    if now < (self.chatUntil or 0) then return true end
+    if now < (self.chatUntil or 0) or InChat() then return true end
     local get = (_G.ChatFrameUtil and _G.ChatFrameUtil.GetActiveWindow) or _G.ChatEdit_GetActiveWindow
     local ok, box = pcall(get or function() end)
     return ok and box ~= nil

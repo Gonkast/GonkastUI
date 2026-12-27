@@ -570,19 +570,6 @@ function C:OnEnable()
   AceConfig:RegisterOptionsTable("GonkastUI Chat", options)
   AceConfigDialog:SetDefaultSize("GonkastUI Chat", 780, 500)
 
-  local built, categoryID = pcall(OptionsPanel.Build, OptionsPanel)
-  if built then
-    self.categoryID = categoryID
-  else
-    local ok, _, aceCategoryID = pcall(AceConfigDialog.AddToBlizOptions, AceConfigDialog, "GonkastUI Chat", "GonkastUI Chat", nil, "general")
-    if ok then
-      self.categoryID = aceCategoryID
-      AceConfigDialog:AddToBlizOptions("GonkastUI Chat", "Edit box", "GonkastUI Chat", "editBox")
-      AceConfigDialog:AddToBlizOptions("GonkastUI Chat", "Messages", "GonkastUI Chat", "messages")
-      AceConfigDialog:AddToBlizOptions("GonkastUI Chat", "Profiles", "GonkastUI Chat", "profile")
-    end
-  end
-
   self:RegisterChatCommand("gchat", "OnSlashCommand")
 
   Core.db.RegisterCallback(self, "OnProfileChanged", "RefreshConfig")
@@ -668,6 +655,14 @@ function C:Report()
   }))
 end
 
+function C:Category()
+  if self.categoryID == nil then
+    local built, categoryID = pcall(OptionsPanel.Build, OptionsPanel)
+    self.categoryID = built and categoryID or false
+  end
+  return self.categoryID
+end
+
 function C:OnSlashCommand(input)
   if input == "lock" then
     Core:Dispatch(UnlockMover())
@@ -680,7 +675,7 @@ function C:OnSlashCommand(input)
   end
 
   local Settings = _G.Settings
-  if self.categoryID and Settings and Settings.OpenToCategory and not _G.InCombatLockdown() then
+  if Settings and Settings.OpenToCategory and not _G.InCombatLockdown() and self:Category() then
     if pcall(Settings.OpenToCategory, self.categoryID) then
       return
     end

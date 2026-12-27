@@ -354,6 +354,8 @@ local function DropItem()
     end
 end
 
+B.DropItem = DropItem
+
 local function BuildHeader()
     Kit.Header(F, "Bags", ns.Icons.bags, function(pt) M.db.profile.point = pt end, function(query)
         M.query = query

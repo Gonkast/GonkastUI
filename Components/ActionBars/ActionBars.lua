@@ -723,7 +723,7 @@ local function PagedButton(bar, i, name, setup, dynamic)
     end
     local over = C.Frame(bar, "action-" .. i)
     over:SetFrameLevel(btn:GetFrameLevel() + 3)
-    btn.gkOver = over
+    btn.gkOver, btn.gkEdge = over, over
     RaiseArrow(btn, over)
     local frameTex = C.Image(over, "action-" .. i .. "-frame", "ARTWORK")
     if frameTex then C.InnerShadow(over, frameTex, (C.Get("action-" .. i .. "-frame") or {}).tex, "ARTWORK", -1) end
@@ -972,6 +972,7 @@ local function MakeStackButton(self, parent, row, i)
         b.__binding = def.binding .. i
     end)
     KeyLabel(btn, over)
+    btn.gkEdge = over
     return btn
 end
 

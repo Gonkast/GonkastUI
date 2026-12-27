@@ -142,7 +142,7 @@ local function TakeMail(m)
     if not m then return Queue() end
     if m.cod > 0 then
         if m.cod > (GetMoney() or 0) then return Say("You can't afford that.") end
-        return StaticPopup_Show("GONKASTUI_MAIL_PAY", K.Money(m.cod, 3), m.from, m)
+        return Pad.Popup("GONKASTUI_MAIL_PAY", K.Money(m.cod, 3), m.from, m)
     end
     if #m.items > 0 and m.money == 0 and not Room() then return Say("Your bags are full.") end
     if #m.items > 0 or m.money > 0 then
@@ -497,7 +497,7 @@ local function Drop()
     end
     if #m.items > 0 or m.money > 0 then
         local what = m.items[1] and m.items[1].name .. (#m.items > 1 and " and " .. #m.items - 1 .. " more" or "") or K.Money(m.money, 3)
-        return StaticPopup_Show("GONKASTUI_MAIL_DELETE", what, nil, m)
+        return Pad.Popup("GONKASTUI_MAIL_DELETE", what, nil, m)
     end
     Remove(m)
 end
@@ -883,7 +883,7 @@ local function Send(sure)
         if copper > (MAX_COD_AMOUNT or 10000) * 10000 then return Say("That is more than you can ask for.") end
     end
     if doubt and sure ~= true and doubt.to:lower() == to:lower() then
-        return StaticPopup_Show("GONKASTUI_MAIL_AGAIN", to)
+        return Pad.Popup("GONKASTUI_MAIL_AGAIN", to)
     end
     doubt = nil
     SetSendMailCOD(0)

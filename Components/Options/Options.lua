@@ -727,7 +727,7 @@ local function BuildSize(self, page, col)
     col.Add(Toggle(self, page, "Combat animations",
         function() return p.juice ~= false end, function(v) p.juice = v end))
     col.Add(ButtonRow(self, page, "Default look", nil, "Reset look",
-        function() StaticPopup_Show("GONKASTUI_RESET_LOOK") end))
+        function() ns.Pad.Popup("GONKASTUI_RESET_LOOK") end))
 end
 
 local function BuildText(self, page, col)
@@ -779,7 +779,11 @@ local function BuildFrames(self, page, col)
         row.words = row.words .. " your casts and target's"
         col.Add(row)
     end
-    if uf then BuildPortrait(self, page, col) end
+    if not uf then return end
+    col.Add(Toggle(self, page, "Hide your health and mana text", function() return uf.db.profile.quietText == true end,
+        function(v) if uf:IsEnabled() then uf:SetQuietText(v) else uf.db.profile.quietText = v end end, nil,
+        "Until you fight or point at each bar"))
+    BuildPortrait(self, page, col)
 end
 
 local function BuildGroup(self, page, col)
@@ -1390,6 +1394,8 @@ local function BuildQuests(self, page, col)
     local m = Group("Tracker")
     if not m then Note(page, col, "The quest tracker is off.") return end
     local p = Live(m.db)
+    col.Add(Slider(self, page, "Quests in the list", 2, 12, 1, function() return p.maxQuests end,
+        function(v) p.maxQuests = v; m:Refresh() end, nil, nil, "Below your main quest, as many as fit"))
     col.Add(Slider(self, page, "Background", 0, 1, 0.05, function() return p.background end,
         function(v) m:SetBackground(v) end, Percent, nil, "A soft shade behind them"))
     if not _G.QuestieLoader then
@@ -1549,10 +1555,10 @@ local function BuildProfiles(self, page, col)
         self:Refresh()
     end)
     del:SetScript("OnClick", function()
-        if picked then StaticPopup_Show("GONKASTUI_DELETE_PROFILE", picked, nil, { name = picked, refresh = other.Refresh }) end
+        if picked then ns.Pad.Popup("GONKASTUI_DELETE_PROFILE", picked, nil, { name = picked, refresh = other.Refresh }) end
     end)
     col.Add(ButtonRow(self, page, "Start over", "Every setting of the active profile", "Reset profile",
-        function() StaticPopup_Show("GONKASTUI_RESET_ALL") end))
+        function() ns.Pad.Popup("GONKASTUI_RESET_ALL") end))
 end
 
 local function BuildHelp(self, page, col)
@@ -1674,14 +1680,14 @@ end
 
 StaticPopupDialogs["GONKASTUI_RESET_ALL"] = {
     text = "Reset every GonkastUI setting? Press Apply & Reload afterwards to finish.",
-    button1 = YES or "Yes", button2 = NO or "No",
+    button1 = YES or "Yes", button2 = NO or "No", padCareful = true,
     OnAccept = function() ns.db:ResetProfile() MarkReload(M, "profile") end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
 StaticPopupDialogs["GONKASTUI_DELETE_PROFILE"] = {
     text = "Delete profile \"%s\"?",
-    button1 = YES or "Yes", button2 = NO or "No",
+    button1 = YES or "Yes", button2 = NO or "No", padCareful = true,
     OnAccept = function(_, data)
         if data and data.name and ns.db and ns.db.DeleteProfile then
             pcall(ns.db.DeleteProfile, ns.db, data.name, true)

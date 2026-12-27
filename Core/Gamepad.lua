@@ -22,9 +22,9 @@ Pad.OwnKeys = function(button) button:SetAttribute("ignoregamepadhotkey", true) 
 
 Pad.windows = {}
 Pad.Twin = setmetatable({}, { __mode = "k" })
-Pad.Window = function(frame)
+Pad.Window = function(frame, own)
     if not tContains(Pad.windows, frame) then Pad.windows[#Pad.windows + 1] = frame end
-    Try("AddInterfaceCursorFrame", frame)
+    if not own then Try("AddInterfaceCursorFrame", frame) end
 end
 Pad.IsNode = function(frame) return Pad.active and Pad.node == frame or Try("IsCursorNode", frame) and true or false end
 Pad.Move = function(frame)
@@ -103,6 +103,7 @@ local function Glyph(key, size)
     local ink = name:find("xbox1", 1, true) and INK[key]
     return ink and ("|A:%s:%d:%d:0:0:%s|a"):format(name, size, size, ink) or ("|A:%s:%d:%d|a"):format(name, size, size)
 end
+Pad.Art = Glyph
 
 local device
 Pad.InUse = function() return device ~= "keys" and Pad.Connected() end
@@ -286,6 +287,8 @@ end
 
 local hooks = {}
 Pad.OnChange = function(fn) hooks[#hooks + 1] = fn end
+Pad.Popup = function(...) return StaticPopup_Show(...) end
+Pad.Menu = function(...) return MenuUtil.CreateContextMenu(...) end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "GAME_PAD_CONNECTED", "GAME_PAD_DISCONNECTED", "GAME_PAD_ACTIVE_CHANGED", "PLAYER_ENTERING_WORLD",

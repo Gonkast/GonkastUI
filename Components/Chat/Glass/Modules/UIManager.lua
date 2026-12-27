@@ -751,6 +751,7 @@ function UIManager:OnEnable()
   self.chatButtons = CreateChatButtons(self.container)
   self.container.chatButtons = self.chatButtons
 
+  local first = Core.db.global.version == nil
   if Core.db.global.version ~= Core.Version then
     Core.db.global.version = Core.Version
   end
@@ -764,6 +765,8 @@ function UIManager:OnEnable()
 
     self.editBox:SetFocus()
     self.editBox:ClearFocus()
+  elseif first then
+    Core.db.global.chatStyleChecked = true
   end
 
   self:SecureHook("FCF_OpenTemporaryWindow", function ()

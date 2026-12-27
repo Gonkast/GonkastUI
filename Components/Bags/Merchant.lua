@@ -12,7 +12,7 @@ local W, TOP, LIST = 560, 72, 380
 local CARD_W, CARD_H, GAP_X, GAP_Y = 244, 48, 5, 4
 local FEW, GAP, GAP_SHOW = 2, 12, 28
 local BUY_SIZE, BUY_STEP, BUY_SIDE = 32, 34, 304
-local HIGH = 1500000
+local HIGH, UNCOMMON = 1500000, 2
 local GREY = { 0.55, 0.55, 0.55 }
 
 local V, K, Call
@@ -79,23 +79,42 @@ local function Read()
     end
 end
 
-local function Price(e)
+local function Price(e, times)
     local out = {}
-    if e.price > 0 then out[1] = K.Money(e.price, 2) end
-    for _, c in ipairs(e.costs) do out[#out + 1] = c.n .. " |T" .. c.icon .. ":14:14:0:0:64:64:5:59:5:59|t" end
+    times = times or 1
+    if e.price > 0 then out[1] = K.Money(e.price * times, 2) end
+    for _, c in ipairs(e.costs) do out[#out + 1] = c.n * times .. " |T" .. c.icon .. ":14:14:0:0:64:64:5:59:5:59|t" end
     return #out > 0 and table.concat(out, "  ") or "Free"
 end
 
 local Say = ns.WindowKit.Say
+
+local function Precious(e)
+    for _, c in ipairs(e.costs) do
+        if c.currency or not c.link then return true end
+        local _, _, quality = K.ItemInfo(c.link)
+        if not quality or quality > UNCOMMON then return true end
+    end
+    return e.refundable == false and #e.costs > 0
+end
 
 local function Buy(b, count)
     local e = b.item
     if not e then return end
     if e.sold then return Say("Sold out.") end
     if not e.buyable then return Say("You can't buy that.") end
+    local n = count or e.stack
+    local times = n / math.max(1, e.stack)
+    local dear = e.price * times >= HIGH
+    if Pad.Native() then
+        if not (dear or Precious(e)) then return BuyMerchantItem(e.index, count) end
+        local text = "Buy " .. (e.link or e.name) .. (n > 1 and " x" .. n or "") .. " for " .. Price(e, times) .. "?"
+        if e.refundable == false then text = text .. " You can't return it." end
+        return Pad.Ask(b, text, BUY or "Buy", function() BuyMerchantItem(e.index, count) end)
+    end
     if (b.extendedCost or b.showNonrefundablePrompt) and MerchantFrame_ConfirmExtendedItemCost then
         MerchantFrame_ConfirmExtendedItemCost(b, count)
-    elseif e.price * (count or e.stack) / math.max(1, e.stack) >= HIGH and MerchantFrame_ConfirmHighCostItem then
+    elseif dear and MerchantFrame_ConfirmHighCostItem then
         MerchantFrame_ConfirmHighCostItem(b, count)
     else
         BuyMerchantItem(e.index, count)
@@ -116,8 +135,16 @@ local function Several(b)
     end
     if e.left > 0 then most = math.min(most, e.left * each) end
     if most < 1 then return Say("You can't afford that.") end
+    if Pad.Native() then
+        return Pad.Amount(b, "How many?", each, math.floor(most / each) * each, each, BUY or "Buy", function(n) Buy(b, n) end)
+    end
     StackSplitFrame:OpenStackSplitFrame(most, b, "BOTTOMLEFT", "TOPLEFT", each)
 end
+
+local CARD_KEYS = { PAD4 = { says = "Buy several", run = Several, when = function(b)
+    local e = b.item
+    return e and e.buyable and not e.sold and not GetCursorInfo() and (Call(GetMerchantItemMaxStack, e.index) or 1) > 1
+end } }
 
 local function SellCursor()
     if GetCursorInfo and GetCursorInfo() == "merchant" then
@@ -196,6 +223,7 @@ local function MakeCard()
     b:SetScript("OnLeave", CardLeave)
     b.SplitStack = function(self, n) if n > 0 then Buy(self, n) end end
     b.UpdateTooltip = CardEnter
+    b.padKeys = CARD_KEYS
     return b
 end
 

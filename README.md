@@ -46,7 +46,7 @@ Turn on the game's own controller interface and GonkastUI joins in, with nothing
 | LT, RT or both | Another action bar while you hold them |
 | LB + RB, then left or right | Changes the page of the bar |
 | LB + RB + B | Bags |
-| LB + RB + up | Quests |
+| LB + RB + up | Your quests: move with the D-pad. A focuses one, X opens it, Y has more, B leaves |
 | LB / RB | Targets an ally / an enemy |
 | Y, with a target | Its menu |
 | B | Cancels your spell; with nothing to cancel, clears the target |
@@ -57,13 +57,14 @@ In the GonkastUI windows (bags, bank, merchants, mail, character, loot, options 
 |---|---|
 | D-pad | Moves the cursor |
 | A / X | Chooses / uses (X on a piece of gear or an item in your bags uses it) |
+| Y | On an item in your bags: split, favorite, link or destroy. On a merchant's item sold in stacks: how many to buy |
 | Right stick | Scrolls |
 | LT / RT | Previous / next window |
 | View | Lets go of the window so you can play, and takes it back |
 | B | Closes it |
 
 - In combat the buttons stay with the game, so the cursor is put away.
-- The controller has its own spell slots, apart from the keyboard ones. Place spells there with the game's own bar editor.
+- The controller has its own spell slots, apart from the keyboard ones. Place spells there from the spellbook, with *Edit Action Bars*: it shows your four sets at once, one row each (no trigger, LT, RT and both).
 - Explorer Mode has its own rules with a controller: hold LB + RB to see the interface; your bar also shows with a target.
 
 `/gui`, Profiles, Controls lists them. With ConsolePort on, the next section applies instead.
@@ -107,6 +108,10 @@ You can keep every ConsolePort module enabled. The GonkastUI bar stays and Conso
 
 - **Damage meter**: who does how much in this fight, with the game's own numbers. Click its title for damage, healing, damage taken or interrupts; right-click for this fight or all of them. It only shows if you have the game's own damage meter turned on; switch ours off to see the game's.
 - **Healers' mana**: a thin mana bar in the healers' raid frames. It has its own switch under *Unit frames > Group*.
+
+## Your health and mana text
+
+The numbers on your bars and your pet's stay hidden until you fight. Point at your health bar to see your health, or at your mana bar to see your mana. To keep them always in view, turn off *Hide your health and mana text* in `/gui`, Frames, You & your target.
 
 ## Hunter pets (WoW Forever)
 
@@ -164,6 +169,8 @@ Turn the mouse wheel at any time and the zoom is yours until the next conversati
 
 When the game shows its exit button for an event, such as *Leave Catch Up*, it becomes a small X next to the quest title. Failed quests show in red.
 
+The list shows two quests under your main one, and the mouse wheel moves through the rest. For a longer list, raise *Quests in the list* in `/gui`, World, Quests: up to twelve, as many as fit above your chat.
+
 ## Minimap
 
 The time is under the zone name. Click it to change between your own time and the realm's; hover it to see both. Turn it off in `/gui`, World, Minimap.
@@ -194,6 +201,7 @@ Turn it off in `/gui`, Windows, to get the game's own map window back.
 
 ## Map addons (Forever)
 
+- **Skycoat**: its snow, ice and rain settle on the GonkastUI minimap ring. With the *Nameplates* layout, snow and icicles also settle on your frame and your target's, and snow on the top row of buttons, the controller bar and the quest bar. Turn each one off in Skycoat's own options.
 - **OpenMap Minimap**: its map sits inside the GonkastUI ring, without its own frame and buttons. Click the level badge to open the button drawer: OpenMap Minimap opens its settings there, and right-click opens its map tools. If you drag the map away, an arrow on the ring brings you back. Turn OpenMap Minimap off and the normal minimap returns.
 - **Titanview**: its button goes in the same drawer.
 

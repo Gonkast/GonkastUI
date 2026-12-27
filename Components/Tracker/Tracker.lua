@@ -578,7 +578,11 @@ end
 
 local function OpenOnMap(id)
     if InCombatLockdown() or not id then return end
-    if type(QuestMapFrame_OpenToQuestDetails) == "function" then
+    if ns.Pad and ns.Pad.Native() and C_Map.OpenWorldMap then
+        Call(C_QuestLog.SetSelectedQuest, id)
+        local map = Call(GetQuestUiMapID, id)
+        Call(C_Map.OpenWorldMap, map and map ~= 0 and map or Call(C_Map.GetBestMapForUnit, "player"))
+    elseif type(QuestMapFrame_OpenToQuestDetails) == "function" then
         Call(QuestMapFrame_OpenToQuestDetails, id)
     else
         Call(ToggleQuestLog)
@@ -599,11 +603,61 @@ local function OnRowClick(btn, mouse)
         elseif C_SuperTrack then Call(C_SuperTrack.SetSuperTrackedQuestID, e.id) end
     elseif e.task then
         local map = Call((C_TaskQuest or NOOP).GetQuestZoneID, e.id)
-        if map and not InCombatLockdown() then Call(OpenWorldMap, map) end
+        if map and not InCombatLockdown() then Call(C_Map.OpenWorldMap or OpenWorldMap, map) end
     elseif not (q and q.ShowOnMap(e.id)) then
         OpenOnMap(e.id)
     end
 end
+
+local function Watched(b)
+    return C_SuperTrack and Call(C_SuperTrack.GetSuperTrackedQuestID) == b.entry.id
+end
+
+local function QuestRow(b) return b.entry and b.entry.id and not b.entry.scenario and true or false end
+
+local function RowMenu(b)
+    local e = b.entry
+    local q = not e.task and Questie()
+    GameTooltip:Hide()
+    if q and q.Menu(e.id, b) then return end
+    ns.Pad.Menu(b, function(_, root)
+        root:CreateTitle(e.title)
+        local point = M.CanPoint(e.task)
+        if point then
+            local text = point ~= "TomTom arrow" and M.Pointed(e.id, e.task) and "Clear " .. point or point
+            root:CreateButton((text:gsub("^%l", string.upper)), function() M.Point(e.id, e.title, e.task) end)
+        end
+        if Call(C_QuestLog.IsPushableQuest, e.id) and IsInGroup() and QuestUtil and QuestUtil.ShareQuest then
+            root:CreateButton("Share quest", function() Call(QuestUtil.ShareQuest, e.id) end)
+        end
+        local link = Str(Call(GetQuestLink, e.id))
+        if link then
+            root:CreateButton("Link in chat", function() ns.Pad.ToChat(link) end)
+        end
+        root:CreateButton("Untrack", function()
+            Call(e.task and C_QuestLog.RemoveWorldQuestWatch or C_QuestLog.RemoveQuestWatch, e.id)
+        end)
+    end)
+end
+
+local ROW_KEYS = {
+    PAD1 = {
+        when = function(b) return C_SuperTrack and QuestRow(b) end,
+        says = function(b) return Watched(b) and "Unfocus" or "Focus" end,
+        run = function(b)
+            Call(C_SuperTrack.SetSuperTrackedQuestID, Watched(b) and 0 or b.entry.id)
+            M:Repaint()
+            ns.Pad.Go(M.header.button)
+        end,
+    },
+    PAD3 = {
+        when = QuestRow,
+        says = function(b) return not b.entry.task and Questie() and "Show on map" or "Open" end,
+        run = function(b) OnRowClick(b, "LeftButton") end,
+        click = function(b) return ns.Blizzard.Cover(b) end,
+    },
+    PAD4 = { when = QuestRow, says = "Options", run = RowMenu },
+}
 
 local QUEST_LISTS = { "QuestObjectiveTracker", "CampaignQuestObjectiveTracker" }
 local TASK_LISTS = { "WorldQuestObjectiveTracker" }
@@ -726,14 +780,18 @@ local function SizeItemButton(b, size)
     end
 end
 
-local function BuildItems(self, geo)
-    self.itemGeo = geo
-    self.items = {}
-    for i = 0, #self.rows do
+local function MoreItems(self)
+    for i = self.items[0] and #self.items + 1 or 0, #self.rows do
         local b = MakeItemButton(self.group, i)
         SizeItemButton(b, i == 0 and ITEM_HEAD or ITEM_ROW)
         self.items[i] = b
     end
+end
+
+local function BuildItems(self, geo)
+    self.itemGeo = geo
+    self.items = {}
+    MoreItems(self)
     local acc = 0
     self.group:HookScript("OnUpdate", function(_, elapsed)
         acc = acc + elapsed
@@ -776,7 +834,7 @@ local function UpdateItems(self, slots, shift)
     if not self.items then return end
     local geo = self.itemGeo
     local inCombat = InCombatLockdown()
-    if inCombat then self.itemsPending = true end
+    if inCombat then self.itemsPending = true else MoreItems(self) end
     for i, b in pairs(self.items) do
         local e = slots and slots[i]
         local link, tex, charges = ItemInfo(e)
@@ -1074,6 +1132,7 @@ local function Build(self)
         h.button:SetScript("OnLeave", GameTooltip_Hide)
         HookShade(h.button)
         ns.Blizzard.Through(h.button, RealHeader)
+        h.button.padKeys = ROW_KEYS
         h.button:EnableMouseWheel(true)
         h.button:SetScript("OnMouseWheel", OnWheel)
     end
@@ -1093,7 +1152,7 @@ local function Build(self)
             x0 = icon and icon.x or q1.x, right = right,
         }
         local textX = q1.x
-        for i = 1, self.db.profile.maxQuests do
+        self.AddRow = function(i)
             local f = CreateFrame("Frame", nil, body)
             f:SetSize(1, 1)
             f.canvasX, f.canvasY = 0, q1.y
@@ -1114,6 +1173,7 @@ local function Build(self)
             r.button:SetScript("OnLeave", GameTooltip_Hide)
             HookShade(r.button)
             ns.Blizzard.Through(r.button, RealHeader)
+            r.button.padKeys = ROW_KEYS
             r.button:EnableMouseWheel(true)
             r.button:SetScript("OnMouseWheel", OnWheel)
             if z1 then
@@ -1125,6 +1185,7 @@ local function Build(self)
             f:Hide()
             self.rows[i] = r
         end
+        for i = 1, self.db.profile.maxQuests do self.AddRow(i) end
         self.more = body:CreateFontString(nil, "OVERLAY")
         C.StyleText(self.more, C.TEXT.small)
         C.Paint(self.more, "muted")
@@ -1421,7 +1482,9 @@ local function Update(self)
         local total = #list
         local rows = {}
         local from = First(self, list)
-        for i = 1, math.min(#self.rows, total) do rows[i] = list[(from + i - 1) % total + 1] end
+        local most = self.db.profile.maxQuests
+        for i = #self.rows + 1, most do self.AddRow(i) end
+        for i = 1, math.min(most, total) do rows[i] = list[(from + i - 1) % total + 1] end
         self.floor = Floor(self)
         local room = self.floor - shift - L.top
         local y, shown = L.top, 0
@@ -1459,6 +1522,7 @@ local function Update(self)
             end
         end
         local hidden = total - shown
+        self.listed, self.total = shown, total
         self.more:SetShown(hidden > 0)
         if hidden > 0 then
             self.more:SetText("+" .. hidden .. " more")
@@ -1473,6 +1537,8 @@ local function Update(self)
 
     UpdateItems(self, not (folded and self.unfolded) and slots or nil, self.shift or 0)
 end
+
+M.Repaint = Update
 
 Queue = function(self)
     if self.queued then return end
@@ -1538,19 +1604,91 @@ local function Lend(self, on)
     end)
 end
 
-local LEGEND_GAP, LEGEND_SCALE = 24, 0.8
-local function MoveLegend(self)
+local function Drawn(self)
+    return not self.paused and (self.holder:IsVisible() or self.fold and self.fold:IsVisible()) or false
+end
+
+local function Leave(self)
+    if not self.picking then return end
+    self.picking = false
+    ns.Blizzard.Uncover()
+    ns.Pad.Soon()
+end
+
+local function Pick(self)
+    local Pad = ns.Pad
+    if InCombatLockdown() or not (Pad.Theirs() and Drawn(self)) then return end
+    Pad.Release(_G.ObjectiveTrackerFrame)
+    self.picking = true
+    Pad.Soon()
+end
+
+local function Edge(self, button, way)
+    local more, at = (self.total or 0) - (self.listed or 0), self.offset or 0
+    local first, last = self.rows[1], self.rows[self.listed or 0]
+    if not (way < 0 and last and last.button == button and at < more or way > 0 and first and first.button == button and at > 0) then
+        return false
+    end
+    OnWheel(nil, way)
+    return true
+end
+
+local function PadWindow(self)
+    local Pad, g = ns.Pad, self.group
+    if not (Pad and Pad.OnShortcut) then return end
+    g.padBox = self.hot
+    g.padWhen = function() return self.picking and Drawn(self) end
+    g.padClose = function() Leave(self) end
+    g.padSays = function() return "Leave" end
+    g.padStep = function(button, way) return Edge(self, button, way) end
+    Pad.Window(g, true)
+    local heard
+    local function Hear() heard = heard or Pad.OnShortcut("SetUpDpadTop", "dpadTopButton", function() Pick(self) end) end
+    Hear()
+    Pad.OnChange(Hear)
+    Pad.OnFocus(function(f) if f and not f.isMenuProxy then Leave(self) end end)
+end
+
+local LEGEND_GAP, LEGEND_SCALE, LEGEND_WIDE = 24, 0.8, 320
+local LEGEND_SITE = { modern = 290, legacy = { 250, 205 } }
+local function MoveLegend(self, name)
     local legend = _G.GamepadPersistentInputLegend
-    if not legend or not ns.Pad.Native() or InCombatLockdown() then return end
-    legend:ClearAllPoints()
-    local right = self.hot and self.hot:GetRight()
-    if right and not C.Moved("tracker") then
-        local x = right * self.hot:GetEffectiveScale() / UIParent:GetEffectiveScale() + LEGEND_GAP
-        legend:SetScale(LEGEND_SCALE)
-        legend:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x / LEGEND_SCALE, -5)
+    if not legend or not ns.Pad.Native() or legend:IsProtected() and InCombatLockdown() then return end
+    local ui, like = UIParent:GetEffectiveScale(), C.Like()
+    local k = C.Root():GetEffectiveScale() / ui
+    local x, y, scale = 5, 5, 1
+    if like == "modern" then
+        scale = LEGEND_SCALE
+        if IsInGroup() then x = LEGEND_SITE.modern * k end
+    elseif like == "legacy" then
+        scale = LEGEND_SCALE
+        self.legendGroup = name or self.legendGroup
+        local wide = self.legendGroup and legend:GetGroupWidth(self.legendGroup) or 0
+        x = UIParent:GetWidth() - LEGEND_SITE.legacy[1] * k - (wide > 0 and wide or LEGEND_WIDE) * scale
+        y = LEGEND_SITE.legacy[2] * k / scale
     else
-        legend:SetScale(1)
-        legend:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 5, -5)
+        local right = self.hot and self.hot:GetRight()
+        if right and not C.Moved("tracker") then
+            scale = LEGEND_SCALE
+            x = right * self.hot:GetEffectiveScale() / ui + LEGEND_GAP
+        end
+    end
+    legend:SetScale(scale)
+    legend:ClearAllPoints()
+    legend:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x / scale, -y)
+end
+
+local function WatchLegend(self)
+    local legend, like = _G.GamepadPersistentInputLegend, C.Like()
+    if not legend then return end
+    if like == "modern" then
+        local ev = CreateFrame("Frame")
+        ev:RegisterEvent("GROUP_ROSTER_UPDATE")
+        ev:SetScript("OnEvent", function() MoveLegend(self) end)
+    elseif like == "legacy" and legend.ShowGroup then
+        hooksecurefunc(legend, "ShowGroup", function(_, name)
+            if name ~= self.legendGroup then MoveLegend(self, name) end
+        end)
     end
 end
 
@@ -1585,7 +1723,7 @@ M.OnEnable = function(self)
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "SUPER_TRACKING_CHANGED",
                          "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN",
-                         "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
+                         "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
                          "BAG_UPDATE_COOLDOWN", "QUEST_ITEM_UPDATE",
                          "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "SCENARIO_COMPLETED", "CRITERIA_COMPLETE",
                          "SCENARIO_BONUS_VISIBILITY_UPDATE", "ACTIVE_DELVE_DATA_UPDATE", "WORLD_STATE_TIMER_START",
@@ -1599,6 +1737,7 @@ M.OnEnable = function(self)
     ev:SetScript("OnEvent", function(_, event, info)
         if event == "UPDATE_UI_WIDGET" and not self.widgets
             and not (header and type(info) == "table" and info.widgetType == header) then return end
+        if event == "PLAYER_REGEN_DISABLED" then return Leave(self) end
         if event == "BAG_UPDATE_COOLDOWN" then
             if not self.paused then UpdateItemCooldowns(self) end
             return
@@ -1619,7 +1758,9 @@ M.OnEnable = function(self)
     if ns.Pad and ns.Pad.OnFocus then
         ns.Pad.OnFocus(function(f) Lend(self, otf ~= nil and f == otf) end)
         ns.Pad.OnChange(function() MoveLegend(self) end)
+        PadWindow(self)
         if C.OnRescale then C.OnRescale(function() MoveLegend(self) end) end
+        WatchLegend(self)
     end
     if otf then
         hooksecurefunc(otf, "SetAlpha", function(f, a)

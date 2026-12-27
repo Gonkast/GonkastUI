@@ -16,6 +16,7 @@ M.defaults = { profile = {
     raid = true,
     raidMana = true,
     arena = true,
+    quietText = true,
 } }
 
 local C = ns.Canvas
@@ -2239,6 +2240,7 @@ M.OnEnable = function(self)
     BuildBosses(self)
     BuildBossBar(self)
     for _, d in ipairs(SMALL) do BuildSmall(self, d) end
+    if prof.quietText then self:SetQuietText(true) end
 
     local function OnEvent(_, event, unit)
         if HEALTH_EVENTS[event] then return API.Live(OnUnitEvent, self, event, unit) end
@@ -2353,6 +2355,95 @@ M.POWER_COLOR, M.ROLE_SEAL, M.OUT_OF_RANGE = POWER_COLOR, ROLE_SEAL, OUT_OF_RANG
 M.UpdateCombo, M.UpdatePlayerHealth = UpdateCombo, UpdatePlayerHealth
 M.HealthBar, M.RAID_STEP = HealthBar, RAID_STEP
 M.UpdateBoss = UpdateBoss
+
+local QUIET_IN, QUIET_OUT, QUIET_LOOK, QUIET_PAD = 0.15, 0.4, 0.1, 6
+local function OwnLayer(fs)
+    local over = fs:GetParent()
+    local layer = CreateFrame("Frame", nil, over)
+    layer:SetAllPoints(over)
+    layer:SetFrameLevel(over:GetFrameLevel())
+    layer.canvasX, layer.canvasY = over.canvasX, over.canvasY
+    fs:SetParent(layer)
+    return layer
+end
+
+local function QuietSpots(self)
+    if self.quietSpots and (self.quietSpots.pet or not M.Plates()) then return self.quietSpots end
+    local p, s, hud = self.player, self.small and self.small.pet, ns:GetModule("PlateHUD", true)
+    local pet = hud and hud.pet
+    local spots = self.quietSpots or {}
+    self.quietSpots = spots
+    local function Add(key, owners, list, pad)
+        if spots[key] or not owners[1] then return end
+        local spot = { alpha = 1, layers = {}, owners = owners, pad = pad or 0 }
+        for _, fs in ipairs(list) do spot.layers[#spot.layers + 1] = OwnLayer(fs) end
+        spots[key] = spot
+    end
+    local function Bars(key)
+        local owners, list = {}, {}
+        for _, side in ipairs(p.corner and { "R" } or p.split and { "L" } or { "L", "R" }) do
+            local bar = p[key .. side]
+            if bar and bar.text then
+                owners[#owners + 1] = bar.bar or bar
+                list[#list + 1] = bar.text
+            end
+        end
+        Add(key, owners, list, QUIET_PAD)
+    end
+    if p then
+        Bars("health")
+        Bars("power")
+    end
+    if pet and pet.frame and pet.text then Add("pet", { pet.frame }, { pet.text })
+    elseif s and s.health and s.health.text then Add("pet", { s.button }, { s.health.text }) end
+    return spots
+end
+
+local function Pointed(spot)
+    local pad = spot.pad
+    for _, owner in ipairs(spot.owners) do
+        if owner:IsVisible() and owner:IsMouseOver(pad, -pad, -pad, pad) then return true end
+    end
+    return false
+end
+
+local function QuietBusy(self)
+    if not self.db.profile.quietText or self.testHealth or InCombatLockdown() or UnitAffectingCombat("player") then return true end
+    local fd = ns:GetModule("Fader", true)
+    return fd and fd.forced or false
+end
+
+local function QuietStep(self, elapsed)
+    self.quietWait = (self.quietWait or 0) - elapsed
+    if self.quietWait <= 0 then
+        self.quietWait = QUIET_LOOK
+        local busy, free = QuietBusy(self), not (IsMouselooking and IsMouselooking())
+        for _, spot in pairs(QuietSpots(self)) do
+            spot.want = (busy or free and Pointed(spot)) and 1 or 0
+        end
+    end
+    local still = true
+    for _, spot in pairs(self.quietSpots) do
+        local want = spot.want or 1
+        if spot.alpha ~= want then
+            still = false
+            spot.alpha = want == 1 and math.min(1, spot.alpha + elapsed / QUIET_IN) or math.max(0, spot.alpha - elapsed / QUIET_OUT)
+            for _, layer in ipairs(spot.layers) do layer:SetAlpha(spot.alpha) end
+        end
+    end
+    if still and not self.db.profile.quietText then self.quiet:Hide() end
+end
+
+M.SetQuietText = function(self, on)
+    self.db.profile.quietText = on and true or false
+    if not self.quiet then
+        if not on then return end
+        self.quiet = CreateFrame("Frame")
+        self.quiet:SetScript("OnUpdate", function(_, elapsed) QuietStep(self, elapsed) end)
+    end
+    self.quietWait = 0
+    self.quiet:Show()
+end
 
 M.SetShields = function(self, on)
     self.db.profile.shields = on and true or false

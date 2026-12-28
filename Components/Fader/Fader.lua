@@ -257,15 +257,6 @@ local function OwnPad(self)
     return self.db.profile.explorer and P and P.InUse and P.InUse() and not (P.Native and P.Native()) or false
 end
 
-local function Attackable() return UnitExists("target") and UnitCanAttack("player", "target") or false end
-
-M.Joins = function(self)
-    local p = self.db.profile
-    if self.joined or p.enabled == false or not p.explorer or p.friendly then return true end
-    self.joined = p.combat ~= false and InCombat() or p.target and Attackable() or InDungeon(p) or nil
-    return self.joined or false
-end
-
 local function PartOn(self, part)
     return self.db.profile.parts[part] or PAD_ALSO[part] and (self.also or 0) > 0 or false
 end
@@ -676,10 +667,6 @@ M.OnEnable = function(self)
             local p = self.db.profile
             ally, allyMoving = Slide(self, "ally", UnitExists("target") and 1 or 0, dt)
             near, nearMoving = Slide(self, "near", p.mouseover ~= false and Free() and Over(_G.GonkastUIPlayerAurasHot) and 1 or 0, dt)
-            if not self.joined and UnitExists("target") and self:Joins() and self.joined then
-                local cam = ns:GetModule("Camera", true)
-                if cam and cam.Follow then cam:Follow() end
-            end
         end
         local dMoving, dirty = sharing or alsoMoving or allyMoving or nearMoving, sharing or also or ally or near or late and not InCombatLockdown()
         if late and not InCombatLockdown() then late = false end
@@ -765,7 +752,6 @@ M.OnEnable = function(self)
     pcall(f.RegisterEvent, f, "ACTIONBAR_SHOWGRID")
     pcall(f.RegisterEvent, f, "ACTIONBAR_HIDEGRID")
     f:SetScript("OnEvent", function(_, event, arg)
-        if event == "PLAYER_TARGET_CHANGED" then self.joined = nil end
         if event == "PLAYER_REGEN_DISABLED" then
             Unmute()
             late = true
@@ -833,9 +819,6 @@ end
 
 M.Reapply = function(self)
     if self.alpha then Apply(self, self.alpha) end
-    self.joined = nil
-    local cam = ns:GetModule("Camera", true)
-    if cam and cam.Follow then cam:Follow() end
 end
 
 M.SetExplorer = function(self, on)

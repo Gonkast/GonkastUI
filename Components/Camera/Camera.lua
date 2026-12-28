@@ -114,16 +114,10 @@ local function Talking()
     return talk ~= nil or f and f:IsShown() or false
 end
 
-local function Joined()
-    if not UnitExists("target") then return false end
-    local fader = ns:GetModule("Fader", true)
-    return not (fader and fader.Joins) or fader:Joins()
-end
-
 local function Resting(self)
     if Corners() then return SHOULDER_CORNERS end
     if Plates() then return SHOULDER_PLATES end
-    if self.db.profile.on and ns.Canvas.Layout() == "split" and not Joined() then return SHOULDER end
+    if self.db.profile.on and ns.Canvas.Layout() == "split" and not UnitExists("target") then return SHOULDER end
     return 0
 end
 
@@ -168,10 +162,6 @@ local function Shoulder(self, now)
         if t >= 1 then f:Hide() end
     end)
     glider:Show()
-end
-
-M.Follow = function(self)
-    if self:IsEnabled() and CameraOn(self) and not talk and not self.asking then Shoulder(self) end
 end
 
 local TALK_CVARS = {
@@ -496,9 +486,8 @@ M.OnEnable = function(self)
                 return
             end
             local ask = (self.targetAsk or 0) + 1
-            self.targetAsk, self.asking = ask, true
+            self.targetAsk = ask
             C_Timer.After(Patience(), function()
-                if self.targetAsk == ask then self.asking = nil end
                 if self.targetAsk == ask and self:IsEnabled() and CameraOn(self) then Shoulder(self) end
             end)
         end)

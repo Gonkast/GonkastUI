@@ -5,6 +5,7 @@ M.label = "Quest tracker"
 M.standDowns = { "MyCustomFrames" }
 M.defaults = { profile = {
     maxQuests = 2,
+    zone = true,
     blizzardInInstances = false,
     questie = true,
     nearest = false,
@@ -393,6 +394,94 @@ local function Scenario()
     return e, bonus
 end
 
+local MICRO = Enum and Enum.UIMapType and Enum.UIMapType.Micro or 5
+
+local function ZoneOf(map)
+    local info = Num(map) and map ~= 0 and C_Map and Call(C_Map.GetMapInfo, map) or nil
+    if info and info.mapType == MICRO and (info.parentMapID or 0) ~= 0 then return info.parentMapID end
+    return info and map or nil
+end
+
+local function Here()
+    if M.db.profile.zone == false then return end
+    return { name = Str(Call(GetRealZoneText)), map = ZoneOf(C_Map and Call(C_Map.GetBestMapForUnit, "player")) }
+end
+
+local function InZone(here, id, logIndex)
+    if here.map and ZoneOf(Call(GetQuestUiMapID, id)) == here.map then return 2 end
+    return here.name and Header(logIndex) == here.name and 1 or nil
+end
+
+local function Dropped(id)
+    local q = Questie()
+    return M.memo.off[id] or q and q.Dropped(id) or false
+end
+
+local function Away(e)
+    if e.dist then return e.dist end
+    local square, reach = Call(C_QuestLog.GetDistanceSqToQuest, e.id)
+    return reach and Num(square) and math.sqrt(square) or math.huge
+end
+
+local function Main(list, id)
+    local own, best, far = M.memo.own, nil, nil
+    local mine = own and own.id == id
+    for _, e in ipairs(list) do
+        if e.here and e.id == id then
+            if mine then own.been = true end
+            return id
+        end
+    end
+    if mine and not own.been then return id end
+    for _, e in ipairs(list) do
+        if e.here and not e.failed then
+            if e.id == M.main then return e.id end
+            local d = Away(e)
+            if not best or e.here > best.here or e.here == best.here and d < far then best, far = e, d end
+        end
+    end
+    M.main = best and best.id
+    return M.main or id
+end
+
+local function Untrack(e)
+    if e.task then return Call(C_QuestLog.RemoveWorldQuestWatch, e.id) end
+    M.memo.off[e.id] = true
+    Call(C_QuestLog.RemoveQuestWatch, e.id)
+    M:Refresh()
+end
+
+local function Remember(self)
+    local memo = self.db.char or {}
+    memo.off = memo.off or {}
+    self.memo = memo
+    if not (C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID) then return end
+    hooksecurefunc(C_SuperTrack, "SetSuperTrackedQuestID", function(id)
+        local now = GetTime()
+        if not Num(id) or id == 0 then
+            memo.own = nil
+        elseif not (self.taken == id and self.takenAt == now) then
+            memo.own, self.ownAt = { id = id }, now
+        end
+    end)
+end
+
+local function Note(self, event, id, added)
+    local memo = self.memo
+    if not Num(id) then return end
+    if event == "QUEST_ACCEPTED" then
+        memo.off[id] = nil
+        self.taken, self.takenAt = id, GetTime()
+        if memo.own and memo.own.id == id and self.ownAt == self.takenAt then memo.own = nil end
+    elseif event == "QUEST_WATCH_LIST_CHANGED" then
+        if added then memo.off[id] = nil
+        elseif added == false and not (self.Questie and self.Questie.Keeps()) and Call(C_QuestLog.GetLogIndexForQuestID, id) then memo.off[id] = true end
+    elseif event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
+        memo.off[id] = nil
+        if memo.own and memo.own.id == id then memo.own = nil end
+    end
+end
+
 local function Collect()
     local list, seen = {}, {}
     local CQ = C_QuestLog
@@ -416,6 +505,20 @@ local function Collect()
             if e then list[#list + 1] = e end
         end
     end
+    local here = Here()
+    for i = 1, here and Call(CQ.GetNumQuestLogEntries) or 0 do
+        local info = LogInfo(i)
+        local id = info and not (info.isHeader or info.isHidden or info.isTask or info.isBounty) and info.questID
+        if id and not seen[id] and not Dropped(id) and InZone(here, id, i) then
+            seen[id] = true
+            local e = Entry(id)
+            if e then list[#list + 1] = e end
+        end
+    end
+    for _, e in ipairs(here and list or NOOP) do
+        e.here = InZone(here, e.id, e.logIndex)
+        if e.here then e.group = here.name or e.group end
+    end
     local function Task(id, near)
         if not id or seen[id] then return end
         seen[id] = true
@@ -429,6 +532,7 @@ local function Collect()
     local instance, bonus = Scenario()
     local focusID = C_SuperTrack and Call(C_SuperTrack.GetSuperTrackedQuestID)
     local focus
+    if here then focusID = Main(list, focusID) end
     if focusID and focusID ~= 0 then
         for i, e in ipairs(list) do
             if e.id == focusID then focus = table.remove(list, i) break end
@@ -444,8 +548,8 @@ local function Collect()
         focus = instance
     end
     local order, n = { [focusGroup or ""] = 0 }, 0
-    local here = Call(GetRealZoneText)
-    if type(here) == "string" and here ~= "" then order[here] = -1 end
+    local zone = Str(Call(GetRealZoneText))
+    if zone then order[zone] = -1 end
     if q and M.db.profile.nearest then
         table.sort(list, function(a, b)
             if (a.dist or math.huge) ~= (b.dist or math.huge) then return (a.dist or math.huge) < (b.dist or math.huge) end
@@ -594,7 +698,7 @@ local function OnRowClick(btn, mouse)
     if not e or e.scenario then return end
     local q = not e.task and Questie()
     if IsShiftKeyDown() then
-        Call(e.task and C_QuestLog.RemoveWorldQuestWatch or C_QuestLog.RemoveQuestWatch, e.id)
+        Untrack(e)
     elseif IsControlKeyDown() and M.CanPoint(e.task) then
         M.Point(e.id, e.title, e.task)
     elseif mouse == "RightButton" then
@@ -634,9 +738,7 @@ local function RowMenu(b)
         if link then
             root:CreateButton("Link in chat", function() ns.Pad.ToChat(link) end)
         end
-        root:CreateButton("Untrack", function()
-            Call(e.task and C_QuestLog.RemoveWorldQuestWatch or C_QuestLog.RemoveQuestWatch, e.id)
-        end)
+        root:CreateButton("Untrack", function() Untrack(e) end)
     end)
 end
 
@@ -1717,6 +1819,7 @@ end
 M.OnEnable = function(self)
     if not (C_QuestLog and C_QuestLog.GetNumQuestWatches) then return end
     self.measure = Floor
+    Remember(self)
     Build(self)
     if C.OnRescale then C.OnRescale(function() for _, f in ipairs(pixelFns) do f() end end) end
     C.OnRestyle(function() Queue(self) end)
@@ -1734,7 +1837,8 @@ M.OnEnable = function(self)
     end
     pcall(ev.RegisterUnitEvent, ev, "UNIT_QUEST_LOG_CHANGED", "player")
     local header = Enum and Enum.UIWidgetVisualizationType and Enum.UIWidgetVisualizationType.ButtonHeader
-    ev:SetScript("OnEvent", function(_, event, info)
+    ev:SetScript("OnEvent", function(_, event, info, added)
+        Note(self, event, info, added)
         if event == "UPDATE_UI_WIDGET" and not self.widgets
             and not (header and type(info) == "table" and info.widgetType == header) then return end
         if event == "PLAYER_REGEN_DISABLED" then return Leave(self) end
@@ -1743,7 +1847,7 @@ M.OnEnable = function(self)
             return
         end
         if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
-            self.offset, self.anchor = nil, nil
+            self.offset, self.anchor, self.main = nil, nil, nil
             ChooseTracker(self)
         elseif event == "PLAYER_REGEN_ENABLED" then
             if self.pendingBlizzard ~= nil then SetBlizzardHidden(self, self.pendingBlizzard) end

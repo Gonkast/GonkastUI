@@ -180,10 +180,15 @@ ns.OnInitialize = function(self)
     end
 end
 
-local function GiveBack(leaving)
+local function SwitchedOff(module)
+    local profile = module.db.profile
+    return profile and profile.enabled == false
+end
+
+local function GiveBack(leaving, staying)
     for _, module in ipairs(ns.orderedModules or {}) do
         local running = module.db and module:IsEnabled() or false
-        if module.db and module.GiveBack and running == leaving then
+        if module.db and module.GiveBack and running == leaving and (not staying or SwitchedOff(module)) then
             local ok, err = pcall(module.GiveBack, module, leaving)
             if not ok then geterrorhandler()(err) end
         end
@@ -192,8 +197,8 @@ end
 
 local reloading = false
 local function Leaving()
-    if InCombatLockdown() or reloading and ns:IsAddOnEnabled(Addon) then return end
-    GiveBack(true)
+    if InCombatLockdown() then return end
+    GiveBack(true, reloading and ns:IsAddOnEnabled(Addon))
 end
 
 local function Late(self)

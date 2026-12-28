@@ -914,11 +914,13 @@ C.CloseButton = function(parent, size)
     return b
 end
 
-local TAG = 28
-C.ClassTag = function(cls)
-    local name = C.CLASS_EMBLEM[cls or ""]
-    local file = name and ns.Icons and ns.Icons[name]
-    return file and ("|T%s:%d:%d|t "):format(file, TAG, TAG) or ""
+C.NameLeft = function(fs)
+    local w, box = fs:GetStringWidth(), fs:GetWidth()
+    local j, safe = fs:GetJustifyH(), ns.API.IsSafeNumber
+    if safe(w) and safe(box) and box > 0 and w > box then w = box end
+    if j == "LEFT" or not safe(w) then return "RIGHT", fs, "LEFT", -3, 0 end
+    if j == "RIGHT" then return "RIGHT", fs, "RIGHT", -w - 3, 0 end
+    return "RIGHT", fs, "CENTER", -w / 2 - 3, 0
 end
 
 C.ShadowAlpha = function()

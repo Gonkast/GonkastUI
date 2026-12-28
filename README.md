@@ -98,6 +98,8 @@ Classes that use extra bars for their forms or stances have fewer free bars: the
 
 Each layout brings its own action bar, one row of 8 or three bars in the two Blizzard layouts, and remembers the one you choose. Controller is kept in all of them.
 
+The first bar has the same spells in every style. Bars 2 and 3 do not: Stacked shows the game's own bars 2 and 3, and the others show pages 2 and 3 of your main bar. To see the same three bars everywhere, turn on *Same three bars* in `/gui`, Action bars. Your spells on those pages are kept: turn it off and they are back.
+
 In the `plates` layout, the Paged, Dynamic and Controller bars are a honeycomb of 8 hexagons. Turn it off in Options, Action Bars, Honeycomb.
 
 If your mouse has no side buttons, use Alt for bar 4 instead (Options, Action Bars). A slot with no usable key gets its own number when that number is free. ConsolePort is optional for this bar. With a controller, the D-pad, X, Y, B and the right stick click cast the 8 buttons and A jumps; without ConsolePort, a button you have bound to something else in the game keeps its binding.
@@ -120,9 +122,11 @@ The face on your pet's frame shows its mood. Point at it to see its damage, loya
 ## Nameplates
 
 - Your debuffs sit over the enemy's name, its buffs on the left, and crowd control bigger on the right, with the time left in the middle of each icon. They show on every enemy.
+- With the *Nameplates* layout, your target shows all its buffs and debuffs, yours first, also when it is an ally or its nameplate is out of view.
 - Enemy casts show under the health bar with their icon, name and time: gold can be interrupted, gray with a shield cannot. *Enemy cast bars* changes it to a thin line or turns it off.
 - Make the whole nameplate smaller or bigger, from 70% to 150%, and choose the space between nameplates.
 - Resize the buff and debuff icons on their own, from 70% to 160% (in the Nameplates layout, also the ones by your frame and your target's), and our damage numbers, from 70% to 200%.
+- With a controller, the enemy you are aiming at stands out before you target it: a bigger nameplate with a gold arrow and a light edge. Allies get the arrow over their name.
 - Friendly NPC nameplates have their own switch in Allies. Turning them off in the game counts too: they stay off.
 - GonkastUI turns on the game's nameplate stacking once, so they overlap less. You can turn it off.
 
@@ -169,6 +173,8 @@ Turn the mouse wheel at any time and the zoom is yours until the next conversati
 
 When the game shows its exit button for an event, such as *Leave Catch Up*, it becomes a small X next to the quest title. Failed quests show in red.
 
+Quests of the zone you are in come first, even the ones you do not track, and the nearest becomes your main quest. A quest you focus yourself stays on top until you have been to its zone and left, and one you untrack does not come back by itself. To see only the quests you track, turn off *Quests of your zone first* in `/gui`, World, Quests.
+
 The list shows two quests under your main one, and the mouse wheel moves through the rest. For a longer list, raise *Quests in the list* in `/gui`, World, Quests: up to twelve, as many as fit above your chat.
 
 ## Minimap
@@ -201,7 +207,7 @@ Turn it off in `/gui`, Windows, to get the game's own map window back.
 
 ## Map addons (Forever)
 
-- **Skycoat**: its snow, ice and rain settle on the GonkastUI minimap ring. With the *Nameplates* layout, snow and icicles also settle on your frame and your target's, and snow on the top row of buttons, the controller bar and the quest bar. Turn each one off in Skycoat's own options.
+- **Skycoat**: its snow and rain settle on the GonkastUI minimap ring, with the frost inside it, over the map. In every layout, snow and icicles also settle on your frame and your target's, and snow on the top row of buttons, the controller bar and the quest bar. Turn each one off in Skycoat's own options.
 - **OpenMap Minimap**: its map sits inside the GonkastUI ring, without its own frame and buttons. Click the level badge to open the button drawer: OpenMap Minimap opens its settings there, and right-click opens its map tools. If you drag the map away, an arrow on the ring brings you back. Turn OpenMap Minimap off and the normal minimap returns.
 - **Titanview**: its button goes in the same drawer.
 

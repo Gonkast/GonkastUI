@@ -103,9 +103,12 @@ local NAME_W, VEIL_W, VEIL_H, VEIL = 230, 170, 34, 0.6
 local size = 1
 local function PlateScale() return C.Root():GetEffectiveScale() * SIZE * size end
 
+local AIM = { k = 1.2, size = 24, foot = 6.4, gap = 2, color = { 0.957, 0.941, 0.886 } }
 local function Rescale(f)
-    f:SetScale(PlateScale())
-    if f.pad then f.pad:SetScale(PlateScale()) end
+    if InCombatLockdown() and f:IsProtected() then return end
+    local k = PlateScale() * (f.isAimed and AIM.k or 1)
+    f:SetScale(k)
+    if f.pad then f.pad:SetScale(k) end
 end
 
 local function Build(nameplate)
@@ -182,15 +185,6 @@ end
 local covered
 local QuestMark, UpdateFaction, Sides
 
-local function NameLeft(fs)
-    local w, box = fs:GetStringWidth(), fs:GetWidth()
-    local j = fs:GetJustifyH()
-    if API.IsSafeNumber(w) and API.IsSafeNumber(box) and box > 0 and w > box then w = box end
-    if j == "LEFT" or not API.IsSafeNumber(w) then return "RIGHT", fs, "LEFT", -3, 0 end
-    if j == "RIGHT" then return "RIGHT", fs, "RIGHT", -w - 3, 0 end
-    return "RIGHT", fs, "CENTER", -w / 2 - 3, 0
-end
-
 local watched = {}
 local function Watch(fs, f)
     if not fs or watched[fs] then return end
@@ -247,7 +241,7 @@ QuestMark = function(f)
     if not (f.unit and f:IsShown()) then return end
     if f.nameOnly then
         q:ClearAllPoints()
-        q:SetPoint(NameLeft(f.nameOnlyText))
+        q:SetPoint(C.NameLeft(f.nameOnlyText))
         q:SetSize(QUEST_SIZE, QUEST_SIZE)
         Watch(f.nameOnlyText, f)
     else
@@ -261,7 +255,7 @@ QuestMark = function(f)
     end
     local host = fs and fs:GetParent() or q
     w:ClearAllPoints()
-    if fs then w:SetPoint(NameLeft(fs)) else w:SetPoint("CENTER", q, "CENTER") end
+    if fs then w:SetPoint(C.NameLeft(fs)) else w:SetPoint("CENTER", q, "CENTER") end
     w:SetFrameStrata(host:GetFrameStrata())
     w:SetFrameLevel(host:GetFrameLevel() + 10)
 end
@@ -367,7 +361,29 @@ local function Fit(f, left, right)
     b:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", x1 - f.canvasX, -(y1 - f.canvasY))
 end
 
+AIM.Place = function(f)
+    if not f.isAimed then
+        if f.arrow then f.arrow:Hide() end
+        return
+    end
+    local t = f.arrow
+    if not t then
+        t = f:CreateTexture(nil, "OVERLAY")
+        t:SetTexture(API.GetMedia("FX\\aim"))
+        t:SetVertexColor(unpack(C.SELECT_COLOR))
+        t:SetSize(AIM.size, AIM.size)
+        f.arrow = t
+    end
+    local own = f.aurasShown and f.auras and not (f.auras.off and f.auras.off.own) and f.auras.by and f.auras.by.own
+    t:ClearAllPoints()
+    if not (own and pcall(t.SetPoint, t, "BOTTOM", own, "TOP", 0, 1 - AIM.foot)) then
+        t:SetPoint("BOTTOM", f.nameOnly and f.nameOnlyText or f.name, "TOP", 0, AIM.gap - AIM.foot)
+    end
+    t:Show()
+end
+
 local function PadAuras(f)
+    AIM.Place(f)
     local b = f.pad
     if not b then return end
     for name, tex in pairs(b.auras) do
@@ -529,6 +545,34 @@ local function Outline(f, on)
     end
 end
 
+AIM.Edge = function(f)
+    local c = f.isAimed and AIM.color or C.SELECT_COLOR
+    f.outline:SetVertexColor(c[1], c[2], c[3])
+    f.outline:SetAlpha(f.nameOnly and 0 or OUTLINE_ALPHA)
+    Outline(f, f.isTarget or f.isAimed)
+    AIM.Place(f)
+end
+
+AIM.Plate = function(unit)
+    local ok, np = pcall(C_NamePlate.GetNamePlateForUnit, unit, true)
+    return ok and np or nil
+end
+
+AIM.Read = function()
+    local enemy, friend, act = AIM.Plate("softenemy"), AIM.Plate("softfriend"), AIM.Plate("softinteract")
+    for _, f in pairs(plates) do
+        local np = f:GetParent()
+        local on = not f.isTarget and (np == enemy or np == friend
+            or np == act and not API.SafeBool(UnitCanAttack, "player", f.unit)) or false
+        if on ~= (f.isAimed or false) then
+            f.isAimed = on
+            Rescale(f)
+            AIM.Edge(f)
+            UpdateQuiet(f)
+        end
+    end
+end
+
 local function StackBounds(nameplate, f)
     if not nameplate.SetStackingBoundsFrame then return end
     local b = nameplate.__gonkPad
@@ -570,9 +614,10 @@ end
 local function UpdateTarget()
     local tp = C_NamePlate.GetNamePlateForUnit("target", true)
     hasTarget = UnitExists("target") and true or false
+    for _, f in pairs(plates) do f.isTarget = tp ~= nil and f:GetParent() == tp end
+    AIM.Read()
     for _, f in pairs(plates) do
-        f.isTarget = tp ~= nil and f:GetParent() == tp
-        Outline(f, f.isTarget)
+        AIM.Edge(f)
         UpdateQuiet(f)
         if not f.isTarget then UpdateAuras(f) end
     end
@@ -598,11 +643,8 @@ local function ApplyMode(f)
     if only then
         SetShownWithShadow(f.faction, false)
         SetShownWithShadow(f.marker, false)
-        f.outline:SetAlpha(0)
-    else
-        f.outline:SetAlpha(OUTLINE_ALPHA)
-        Outline(f, f.isTarget)
     end
+    AIM.Edge(f)
     f.name:SetShown(not only)
     f.veil:SetShown(not only)
     f.nameOnlyText:SetShown(only)
@@ -636,11 +678,12 @@ UpdateQuiet = function(f)
     if f == covered then
         f:SetAlpha(0)
     elseif quiet then
-        local on = API.SafeBool(UnitIsUnit, f.unit, "target") or API.SafeBool(UnitIsUnit, f.unit, "softinteract")
+        local on = f.isAimed or API.SafeBool(UnitIsUnit, f.unit, "target") or API.SafeBool(UnitIsUnit, f.unit, "softinteract")
         f:SetAlpha(on and 1 or 0)
     else
-        local a = (hasTarget and not f.isTarget) and OTHER_ALPHA or 1
-        if fighting and f.nameOnly and not f.isTarget then a = math.min(a, ALLY_FIGHT) end
+        local free = f.isTarget or f.isAimed
+        local a = (hasTarget and not free) and OTHER_ALPHA or 1
+        if fighting and f.nameOnly and not free then a = math.min(a, ALLY_FIGHT) end
         f:SetAlpha(a)
     end
     f.quiet = quiet and f:GetAlpha() == 0
@@ -676,7 +719,7 @@ local function Added(unit)
     if not nameplate or nameplate:IsForbidden() or IsObject(unit) then return end
     local f = nameplate.__gonk or Build(nameplate)
     f.unit = unit
-    f.isTarget, f.aurasShown = false, false
+    f.isTarget, f.isAimed, f.aurasShown = false, false, false
     f:SetScale(PlateScale())
     f:SetFrameLevel(nameplate:GetFrameLevel() + 1)
     f:Show()
@@ -1188,7 +1231,9 @@ M.OnEnable = function(self)
                          "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED" }) do
         ev:RegisterEvent(e)
     end
-    pcall(ev.RegisterEvent, ev, "PLAYER_SOFT_INTERACT_CHANGED")
+    for _, e in ipairs({ "PLAYER_SOFT_INTERACT_CHANGED", "PLAYER_SOFT_ENEMY_CHANGED", "PLAYER_SOFT_FRIEND_CHANGED" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
     pcall(ev.RegisterEvent, ev, "PLAYER_GUILD_UPDATE")
     pcall(ev.RegisterEvent, ev, "INSTANCE_ENCOUNTER_ENGAGE_UNIT")
     ev:RegisterEvent("UNIT_SPELLCAST_START")
@@ -1206,12 +1251,15 @@ M.OnEnable = function(self)
             end
         elseif event == "PLAYER_REGEN_ENABLED" then
             for _, p in ipairs(panels) do p.Scale(M.auraK) end
-            for _, f in pairs(plates) do Sides(f) end
+            for _, f in pairs(plates) do Rescale(f) Sides(f) end
             if self.stackWant ~= nil then self:SetStacking(self.stackWant) end
             FirstStacking(self)
             LateRecommended()
             if self.cvarPending then ApplyCVars(self) end
-        elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then for _, f in pairs(plates) do UpdateQuiet(f) end
+        elseif event == "PLAYER_SOFT_ENEMY_CHANGED" or event == "PLAYER_SOFT_FRIEND_CHANGED" then AIM.Read()
+        elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
+            AIM.Read()
+            for _, f in pairs(plates) do UpdateQuiet(f) end
         elseif event == "NAME_PLATE_UNIT_ADDED" then
             Added(unit)
             if WantNativeNameOnly() and unit and FriendlyNonPlayer(unit) then

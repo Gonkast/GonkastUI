@@ -188,11 +188,19 @@ local function BuildAuras(self, uf)
         list[#list + 1] = { set = "help", x = HELP.x, y = HELP.y, side = "RIGHT", per = 3, size = 30, tooltip = tip }
     end
     if #list > 0 then self.auras = Strips(uf.target.button, list, 1 / K) end
-    if harm then
-        local r, e = self.reserve, C.Get("boss-1-health")
-        if r then
-            r.auras = Strips(r.button, { { set = "harm", x = e.x + 14, y = e.y + e.h + 26, side = "LEFT", per = 6, size = 24, max = 2 } })
-        end
+    local r, e = self.reserve, C.Get("boss-1-health")
+    list = {}
+    if r and harm then
+        list[1] = { set = "awayHarm", x = e.x + 14, y = e.y + e.h + 26, side = "LEFT", per = 6, size = 24 }
+    end
+    if r and p.targetBuffs ~= false then
+        list[#list + 1] = { set = "awayHelp", x = e.x - 30, y = e.y + e.h / 2 - 12, side = "RIGHT", down = true, per = 3, size = 24 }
+    end
+    if #list > 0 then
+        local host = CreateFrame("Frame", nil, r.group)
+        host:SetAllPoints(r.button)
+        host.canvasX, host.canvasY = r.button.canvasX, r.button.canvasY
+        r.auras = Strips(host, list)
     end
 end
 
@@ -684,15 +692,15 @@ M.Check = function(self, again)
     local uf = UnitFrames()
     if not (self.built and uf and uf.target) then return end
     local np, f
-    local exists = UnitExists("target")
+    local exists, away = UnitExists("target"), false
     local mode = Testing() and "demo" or nil
     if not mode and exists then
         np, f = TargetPlate()
         mode = np and "plate" or "reserve"
         if mode == "reserve" then
-            local boss = uf.bossBar
-            if boss and boss.frame:IsShown() and boss.unit and API.SafeBool(UnitIsUnit, "target", boss.unit)
-                or API.SafeBool(UnitIsUnit, "target", "player") then mode = "none" end
+            local boss, me = uf.bossBar, API.SafeBool(UnitIsUnit, "target", "player")
+            if me or boss and boss.frame:IsShown() and boss.unit and API.SafeBool(UnitIsUnit, "target", boss.unit) then mode = "none" end
+            away = not me
         end
     end
     local bossOn = uf.bossBar and uf.bossBar.frame:IsShown() or false
@@ -712,7 +720,7 @@ M.Check = function(self, again)
     if r then
         r.group.place()
         r.button:SetShown(mode == "reserve")
-        if r.auras then r.auras.Set(mode == "reserve" and "target" or nil) end
+        if r.auras then r.auras.Set(away and "target" or nil) end
         if mode == "reserve" then uf.UpdateBoss(r) end
     end
     if self.placeTargetCast then self.placeTargetCast() end

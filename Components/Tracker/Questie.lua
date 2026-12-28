@@ -50,6 +50,16 @@ Q.Tracks = function(id)
     return Q.On() and Profile().trackerEnabled and Run(Mod("QuestieTracker").IsTrackedByQuestie, id) and true or false
 end
 
+Q.Keeps = function()
+    local ok, on = pcall(function() return _G.QuestieLoader ~= nil and Profile().trackerEnabled end)
+    return ok and on and true or false
+end
+
+Q.Dropped = function(id)
+    local char = Q.Keeps() and Profile().autoTrackQuests and _G.Questie.db.char
+    return char and char.AutoUntrackedQuests and char.AutoUntrackedQuests[id] and true or false
+end
+
 Q.Fill = function(e)
     if not Q.On() then return end
     local quest = Quest(e.id)

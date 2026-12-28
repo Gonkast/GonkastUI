@@ -370,6 +370,8 @@ local function PerLine(row, least)
         bar = { x = 960, w = SITE_CLEAR - site[2] }
     end
     local x = bar and bar.x + bar.w or 1240
+    local uf, tot = ns:GetModule("UnitFrames", true), C.Get("tot-health")
+    if uf and tot and C.Layout() == "classic" then x = x + uf.BOSS_SIDE + tot.w end
     local room = C.Root():GetWidth() / 2 - (1920 - row.right) - (x - 960) - BAR_GAP
     return math.max(least, math.floor((room + row.spacing) / (row.w + row.spacing)))
 end
@@ -649,11 +651,18 @@ local PLATE_OWN = {
     { key = "GonkastPlateOthers", filter = "HARMFUL|INCLUDE_NAME_PLATE_ONLY", without = "|!PLAYER|!CROWD_CONTROL",
       needsWithout = true, harmful = true, max = 2, candidateFilters = { nameplateShowAll = true } },
 }
-local PLATE_HARM = { PLATE_CONTROL[1], PLATE_OWN[1], PLATE_OWN[2] }
 local PLATE_HELP = {
     { key = "GonkastPlateSteal", filter = "HELPFUL|RAID_PLAYER_DISPELLABLE", max = 3, color = STEAL },
     { key = "GonkastPlateImportant", filter = "HELPFUL|IMPORTANT", without = "|!RAID_PLAYER_DISPELLABLE", max = 2 },
 }
+local function UpTo(g, n) return setmetatable({ max = n }, { __index = g }) end
+local OTHERS = { key = "GonkastTargetOthers", filter = "HARMFUL|INCLUDE_NAME_PLATE_ONLY", without = "|!PLAYER|!CROWD_CONTROL",
+    needsWithout = true, harmful = true }
+local PLAIN = { key = "GonkastTargetBuffs", filter = "HELPFUL", without = "|!RAID_PLAYER_DISPELLABLE|!IMPORTANT", needsWithout = true }
+local TARGET_HARM = { UpTo(PLATE_OWN[1], 6), UpTo(OTHERS, 6) }
+local TARGET_HELP = { PLATE_HELP[1], PLATE_HELP[2], UpTo(PLAIN, 4) }
+local AWAY_HARM = { UpTo(PLATE_CONTROL[1], 1), UpTo(PLATE_OWN[1], 3), UpTo(OTHERS, 2) }
+local AWAY_HELP = { UpTo(PLATE_HELP[1], 2), UpTo(PLATE_HELP[2], 1), UpTo(PLAIN, 3) }
 local PLATE_PER_LINE, PLATE_GAP = 5, 4
 local HELP_SIZE, CONTROL_SIZE = 20, 30
 
@@ -763,7 +772,8 @@ end
 
 local LOW = 0.68
 local STRIPS = {
-    harm = PLATE_HARM, help = PLATE_HELP, own = PLATE_OWN, control = PLATE_CONTROL,
+    own = TARGET_HARM, help = TARGET_HELP, control = PLATE_CONTROL,
+    awayHarm = AWAY_HARM, awayHelp = AWAY_HELP,
     buffs = { { key = "GonkastFollowBuffs", filter = "HELPFUL" } },
     debuffs = { { key = "GonkastFollowDebuffs", filter = "HARMFUL", harmful = true } },
 }

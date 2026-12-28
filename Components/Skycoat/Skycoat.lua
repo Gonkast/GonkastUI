@@ -25,6 +25,7 @@ local ICE = { start = 1.5, short = 12, long = 13, near = 4, far = 9, tip = 32 }
 local TILE = { art = 23, x = 2, y = 8, w = 27, h = 42 }
 local MEDAL = { x = 0.235, y = 0.115 }
 local LINE = { rise = 5.5, sink = 1 }
+local LONG = { ["target-health"] = { tip = 0.1, foot = 0.27 }, ["target-boss-health"] = { tip = 0.06, foot = 0.1 } }
 
 local function Layer(name, x, y, w, h)
     local art = ART[name]
@@ -41,13 +42,18 @@ local function Layer(name, x, y, w, h)
     return layer
 end
 
+local function Wanted(switch)
+    local set = _G.SkycoatDB
+    return not (switch and type(set) == "table" and set[switch] == false)
+end
+
 local function Sky()
     local sky = _G.SkycoatWeatherProfiles
     local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Skycoat_Palettes")
     return loaded and type(sky) == "table" and sky.RegisterTarget and sky.RegisterProfile and sky.Invalidate and sky or nil
 end
 
-local function Dress(self, key, owner, parent, level, layers, switch)
+local function Dress(self, key, owner, parent, level, layers, switch, seen)
     local w, h = owner:GetWidth(), owner:GetHeight()
     local f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints(owner)
@@ -55,11 +61,10 @@ local function Dress(self, key, owner, parent, level, layers, switch)
     f:SetFrameLevel(level)
     f:SetIgnoreParentAlpha(true)
     f:SetAlpha(UNSEEN)
-    f.owner, f.key, f.switch, f.shade = owner, key, switch, UNSEEN
+    f.owner, f.key, f.switch, f.shade = seen or owner, key, switch, UNSEEN
     f:SetScript("OnShow", function() pcall(self.sky.Invalidate, key) end)
     local function Where()
-        local set = _G.SkycoatDB
-        if switch and type(set) == "table" and set[switch] == false then return end
+        if not Wanted(switch) then return end
         return LAYOUT, f, f, w, h
     end
     if pcall(self.sky.RegisterProfile, key, LAYOUT, { width = w, height = h, layers = layers })
@@ -77,29 +82,54 @@ local function Lift(text, owner, level)
     text:SetParent(top)
 end
 
-local function DressUnit(self, key, u, side)
-    local b, left = u.button, side == "left"
-    local ring, hp, mp = C.Get("player-portrait-frame"), C.Get("player-health-" .. side .. "-frame"), C.Get("player-power-" .. side .. "-frame")
-    if not (ring and hp and mp and u.ring) then return end
+local function DressUnit(self, key, u, sides, host, seen)
+    local b, ring, rim = u.button, C.Get("player-portrait-frame"), host.ring
+    if not (ring and rim) then return end
     local _, _, _, _, _, tex = C.Texture(ring.tex)
     local hole = tex and tex.hole or { cx = 0.5, cy = 0.545 }
     local cx, cy, r = ring.x + hole.cx * ring.w, ring.y + hole.cy * ring.h, ring.w * 0.485
-    local layers = {}
-    local function Add(name, x0, x1, y, h)
-        if left then x0, x1 = 2 * cx - x1, 2 * cx - x0 end
-        layers[#layers + 1] = Layer(name, x0 - b.canvasX, y - b.canvasY, x1 - x0, h)
+    local level, layers = rim:GetParent():GetFrameLevel() + 1, {}
+    for _, side in ipairs(sides) do
+        local left = side == "left"
+        local hp, mp = C.Get("player-health-" .. side .. "-frame"), C.Get("player-power-" .. side .. "-frame")
+        local function Add(name, x0, x1, y, h)
+            if left then x0, x1 = 2 * cx - x1, 2 * cx - x0 end
+            layers[#layers + 1] = Layer(name, x0 - b.canvasX, y - b.canvasY, x1 - x0, h)
+        end
+        local function Far(e) return left and 2 * cx - e.x or e.x + e.w end
+        if hp and mp then
+            local join, healthEnd, powerEnd = cx + r - BAR.join, Far(hp), Far(mp)
+            Add("fringe", join + ICE.near, powerEnd - ICE.far, mp.y + mp.h * EDGE.power - ICE.start, ICE.short)
+            Add("icicles", powerEnd + 1, healthEnd - ICE.tip, hp.y + hp.h * EDGE.health - ICE.start, ICE.long)
+            Add("snow", join, healthEnd - BAR.tip, hp.y + hp.h * EDGE.top - BAR.rise, BAR.rise + BAR.sink)
+        end
+        Lift(u[left and "nameL" or "nameR"] or u.name, b, level + 2)
     end
-    local function Far(e) return left and 2 * cx - e.x or e.x + e.w end
-    local join, healthEnd, powerEnd = cx + r - BAR.join, Far(hp), Far(mp)
-    Add("fringe", join + ICE.near, powerEnd - ICE.far, mp.y + mp.h * EDGE.power - ICE.start, ICE.short)
-    Add("icicles", powerEnd + 1, healthEnd - ICE.tip, hp.y + hp.h * EDGE.health - ICE.start, ICE.long)
-    Add("snow", join, healthEnd - BAR.tip, hp.y + hp.h * EDGE.top - BAR.rise, BAR.rise + BAR.sink)
-    local q = 2 * r * RING.size / RING.art
-    local x, y = cx - RING.art * q / 2 + RING.x * q, cy - RING.art * q / 2
-    layers[#layers + 1] = Layer("cap", x - b.canvasX, y - b.canvasY, RING.w * q, RING.h * q)
-    local level = u.ring:GetParent():GetFrameLevel() + 1
-    Dress(self, key, b, b:GetParent(), level, layers)
-    Lift(left and u.name or u.nameR, b, level + 2)
+    if host == u then
+        local q = 2 * r * RING.size / RING.art
+        local x, y = cx - RING.art * q / 2 + RING.x * q, cy - RING.art * q / 2
+        layers[#layers + 1] = Layer("cap", x - b.canvasX, y - b.canvasY, RING.w * q, RING.h * q)
+    end
+    Dress(self, key, b, b:GetParent(), level, layers, nil, seen)
+end
+
+local function DressBar(self, key, b, set, name, switch)
+    local e, long = C.Get(name .. "-frame"), LONG[name]
+    if not (e and set and set.health) then return end
+    local x, y, level = e.x - b.canvasX, e.y - b.canvasY, set.health:GetFrameLevel() + 8
+    Dress(self, key, b, b:GetParent(), level, {
+        Layer("icicles", x + e.w * long.foot, y + e.h * EDGE.health - ICE.start, e.w * (1 - 2 * long.foot), ICE.long),
+        Layer("snow", x + e.w * long.tip, y + e.h * EDGE.top - BAR.rise, e.w * (1 - 2 * long.tip), BAR.rise + BAR.sink),
+    }, switch, set.health)
+    Lift(set.name, b, level + 2)
+end
+
+local function DressTarget(self, uf)
+    local t = uf.target
+    if t.split then return DressUnit(self, "target", t, { "right" }, uf.player, t.health) end
+    if t.corner then return DressUnit(self, "target", t, { "left" }, t) end
+    DressBar(self, "target", t.button, t.normal, "target-health")
+    DressBar(self, "GonkastUITargetBoss", t.button, t.boss, "target-boss-health", "target")
 end
 
 local function DressButton(self, key, i, btn, edge, group, medal)
@@ -110,12 +140,12 @@ local function DressButton(self, key, i, btn, edge, group, medal)
     Lift(btn.keyText, edge, level + 2)
 end
 
-local function DressRow(self, name, bar, buttons)
+local function DressRow(self, name, buttons)
     local n = 0
     for _, btn in ipairs(buttons) do
-        if btn.gkEdge and btn:GetParent() == bar then
+        if btn.gkEdge and not (btn.below or btn.side) then
             n = n + 1
-            DressButton(self, "GonkastUI" .. name .. n, n, btn, btn.gkEdge, bar:GetParent())
+            DressButton(self, "GonkastUI" .. name .. n, n, btn, btn.gkEdge, btn:GetParent():GetParent())
         end
     end
 end
@@ -125,21 +155,22 @@ local function Look(self)
     local uf, bars, quests = ns:GetModule("UnitFrames", true), ns:GetModule("ActionBars", true), ns:GetModule("Tracker", true)
     if not done.player and uf and uf.player then
         done.player = true
-        DressUnit(self, "player", uf.player, "right")
+        local p = uf.player
+        DressUnit(self, "player", p, p.corner and { "right" } or p.split and { "left" } or { "left", "right" }, p)
     end
     if not done.target and uf and uf.target then
         done.target = true
-        DressUnit(self, "target", uf.target, "left")
+        DressTarget(self, uf)
     end
     local square = not (ns.ActionBarKit and ns.ActionBarKit.comb)
     if not done.bar and square and bars and bars.bar and bars.buttons then
         done.bar = true
-        DressRow(self, "Button", bars.bar, bars.buttons)
+        DressRow(self, "Button", bars.buttons)
         if bars.dismount then DressButton(self, "GonkastUIDismount", 0, bars.dismount, bars.dismount, bars.dismount:GetParent(), true) end
     end
     if not done.pad and square and bars and bars.padBar then
         done.pad = true
-        DressRow(self, "Pad", bars.padBar, bars.padBar.buttons)
+        DressRow(self, "Pad", bars.padBar.buttons)
     end
     local track = quests and quests.header and quests.header.track
     if not done.quests and track then
@@ -147,12 +178,12 @@ local function Look(self)
         Dress(self, "tracker", track, quests.group, track:GetFrameLevel() + 1,
             { Layer("snow", 0, -LINE.rise, track:GetWidth(), LINE.rise + LINE.sink) })
     end
-    local set = _G.SkycoatDB
-    local on = not (type(set) == "table" and set.actionbar == false)
-    if on ~= self.barsOn then
-        self.barsOn = on
-        for _, f in ipairs(self.coats) do
-            if f.switch then pcall(self.sky.Invalidate, f.key) end
+    for _, f in ipairs(self.coats) do
+        local on = Wanted(f.switch)
+        if f.on == nil then f.on = on end
+        if on ~= f.on then
+            f.on = on
+            pcall(self.sky.Invalidate, f.key)
         end
     end
 end
@@ -169,10 +200,10 @@ local function Shade(self)
 end
 
 M.OnEnable = function(self)
-    if self.sky or C.Layout() ~= "plates" then return end
+    if self.sky then return end
     self.sky = Sky()
     if not self.sky then return end
-    self.coats, self.done, self.barsOn = {}, {}, true
+    self.coats, self.done = {}, {}
     local shade, look = 0, 0
     Look(self)
     Shade(self)

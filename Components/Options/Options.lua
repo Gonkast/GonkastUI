@@ -957,6 +957,9 @@ local function BuildBars(self, page, col)
                 function(v) b.comb = v end, true, "Only in the Nameplates layout, without Stacked")),
                 function() return C.Layout() == "plates" and C.BarMode() ~= "stacked" end)
         end
+        Needs(col.Add(Toggle(self, page, "Same three bars", function() return b.sameBars == true end,
+            function(v) b.sameBars = v; ab:ApplySameBars() end, nil, "Bars 2 and 3 have the same spells as in Stacked")),
+            function() return C.BarMode() ~= "stacked" end)
     end
     if _G.C_GamePad and not _G.ConsolePort then
         col.Add(Toggle(self, page, "Use a controller", function() return GetCVar("GamePadEnable") == "1" end,
@@ -1396,6 +1399,8 @@ local function BuildQuests(self, page, col)
     local p = Live(m.db)
     col.Add(Slider(self, page, "Quests in the list", 2, 12, 1, function() return p.maxQuests end,
         function(v) p.maxQuests = v; m:Refresh() end, nil, nil, "Below your main quest, as many as fit"))
+    col.Add(Toggle(self, page, "Quests of your zone first", function() return p.zone ~= false end,
+        function(v) p.zone = v; m:Refresh() end, nil, "One of them becomes your main quest"))
     col.Add(Slider(self, page, "Background", 0, 1, 0.05, function() return p.background end,
         function(v) m:SetBackground(v) end, Percent, nil, "A soft shade behind them"))
     if not _G.QuestieLoader then

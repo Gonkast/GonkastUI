@@ -806,6 +806,34 @@ M.ClassLayer = function(b)
     return tex
 end
 
+local TAG, TAG_LIFT, TAG_LEVEL = 28, 1, 15
+M.NameTag = function(t, fs, cls)
+    local name, tag = C.CLASS_EMBLEM[cls or ""], t.tag
+    if not (fs and name) then
+        if tag then tag:Hide() end
+        return
+    end
+    if not tag then
+        tag = M.ClassLayer(t.button or fs:GetParent())
+        tag:SetSize(TAG, TAG)
+        tag:GetParent():SetFrameLevel(tag:GetParent():GetParent():GetFrameLevel() + TAG_LEVEL)
+        t.tag, tag.seen = tag, {}
+    end
+    local function Follow(_, a) if tag.name == fs then tag:SetAlpha(API.IsSafeNumber(a) and a <= 0 and 0 or 1) end end
+    if not tag.seen[fs] then
+        tag.seen[fs] = true
+        hooksecurefunc(fs, "SetAlpha", Follow)
+    end
+    tag.name = fs
+    Follow(fs, fs:GetAlpha())
+    local point, to, side, x = C.NameLeft(fs)
+    if fs:GetJustifyH() == "RIGHT" and side == "LEFT" then point, side, x = "LEFT", "RIGHT", -x end
+    tag:SetTexture(ns.Icons[name])
+    tag:ClearAllPoints()
+    tag:SetPoint(point, to, side, x, TAG_LIFT)
+    tag:Show()
+end
+
 local function MakeTargetMark(b, x, y, size)
     local tex = M.ClassLayer(b)
     C.Place(tex, nil, nil, { x = x - size / 2, y = y - size / 2, w = size, h = size })
@@ -863,6 +891,7 @@ end
 local function ClearSplitTarget(t)
     ShowSplitSide(t, false)
     if t.name then t.name:SetText("") end
+    M.NameTag(t)
 end
 
 local function UpdateTargetPower(t)
@@ -979,10 +1008,11 @@ M.PaintClass = function(t, cls, wide)
     C.ClassEmblem(t.class, cls, { x = be.x + (be.w - k) / 2, y = be.y + be.h * 0.97 - k / 2, w = k, h = k })
 end
 
-local function TargetTag(t, boss)
-    if t.plates or boss or API.SafeBool(UnitIsPlayer, "target") then return "" end
+local function TargetClass(t, boss)
+    if t.plates or boss or API.SafeBool(UnitIsPlayer, "target") then return end
+    if API.UnitIsBoss("target") then return "worldboss" end
     local ok, cls = pcall(UnitClassification, "target")
-    return C.ClassTag(API.UnitIsBoss("target") and "worldboss" or ok and API.IsSafeString(cls) and cls or nil)
+    return ok and API.IsSafeString(cls) and cls or nil
 end
 
 local function UpdateTargetInfo(t, sameFace)
@@ -995,7 +1025,7 @@ local function UpdateTargetInfo(t, sameFace)
     UpdateTargetMark(t)
     local isBoss = t.boss and TargetIsBoss()
     SetTargetMode(t, isBoss)
-    local fs, tag = t.name, TargetTag(t, isBoss)
+    local fs = t.name
     local okN, name = pcall(UnitName, "target")
     local okL, level = pcall(UnitLevel, "target")
     if okL and API.IsSafeNumber(level) and level < 0 then level = "??" end
@@ -1003,11 +1033,12 @@ local function UpdateTargetInfo(t, sameFace)
     if okN and okL then
         if UnitExists("targettarget") and not t.split and (t.plates or not t.corner) then
             local okT, tot = pcall(UnitName, "targettarget")
-            if okT then done = pcall(fs.SetFormattedText, fs, tag .. "|cff%s%s|r %s  » |cff9fd88a%s|r", LevelHex(level), level, name, tot) end
+            if okT then done = pcall(fs.SetFormattedText, fs, "|cff%s%s|r %s  » |cff9fd88a%s|r", LevelHex(level), level, name, tot) end
         end
-        if not done then done = pcall(fs.SetFormattedText, fs, tag .. "|cff%s%s|r %s", LevelHex(level), level, name) end
+        if not done then done = pcall(fs.SetFormattedText, fs, "|cff%s%s|r %s", LevelHex(level), level, name) end
     end
-    if not done and okN then pcall(fs.SetFormattedText, fs, tag .. "%s", name) end
+    if not done and okN then pcall(fs.SetFormattedText, fs, "%s", name) end
+    M.NameTag(t, fs, TargetClass(t, isBoss))
 
     local c = t.hostile
     if API.SafeBool(UnitIsPlayer, "target") and not API.SafeBool(UnitCanAttack, "player", "target") then
@@ -1149,6 +1180,7 @@ M.PetMood = function(parent, x, y, w, level)
     return f
 end
 
+M.BOSS_SIDE = 24
 local function BuildSmall(self, d)
     local names = { d.key == "pet" and "pet-health" or d.key .. "-health", d.key .. "-name" }
     if not C.Get(names[1]) then return end
@@ -1174,9 +1206,9 @@ local function BuildSmall(self, d)
             C.Shift(g, hr.x + hr.w + dx + 12 - fh.x, hr.y + dy + (hr.h - fh.h) / 2 - fh.y, "BOTTOMLEFT")
         end
     end
-    if d.key == "focus" and M.Plates() then
-        local fh, be = C.Get("focus-health"), C.Get("target-boss-health")
-        if fh and be then C.Shift(g, be.x - 24 - fh.w - fh.x, 0) end
+    if d.key ~= "pet" and (M.Plates() or C.Layout() == "classic") then
+        local h, be = C.Get(names[1]), C.Get("target-boss-health")
+        if be then C.Shift(g, (d.key == "tot" and be.x + be.w + M.BOSS_SIDE or be.x - M.BOSS_SIDE - h.w) - h.x, 0) end
     end
     if d.key == "tot" and C.Layout() == "corners" then
         local th, hl = C.Get("tot-health"), C.Get("player-health-left")

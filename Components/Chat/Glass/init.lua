@@ -169,7 +169,10 @@ Core.defaults = {
 function Core:OnInitialize()
   do
     local m = GonkNS.GetModule and GonkNS:GetModule("Chat", true)
-    if not (m and m.ShouldRun and m:ShouldRun()) then self:SetEnabledState(false) end
+    if not (m and m.ShouldRun and m:ShouldRun()) then
+      self:SetEnabledState(false)
+      for _, part in self:IterateModules() do part:SetEnabledState(false) end
+    end
   end
   self.listeners = {}
 

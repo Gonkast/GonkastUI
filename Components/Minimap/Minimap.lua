@@ -571,24 +571,82 @@ M.Claim = function(self)
     FitMap(self)
 end
 
-local COAT = { key = "minimap", layout = "UI-HUD-Minimap-Frame", size = 1.18 }
-local function SetupCoat(self, ring)
+local COAT = { key = "minimap", layout = "UI-HUD-Minimap-Frame", size = 1.18, art = 253 }
+local FROST = { key = "GonkastUIMinimap", layout = "GonkastUI", edge = 98, rim = 105 }
+
+local early = CreateFrame("Frame")
+early:RegisterEvent("ADDON_LOADED")
+early:SetScript("OnEvent", function(f, _, name)
+    if name ~= "Skycoat" then return end
+    f:UnregisterEvent("ADDON_LOADED")
     local sky = _G.SkycoatWeatherProfiles
-    if not (ring and type(sky) == "table" and sky.RegisterTarget and sky.Invalidate) then return end
-    local size = math.floor(ring.w * COAT.size + 0.5)
+    if type(sky) ~= "table" or type(sky.RegisterProfile) ~= "function" then return end
+    hooksecurefunc(sky, "RegisterProfile", function(key, layout, art)
+        if key == COAT.key and layout == COAT.layout then COAT.sheet = art end
+    end)
+end)
+
+local function Shrink(layer, k)
+    local c, small = COAT.art / 2, {}
+    for key, v in pairs(layer) do small[key] = v end
+    small.x, small.y = c + (layer.x - c) * k, (layer.y + c) * k - c
+    small.width, small.height = layer.width * k, layer.height * k
+    return small
+end
+
+local function SplitCoat()
+    local art = COAT.sheet
+    if not (type(art) == "table" and type(art.layers) == "table" and art.width == COAT.art) then return end
+    local rim, glass = {}, {}
+    for _, layer in ipairs(art.layers) do
+        if layer.class == "ice" then glass[#glass + 1] = Shrink(layer, FROST.edge / FROST.rim)
+        else rim[#rim + 1] = layer end
+    end
+    for _, layer in ipairs(art.immersive or {}) do glass[#glass + 1] = layer end
+    if #glass == 0 then return end
+    return { width = COAT.art, height = COAT.art, layers = rim, snowCoverSalt = art.snowCoverSalt },
+        { width = COAT.art, height = COAT.art, layers = glass }
+end
+
+local function CoatOn()
+    local set = _G.SkycoatDB
+    return not (type(set) == "table" and set[COAT.key] == false)
+end
+
+local function CoatFrame(self, ring, size, level)
     local f = CreateFrame("Frame", nil, self.deco)
     C.Place(f, nil, self.deco, { x = ring.x + (ring.w - size) / 2, y = ring.y + (ring.h - size) / 2, w = size, h = size })
-    f:SetFrameLevel(self.deco:GetFrameLevel())
-    if pcall(sky.RegisterTarget, COAT.key, function() return COAT.layout, f, f, f:GetWidth(), f:GetHeight() end) then
+    f:SetFrameLevel(level)
+    return f
+end
+
+local function SetupCoat(self, ring, hole)
+    local sky = _G.SkycoatWeatherProfiles
+    if not (ring and type(sky) == "table" and sky.RegisterTarget and sky.Invalidate) then return end
+    local level = self.deco:GetFrameLevel()
+    local f, layout = CoatFrame(self, ring, math.floor(ring.w * COAT.size + 0.5), level), COAT.layout
+    local ok, rim, glass = pcall(SplitCoat)
+    if ok and rim and sky.RegisterProfile and pcall(sky.RegisterProfile, COAT.key, FROST.layout, rim)
+        and pcall(sky.RegisterProfile, FROST.key, FROST.layout, glass) then
+        local g = CoatFrame(self, ring, hole.w * COAT.art / (2 * FROST.edge), level - 2)
+        if pcall(sky.RegisterTarget, FROST.key, function()
+            if CoatOn() then return FROST.layout, g, g, g:GetWidth(), g:GetHeight() end
+        end) then
+            layout, self.frost = FROST.layout, g
+        end
+    end
+    if pcall(sky.RegisterTarget, COAT.key, function() return layout, f, f, f:GetWidth(), f:GetHeight() end) then
         self.coat = f
     end
 end
 
 local function WakeCoat(self)
     if not self.coat then return end
-    local seen = self.coat:IsVisible() and self.coat:GetEffectiveAlpha() > 0.01
-    if seen and not self.coatSeen then pcall(_G.SkycoatWeatherProfiles.Invalidate, COAT.key) end
-    self.coatSeen = seen
+    local seen, on = self.coat:IsVisible() and self.coat:GetEffectiveAlpha() > 0.01, CoatOn()
+    local sky = _G.SkycoatWeatherProfiles
+    if seen and not self.coatSeen then pcall(sky.Invalidate, COAT.key) end
+    if self.frost and (seen and not self.coatSeen or on ~= self.coatOn) then pcall(sky.Invalidate, FROST.key) end
+    self.coatSeen, self.coatOn = seen, on
 end
 
 M.OnEnable = function(self)
@@ -674,7 +732,7 @@ M.OnEnable = function(self)
     SetupEye(self)
     SetupMail(self)
     SetupDrawer(self)
-    SetupCoat(self, ring)
+    SetupCoat(self, ring, hole)
     if self.OpenMapReady then self.OpenMapReady() end
     C.OnRestyle(function()
         UpdateZone(self)

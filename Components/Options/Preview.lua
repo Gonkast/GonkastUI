@@ -34,6 +34,7 @@ M.INFO = {
     ["Bags"] = { "rest:bags" }, ["Bank"] = { "icon:bank" }, ["Merchants"] = { "icon:merchant" }, ["Mail"] = { "icon:mailbox" },
     ["World map"] = { "icon:questlog" }, ["Game menu"] = { "icon:menu" }, ["Tooltips"] = { "icon:tracking" },
     ["Honeycomb"] = { "at:Action bars", "Your buttons as a honeycomb by your character. Only in the Nameplates layout, without Stacked." },
+    ["Same three bars"] = { "bars:stacked", "Bars 2 and 3 of Paged, Dynamic and Controller are the ones Stacked shows, 8 buttons of each. Your old pages 2 and 3 are kept: turn it off to see them." },
     ["Use a controller"] = { "icon:controller" }, ["Mouse buttons 4 and 5"] = { "bars:dynamic" },
     ["Conversation camera"] = { "icon:letter" },
     ["Explorer Mode"] = { "hides", "Hides what you choose while you travel. It comes back in combat, with a target and with whatever you pick in What brings it back." },

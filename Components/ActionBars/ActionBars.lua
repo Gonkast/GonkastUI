@@ -8,6 +8,7 @@ M.defaults = { profile = {
     modGems = true,
     mouseHold = true,
     comb = true,
+    sameBars = false,
 } }
 
 local C = ns.Canvas
@@ -431,6 +432,11 @@ local function DimAll(self)
     for _, btn in ipairs(self.buttons) do DimEmpty(self, btn) end
 end
 
+local SAME = { [2] = 6, [3] = 5, [5] = 3, [6] = 2 }
+local function Slot(self, page, i)
+    return ((self.db.profile.sameBars and SAME[page] or page) - 1) * 12 + i
+end
+
 local function NextPage()
     local page = GetActionBarPage and GetActionBarPage() or 1
     return page % NUM_PAGES + 1
@@ -442,7 +448,7 @@ local function UpdatePeek(self)
     local page = NextPage()
     peek.label:SetText(page)
     for i, m in ipairs(peek.slots) do
-        local tex = GetActionTexture((page - 1) * 12 + i)
+        local tex = GetActionTexture(Slot(self, page, i))
         if tex then m.icon:SetTexture(tex) end
         m.icon:SetShown(tex ~= nil)
         m:SetAlpha(tex and 1 or EMPTY_DIM)
@@ -575,6 +581,16 @@ M.ApplyMouseHold = function(self)
     if not InCombatLockdown() then ClearHolds(self) end
     ReassignBindings(self)
     UpdateMods(self)
+end
+
+M.ApplySameBars = function(self)
+    self.pendingSame = nil
+    if not self.bar or self.bar2 then return end
+    if InCombatLockdown() then self.pendingSame = true return end
+    for i = 1, NUM do
+        for page in pairs(SAME) do self.buttons[i]:SetState(page, "action", Slot(self, page, i)) end
+    end
+    UpdatePeek(self)
 end
 
 M.ApplyModGems = function(self)
@@ -778,7 +794,7 @@ local function BuildPaged(self, g)
 
     for i = 1, NUM do
         self.buttons[i] = PagedButton(bar, i, "GonkastUIActionButton" .. i, function(btn)
-            for k = 1, 18 do btn:SetState(k, "action", (k - 1) * 12 + i) end
+            for k = 1, 18 do btn:SetState(k, "action", Slot(self, k, i)) end
             btn:SetState(0, "action", i)
             if i == NUM then for k = 16, 18 do btn:SetState(k, "custom", Kit.EXIT_BUTTON) end end
         end, self.dynamic)
@@ -992,7 +1008,10 @@ local function BuildStacked(self, g)
     for row = 1, #STACK do
         for i = 1, STACK_N do
             local ok, btn = pcall(MakeStackButton, self, row == 1 and bar or rest, row, i)
-            if ok and btn then self.buttons[#self.buttons + 1] = btn end
+            if ok and btn then
+                btn.below = row ~= (up > 0 and #STACK or 1)
+                self.buttons[#self.buttons + 1] = btn
+            end
         end
     end
     RegisterStateDriver(bar, "page", PageDriver())
@@ -1309,6 +1328,7 @@ M.OnEnable = function(self)
         elseif event == "PLAYER_REGEN_ENABLED" then
             if self.pendingBindings then ReassignBindings(self) end
             if self.pendingLock then LockBars(self) end
+            if self.pendingSame then self:ApplySameBars() end
             if self.pendingExtra then Kit.PlaceExtra(self) end
             if paged and GetActionBarPage and GetActionBarPage() ~= 1 then
                 local set = (C_ActionBar and C_ActionBar.SetActionBarPage) or ChangeActionBarPage

@@ -119,6 +119,10 @@ You can keep every ConsolePort module enabled. The GonkastUI bar stays and Conso
 
 The numbers on your bars and your pet's stay hidden until you fight. Point at your health bar to see your health, or at your mana bar to see your mana. To keep them always in view, turn off *Hide your health and mana text* in `/gui`, Frames, You & your target.
 
+## Your party's buffs and debuffs
+
+Your heals and buffs on each party member, and what harms them, show beside their frame with the time left in the middle of the icon. You see them when you point at someone or target them. To see them in combat or always, use *On your party* in `/gui`, Frames, Buffs & debuffs.
+
 ## Hunter pets (WoW Forever)
 
 The face on your pet's frame shows its mood. Point at it to see its damage, loyalty and diet.
@@ -127,6 +131,7 @@ The face on your pet's frame shows its mood. Point at it to see its damage, loya
 
 - Your debuffs sit over the enemy's name, its buffs on the left, and crowd control bigger on the right, with the time left in the middle of each icon. They show on every enemy.
 - With the *Nameplates* layout, your target shows all its buffs and debuffs, yours first, also when it is an ally or its nameplate is out of view.
+- In a group, the bar of an enemy tells you who it is after: green, not you; amber, you are about to pull it; red with a red edge, you. For a tank, green is yours, amber is slipping away and red is lost. *Threat warning* changes it to the red edge only, or turns it off. In the Nameplates layout, your target's frame does the same.
 - Enemy casts show under the health bar with their icon, name and time: gold can be interrupted, gray with a shield cannot. *Enemy cast bars* changes it to a thin line or turns it off.
 - Make the whole nameplate smaller or bigger, from 70% to 150%, and choose the space between nameplates.
 - Resize the buff and debuff icons on their own, from 70% to 160% (in the Nameplates layout, also the ones by your frame and your target's), and our damage numbers, from 70% to 200%.

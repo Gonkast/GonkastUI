@@ -294,13 +294,18 @@ local function BuildTarget(self, uf)
     end
 end
 
-local function FakeAura(parent, au, row, harmful, i)
+local function FakeAura(parent, au, row, harmful, i, clock)
     local b = CreateFrame("Frame", nil, parent)
     local icon
     b.SetIcon = function(_, t) icon = t end
     b.SetApplicationCount = function(_, fs) if i == 2 then fs:SetText("3") end end
-    b.SetDurationText = function(_, fs) fs:SetText(TIMES[(i - 1) % #TIMES + 1]) end
-    au.StyleButton(b, row, harmful, {})
+    local time = TIMES[(i - 1) % #TIMES + 1]
+    if clock then
+        time = time:gsub("s$", "")
+        b.SetDurationCooldown = function(_, cd) cd:SetCooldown(GetTime() - i * 800, 3600) end
+    end
+    b.SetDurationText = function(_, fs) fs:SetText(time) end
+    au.StyleButton(b, row, harmful, { clock = clock })
     local list = harmful and BAD or GOOD
     icon:SetTexture(ICON .. list[(i - 1) % #list + 1])
     return b
@@ -323,7 +328,7 @@ local function BuildAuras(self, au)
                 local bad = s.harmful
                 if bad == nil then bad = s.container.harmful end
                 if s.harmful == nil and s.container.mixed then bad = i <= math.ceil(n / 2) end
-                local b = FakeAura(f, au, row, bad, i)
+                local b = FakeAura(f, au, row, bad, i, kind == "party")
                 local x
                 if s.centered then x = (row.left + row.right) / 2 - (n * step - row.spacing) / 2 + (i - 1) * step
                 elseif s.fromRight or s.container.anchor == "TOPRIGHT" then x = row.right - row.w - (i - 1) * step

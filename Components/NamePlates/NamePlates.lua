@@ -3,7 +3,7 @@ local _, ns = ...
 local M = ns:NewModule("NamePlates")
 M.label = "Nameplates"
 M.standDowns = { "MyCustomFrames", "Plater", "Platynator", "EllesmereUINameplates", "Kui_Nameplates", "TidyPlates_ThreatPlates" }
-M.defaults = { profile = { friendlyNameOnly = true, npcNames = true, guild = false, plateDebuffs = true, plateControl = true, plateBuffs = true, aurasTargetOnly = false, threat = true, spacing = "normal", size = 1, auraSize = 1, castBar = "bar" } }
+M.defaults = { profile = { friendlyNameOnly = true, npcNames = true, guild = false, plateDebuffs = true, plateControl = true, plateBuffs = true, aurasTargetOnly = false, threat = true, threatBar = true, spacing = "normal", size = 1, auraSize = 1, castBar = "bar" } }
 
 local C = ns.Canvas
 local API = ns.API
@@ -268,6 +268,7 @@ local function UpdateHealth(f)
 end
 
 local function UpdateColor(f)
+    if f.shade then C.SetFillColor(f.health.bar, f.shade[1], f.shade[2], f.shade[3]) return end
     local unit, c = f.unit, f.hostile
     if API.SafeBool(UnitIsPlayer, unit) then
         if not API.SafeBool(UnitCanAttack, "player", unit) then
@@ -476,7 +477,9 @@ local function UpdateAuras(f)
     PadAuras(f)
 end
 
-local threatOn, fighting, grouped = true, false, false
+local SHADE = { good = { 0.2, 0.6, 0.16 }, warn = { 0.95, 0.55, 0.06 }, bad = { 0.86, 0.12, 0.07 } }
+M.SHADE = SHADE
+local threatOn, shadeOn, fighting, grouped = true, true, false, false
 local isTank, otherTank = false, false
 
 local function RoleOf(unit)
@@ -500,21 +503,42 @@ local function ReadRoles()
     end
 end
 
-local function UpdateThreat(f)
-    if not f.threat then return end
-    local on = false
-    if threatOn and fighting and grouped and f.unit and not f.nameOnly then
-        local ok, st = pcall(UnitThreatSituation, "player", f.unit)
-        if ok and API.IsSafeNumber(st) then
-            if not isTank then
-                on = st >= 2
-            elseif st < 2 then
-                local who = RoleOf(f.unit .. "target")
-                on = who ~= "TANK" and not (otherTank and (who == nil or who == "NONE"))
-            end
-        end
+local function OnGroup(unit)
+    local who = unit .. "target"
+    return API.SafeBool(UnitCanAttack, "player", unit) and API.SafeBool(UnitAffectingCombat, unit)
+        and (API.SafeBool(UnitPlayerOrPetInParty, who) or API.SafeBool(UnitPlayerOrPetInRaid, who))
+end
+
+local function ThreatState(f)
+    local unit = f.unit
+    if not (threatOn and fighting and grouped and unit) or f.nameOnly then return end
+    local ok, st = pcall(UnitThreatSituation, "player", unit)
+    if not ok then return end
+    if type(st) == "nil" and OnGroup(unit) then st = 0 end
+    if not API.IsSafeNumber(st) then return end
+    if not isTank then return st >= 2 and "bad" or st == 1 and "warn" or "good" end
+    if st >= 2 then
+        local okL, lead = pcall(UnitThreatLeadSituation, "player", unit)
+        return (st == 2 or okL and API.IsSafeNumber(lead) and lead > 0) and "warn" or "good"
     end
-    f.threat(on)
+    local who = RoleOf(unit .. "target")
+    if who == "TANK" or otherTank and (who == nil or who == "NONE") then return end
+    return "bad"
+end
+
+local function TintTarget()
+    local uf = ns:GetModule("UnitFrames", true)
+    if uf and uf.TintTarget then uf.TintTarget(covered and covered.shade or nil) end
+end
+
+local function UpdateThreat(f)
+    local state = ThreatState(f)
+    local shade = shadeOn and SHADE[state] or nil
+    if f.threat then f.threat(state == "bad") end
+    if shade == f.shade then return end
+    f.shade = shade
+    if f.unit and not f.nameOnly then UpdateColor(f) end
+    if f == covered then TintTarget() end
 end
 
 local function UpdateAllThreat()
@@ -984,6 +1008,7 @@ M.Cover = function(self, f)
     for _, p in ipairs({ old or false, f or false }) do
         if p and p.unit then UpdateQuiet(p) UpdateAuras(p) QuestMark(p) M.SyncCast(p) end
     end
+    TintTarget()
     RefreshBadge()
 end
 
@@ -1231,6 +1256,12 @@ M.SetThreat = function(self, on)
     UpdateAllThreat()
 end
 
+M.SetThreatBar = function(self, on)
+    self.db.profile.threatBar = on and true or false
+    shadeOn = self.db.profile.threatBar
+    UpdateAllThreat()
+end
+
 M.OnEnable = function(self)
     C.OnRescale(function()
         for _, f in pairs(plates) do Rescale(f) end
@@ -1243,6 +1274,7 @@ M.OnEnable = function(self)
     self:ApplyAuras()
     spacing = SPACING[self.db.profile.spacing] or SPACING.normal
     threatOn = self.db.profile.threat ~= false
+    shadeOn = self.db.profile.threatBar ~= false
     local items = {}
     for _, n in ipairs({ "nameplate-health", "nameplate-name", "nameplate-faction", "nameplate-marker",
                          "nameplate-selected (outline)", "nameplate-aura-1", "nameplate-aura-3" }) do
@@ -1324,13 +1356,13 @@ M.OnEnable = function(self)
         end
     end)
     local tv = CreateFrame("Frame")
-    for _, e in ipairs({ "UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE", "PLAYER_REGEN_DISABLED",
+    for _, e in ipairs({ "UNIT_THREAT_LIST_UPDATE", "UNIT_TARGET", "UNIT_THREAT_SITUATION_UPDATE", "PLAYER_REGEN_DISABLED",
                          "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED",
                          "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_ENTERING_WORLD" }) do
         pcall(tv.RegisterEvent, tv, e)
     end
     tv:SetScript("OnEvent", function(_, event, unit)
-        if event == "UNIT_THREAT_LIST_UPDATE" then
+        if event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_TARGET" then
             local f = unit and plates[unit]
             if f then UpdateThreat(f) end
             return

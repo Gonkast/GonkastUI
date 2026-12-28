@@ -25,7 +25,8 @@ M.INFO = {
     ["Your icon size"] = { "at:you", "Your buffs and debuffs, by your frame." },
     ["Target's icon size"] = { "at:target", "Over its bar." },
     ["Enemy cast bars"] = { "plate", "What your enemies are casting, under their bar." },
-    ["Threat warning"] = { "plate", "The enemy's name warns you in red when it goes for you, or when you lose it as a tank." },
+    ["On your party"] = { "mates", "Your heals and buffs, and what harms them, with the time left. In combat or Always, you also see them with the mouse." },
+    ["Threat warning"] = { "threat", "In a group. Green: it isn't on you. Amber: you are about to pull it. Red: it's on you. For a tank, green is yours and red is lost." },
     ["Boss timers"] = { "timers", "A line with what the boss does next. Each ability comes down as its time gets closer. Off: the game's own." },
     ["Damage meter"] = { "meter", "The damage and healing of your group. It needs the game's own damage meter turned on. Off: the game's look." },
     ["Smaller warnings"] = { "icon:dead", "The game's warnings, at 80% of their size: errors, raid warnings and what bosses say." },
@@ -187,11 +188,75 @@ local function Plate(area)
         b:SetShown(p.plateBuffs ~= false)
         full:SetShown((p.castBar or "bar") == "bar")
         line:SetShown(p.castBar == "line")
-        if p.threat ~= false and M.pointed and M.pointed.label == "Threat warning" then
-            name:SetTextColor(1, 0.25, 0.2)
-        else
-            C.Paint(name, "text")
+    end
+end
+
+local THREAT = { { "good", "It isn't on you" }, { "warn", "Careful" }, { "bad", "It's on you" } }
+local function Threat(area)
+    local np, bars, edge = ns:GetModule("NamePlates", true), { {}, {} }, nil
+    for i, it in ipairs(THREAT) do
+        local f = CreateFrame("Frame", nil, area)
+        f:SetSize(150, 34)
+        f:SetPoint("CENTER", area, "CENTER", 0, (2 - i) * 62 - 6)
+        for n = 1, 2 do
+            local stage = Stage(f, 0, 0, 1.2)
+            local c = np and np.SHADE and np.SHADE[it[1]] or RED
+            local data = Bar(stage, "nameplate-health", 1, n == 1 and RED or { C.FillColor(c[1], c[2], c[3]) })
+            bars[n][i] = stage
+            if n == 2 and i == 3 and data then
+                local rim = CreateFrame("Frame", nil, f)
+                rim:SetSize(data.w * 1.2, data.h * 1.2)
+                rim:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+                edge = C.Threat(rim, rim, data.tex)
+            end
         end
+        local name = Text(f, 12)
+        name:SetPoint("BOTTOM", f, "TOP", 0, 3)
+        name:SetText(it[2])
+    end
+    return function()
+        local p = Profile("NamePlates")
+        local on = p.threat ~= false
+        local colored = on and p.threatBar ~= false
+        for i = 1, #THREAT do
+            bars[1][i]:SetShown(not colored)
+            bars[2][i]:SetShown(colored)
+        end
+        if edge then edge(on) end
+    end
+end
+
+local MATES = { { 0.91, { "8", "3" }, { "12", "5" } }, { 0.68, { "14" }, { "4", "7", "6" } }, { 0.97, {}, { "9" } } }
+local function Mates(area)
+    local icons = {}
+    for i, it in ipairs(MATES) do
+        local f = CreateFrame("Frame", nil, area)
+        f:SetSize(2, 2)
+        f:SetPoint("CENTER", area, "CENTER", -8, (2 - i) * 64)
+        local stage = Stage(f, 8, -28, 0.86)
+        if not Bar(stage, "party-1-health", it[1], GREEN) then return Icon(area, "guild") end
+        local own = CreateFrame("Frame", nil, f)
+        own:SetAllPoints(f)
+        icons[i] = own
+        for line = 2, 3 do
+            local n = #it[line]
+            for k = 1, n do
+                local x, y = -(k - 1) * 28, line == 2 and 14 or -14
+                local place, g = Slots(own, "RIGHT", x, y, 26, 1, line == 2 and k or k + 2)
+                place(1)
+                local top = CreateFrame("Frame", nil, own)
+                top:SetFrameLevel(g:GetFrameLevel() + 8)
+                top:SetSize(26, 26)
+                top:SetPoint("RIGHT", own, "CENTER", x, y)
+                local time = Text(top, 12)
+                time:SetPoint("CENTER", top, "CENTER", 0, 0)
+                time:SetText(it[line][k])
+            end
+        end
+    end
+    return function()
+        local mode = Profile("Auras").partyShow or "mouse"
+        for i, own in ipairs(icons) do own:SetShown(mode ~= "mouse" or i == 2) end
     end
 end
 
@@ -423,7 +488,7 @@ local function Hides(area)
     end
 end
 
-local DRAW = { plate = Plate, stack = Stack, ally = Ally, raid = Raid, numbers = Numbers, meter = Meter, timers = Timers, cast = Cast, words = Words }
+local DRAW = { plate = Plate, threat = Threat, mates = Mates, stack = Stack, ally = Ally, raid = Raid, numbers = Numbers, meter = Meter, timers = Timers, cast = Cast, words = Words }
 
 M.BuildPicture = function(self, parent, w, h)
     local box = CreateFrame("Frame", nil, parent)

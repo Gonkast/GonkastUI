@@ -1036,7 +1036,8 @@ local function UpdateTargetInfo(t, sameFace)
             c = reaction >= 5 and t.friendly or reaction == 4 and { 0.55, 0.47, 0.14 } or t.hostile
         end
     end
-    C.SetFillColor(t.health.bar, c[1], c[2], c[3])
+    t.fill = c
+    M.TintTarget(t.tint)
     if t.corner and t.model then
         t.reactionColor = c
         if not sameFace then PaintPortrait(t, "target") end
@@ -1046,6 +1047,14 @@ local function UpdateTargetInfo(t, sameFace)
     if t.class then M.PaintClass(t, "worldboss", isBoss) end
     UpdateTargetHealth(t)
     UpdateTargetPower(t)
+end
+
+M.TintTarget = function(tint)
+    local t = M.target
+    if not t then return end
+    if t.plates then t.tint = tint end
+    local c = t.tint or t.fill
+    if c then C.SetFillColor(t.health.bar, c[1], c[2], c[3]) end
 end
 
 local SMALL = {

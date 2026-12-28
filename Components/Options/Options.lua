@@ -814,6 +814,10 @@ local function BuildAuras(self, page, col)
     end
     Kind("targetBuffs", "Target buffs", "By its frame")
     Kind("targetDebuffs", "Target debuffs", "By its frame")
+    col.Add(Radio(self, page, "On your party", { "mouse", "combat", "always" },
+        { mouse = "With the mouse", combat = "In combat", always = "Always" },
+        function() return p.partyShow or "mouse" end,
+        function(v) au:SetPartyShow(v) end, nil, "When its buffs and debuffs show"))
     if C.Like() then Note(page, col, "Yours are all by the minimap.") end
 end
 
@@ -883,12 +887,16 @@ local function BuildPlates(self, page, col)
             function() return p.castBar or "bar" end,
             function(v) if np:IsEnabled() then np:SetCastStyle(v) else p.castBar = v end end))
     end
-    col.Add(Toggle(self, page, "Threat warning", function() return p.threat ~= false end,
+    col.Add(Radio(self, page, "Threat warning", { "bar", "edge", "off" },
+        { bar = "Color the bar", edge = "Red edge only", off = "Off" },
+        function() return p.threat == false and "off" or p.threatBar == false and "edge" or "bar" end,
         function(v)
             for _, m in pairs({ np, uf }) do
-                if m:IsEnabled() and m.SetThreat then m:SetThreat(v) else m.db.profile.threat = v end
+                if m:IsEnabled() and m.SetThreat then m:SetThreat(v ~= "off") else m.db.profile.threat = v ~= "off" end
             end
-        end, nil, "Red: it's on you, or you lost it as a tank"))
+            if v == "off" then return end
+            if np:IsEnabled() then np:SetThreatBar(v == "bar") else p.threatBar = v == "bar" end
+        end, nil, "In a group. Red: it's on you"))
     if np.Recommended then
         local row = col.Add(Toggle(self, page, "Suggested game settings", function() return np.Recommended() end,
             function(v) np.SetRecommended(nil, v) end, nil, "The game's own nameplate options, as we suggest them"))
@@ -1624,7 +1632,7 @@ local THEMES = {
         { "camera", "Camera", BuildCamera, sub = "How the camera looks at your character and at who you talk to.", pic = "icon:tracking" } } },
     { key = "unitframes", label = "Frames", icon = "character", sections = {
         { "you", "You & your target", BuildFrames, "UnitFrames", acts = { "move", "boss" }, sub = "Your frame, your target's and what you are both casting.", pic = "at:you" },
-        { "buffs", "Buffs & debuffs", BuildAuras, "Auras", acts = { "move" }, sub = "What is on you and on your target, and how long it lasts.", pic = "at:Buffs" },
+        { "buffs", "Buffs & debuffs", BuildAuras, "Auras", acts = { "move" }, sub = "What is on you, your target and your party, and how long it lasts.", pic = "at:Buffs" },
         { "group", "Group & raid", BuildGroup, acts = { "move", "raid" }, sub = "Your party, your raid and the arena.", pic = "raid" } } },
     { key = "nameplates", label = "Nameplates", icon = "spells", sections = {
         { "plates", "Bars", BuildPlates, "NamePlates", title = "Nameplates", sub = "The bars over everyone's heads.", pic = "plate" },

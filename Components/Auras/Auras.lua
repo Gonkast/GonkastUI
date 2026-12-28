@@ -11,6 +11,7 @@ M.defaults = { profile = {
     targetBuffs = true,
     targetDebuffs = true,
     showParty = true,
+    partyShow = "mouse",
 } }
 
 local C = ns.Canvas
@@ -135,7 +136,8 @@ local function StyleButton(button, row, harmful, opts)
     C.ApplyTexture(frame, key)
     button:SetIcon(icon)
 
-    local swipe = opts.plate and not opts.low and not opts.bare and type(button.SetDurationCooldown) == "function"
+    local clock = opts.plate or opts.clock
+    local swipe = clock and not opts.low and not opts.bare and type(button.SetDurationCooldown) == "function"
     local top = button
     if swipe then
         local cd = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
@@ -171,7 +173,7 @@ local function StyleButton(button, row, harmful, opts)
         if time.SetFixedColor then time:SetFixedColor(false) end
         local ok = Try(button.SetDurationText, button, time, { textFormatter = timeFormatter })
         if not ok then time:Hide() end
-    elseif opts.plate and not opts.bare and type(button.SetDurationText) == "function" then
+    elseif clock and not opts.bare and type(button.SetDurationText) == "function" then
         local time = top:CreateFontString(nil, "OVERLAY")
         C.StyleText(time, swipe and math.max(C.TEXT.small, w * 0.42) or C.TEXT.small)
         C.Paint(time, "text")
@@ -574,7 +576,7 @@ local function Build(self)
                 local m = { holder = holder, unit = unit, hot = hot, alpha = 0,
                             button = "GonkastUIPartyFrame" .. i, containers = {} }
                 self.partyFade[#self.partyFade + 1] = m
-                local opts = { tooltip = mirror and "ANCHOR_LEFT" or "ANCHOR_RIGHT" }
+                local opts = { tooltip = mirror and "ANCHOR_LEFT" or "ANCHOR_RIGHT", clock = true }
                 if pd then
                     local c = CreateContainer(holder, unit, pd, { {
                         key = "GonkastParty" .. i .. "Harm", filter = "HARMFUL", harmful = true, max = pd.n,
@@ -608,9 +610,11 @@ local function Build(self)
             el, wait = moving and wait or math.min(wait, 1 / 30), 0
             if self.testing then return end
             moving = false
+            local mode = self.db.profile.partyShow
+            local stay = mode == "always" or mode == "combat" and UnitAffectingCombat("player")
             for _, m in ipairs(self.partyFade) do
                 local b = _G[m.button]
-                local want = (b and b:IsVisible() and b:IsMouseOver()) or m.hot:IsMouseOver()
+                local want = stay or (b and b:IsVisible() and b:IsMouseOver()) or m.hot:IsMouseOver()
                     or (UnitExists(m.unit) and API.SafeBool(UnitIsUnit, m.unit, "target"))
                 local t = want and 1 or 0
                 if want and m.alpha == 0 then M.RefreshPartyMember(m) end
@@ -860,6 +864,8 @@ M.RefreshPartyMember = function(m)
         Try(c.UpdateAllAuras, c)
     end
 end
+
+M.SetPartyShow = function(self, mode) self.db.profile.partyShow = mode end
 
 M.OnEnable = function(self)
     local ev = CreateFrame("Frame")

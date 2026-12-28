@@ -241,7 +241,7 @@ end
 local function Back()
     if GetCursorInfo() then return ClearCursor() end
     if grabbed then grabbed = nil return end
-    if node and node.f:GetObjectType() == "EditBox" and node.f:HasFocus() then return node.f:ClearFocus() end
+    if node and node.f:GetObjectType() == "EditBox" and node.f:HasFocus() and not node.f.padHome then return node.f:ClearFocus() end
     local _, modal = Nodes(shown)
     if modal then return (modal.padBack or modal.Hide)(modal) end
     local w = win and win:IsVisible() and win or shown[#shown]
@@ -312,6 +312,7 @@ local function Wants(on, mine)
         out.PAD1 = a and { a, "LeftButton" } or { KEY, "Select" }
         out.PAD3 = x and { x, Own(f, "PAD3") and "LeftButton" or "RightButton" } or { KEY, "Use" }
         out.PAD4 = { KEY, "More" }
+        for k, to in pairs(win and win.padBinds and win.padBinds() or {}) do out[k] = to end
     end
     if mine then out.PADBACK = { KEY, "Away" } end
     return out
@@ -635,6 +636,7 @@ local function Help(on)
     if Mine("PAD3") then
     elseif e and e.padGrab then Add("PAD3", "Reset") elseif e and (e.row or Pad.Twin[e]) then Add("PAD3", "Use") end
     Mine("PAD4")
+    if w.padHints then w.padHints(Add) end
     if #shown > 1 and not w.padTop then Add("PADRTRIGGER", "Next window") end
     Add("PAD2", GetCursorInfo() and "Cancel" or w.padSays and w.padSays() or "Close")
     helpText:SetText(table.concat(out, "    "))
@@ -708,6 +710,7 @@ local function Check()
 end
 
 local function Wheel(way)
+    if win and win.padWheel and not win.padWheel(way) then return true end
     local f = node and node.f
     if f and f:GetObjectType() == "Slider" then f = f:GetParent() end
     while f do

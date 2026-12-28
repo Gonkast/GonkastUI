@@ -91,6 +91,7 @@ function SlidingMessageFrameMixin:Init(chatFrame)
   chatFrame:SetResizable(false)
   chatFrame:SetParent(self:GetParent())
   chatFrame:ClearAllPoints()
+  if Constants.Quiet then Constants.Quiet(chatFrame) end
 
   if chatFrame == _G.ChatFrame2 then
     self.state.isCombatLog = true

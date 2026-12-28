@@ -324,7 +324,7 @@ local function Recolor()
     apache.r, apache.g, apache.b = gold[1], gold[2], gold[3]
     dark.r, dark.g, dark.b = DARK[1], DARK[2], DARK[3]
     Constants.Tint, Constants.RestingTab, Constants.Tidy = Tint, RestingTab, Tidy
-    Constants.DressTabs, Constants.MoveTabs = DressTabs, MoveTabs
+    Constants.DressTabs, Constants.MoveTabs, Constants.Quiet = DressTabs, MoveTabs, M.Quiet
     Constants.SeparatorColor = function()
         local c = C.Color("sub")
         return c[1], c[2], c[3]
@@ -449,6 +449,7 @@ M.PostInitialize = function(self)
     if UIManager then
         hooksecurefunc(UIManager, "OnEnable", function()
             SkinEditBox(self, UIManager.editBox)
+            if M.PadChat then M.PadChat(UIManager) end
             Realign(self)
         end)
         C.OnRescale(function() Realign(self) end)

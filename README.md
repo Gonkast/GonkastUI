@@ -47,6 +47,7 @@ Turn on the game's own controller interface and GonkastUI joins in, with nothing
 | LB + RB, then left or right | Changes the page of the bar |
 | LB + RB + B | Bags |
 | LB + RB + up | Your quests: move with the D-pad. A focuses one, X opens it, Y has more, B leaves |
+| LB + RB + down | The chat: write with a keyboard. A sends, X picks the channel, LB / RB change tabs, the right stick scrolls, B leaves |
 | LB / RB | Targets an ally / an enemy |
 | Y, with a target | Its menu |
 | B | Cancels your spell; with nothing to cancel, clears the target |
@@ -65,6 +66,7 @@ In the GonkastUI windows (bags, bank, merchants, mail, character, loot, options 
 
 - In combat the buttons stay with the game, so the cursor is put away.
 - The controller has its own spell slots, apart from the keyboard ones. Place spells there from the spellbook, with *Edit Action Bars*: it shows your four sets at once, one row each (no trigger, LT, RT and both).
+- In the chat, commands that cast or target (`/cast`, `/target`) need Enter on the keyboard: the game does not let an addon send them.
 - Explorer Mode has its own rules with a controller: hold LB + RB to see the interface; your bar also shows with a target.
 
 `/gui`, Profiles, Controls lists them. With ConsolePort on, the next section applies instead.
@@ -212,6 +214,11 @@ Turn it off in `/gui`, Windows, to get the game's own map window back.
 - **Skycoat**: its snow and rain settle on the GonkastUI minimap ring, with the frost inside it, over the map. In every layout, snow and icicles also settle on your frame and your target's, and snow on the top row of buttons, the controller bar and the quest bar. Turn each one off in Skycoat's own options.
 - **OpenMap Minimap**: its map sits inside the GonkastUI ring, without its own frame and buttons. Click the level badge to open the button drawer: OpenMap Minimap opens its settings there, and right-click opens its map tools. If you drag the map away, an arrow on the ring brings you back. Turn OpenMap Minimap off and the normal minimap returns.
 - **Titanview**: its button goes in the same drawer.
+
+## Bartender4 and Masque
+
+- **Bartender4**: with it on, its bars take the place of the GonkastUI ones. They fade with Explorer Mode and in dialogs like the rest, and keep the opacity you gave them. Its own menu and bag bars repeat the GonkastUI buttons: turn off either one, Bartender's in `/bt`.
+- **Masque**: type `/msq` and choose the *GonkastUI* skin. Bartender's buttons, and those of any other addon that uses Masque, wear the frames of the theme you picked in `/gui`. After changing the theme, reload.
 
 ## Questie (Forever)
 

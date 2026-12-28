@@ -88,6 +88,42 @@ end
 
 local function Safe(v) return API and API.IsSafeNumber and API.IsSafeNumber(v) end
 
+local GUEST = { PetBar = "bars", StanceBar = "bars", TotemBar = "bars", Status = "bars", BlizzardArt = "bars",
+                MicroMenu = "micro", BagBar = "micro" }
+local function Guests()
+    local bt = _G.Bartender4
+    local list = type(bt) == "table" and type(bt.Bar) == "table" and bt.Bar.barregistry
+    return type(list) == "table" and list or {}
+end
+local function GuestPart(id) return tonumber(id) and "bars" or GUEST[id] end
+
+local guests = {}
+local function FadeGuest(bar, k)
+    local g = guests[bar]
+    if g and g.k == k or not g and k >= 1 then return end
+    if not g then
+        g = { own = bar:GetAlpha(), set = bar.SetAlpha }
+        guests[bar] = g
+        hooksecurefunc(bar, "SetAlpha", function(_, v)
+            if g.busy then return end
+            g.own = v
+            if g.k < 1 then g.set(bar, v * g.k) end
+        end)
+    end
+    g.k, g.busy = k, true
+    bar:SetAlpha(g.own * k)
+    g.busy = nil
+    if (k <= 0 or k >= 1) and bar.ForAll then pcall(bar.ForAll, bar, "UpdateAlpha") end
+end
+
+local function Handling()
+    if _G.SpellFlyout and _G.SpellFlyout:IsShown() then return true end
+    for _, bar in pairs(Guests()) do if bar.unlocked then return true end end
+    local lab = next(Guests()) and LibStub("LibActionButton-1.0", true)
+    local f = lab and lab.GetSpellFlyoutFrame and lab:GetSpellFlyoutFrame()
+    return f and f:IsShown() or false
+end
+
 local function LowHealth(limit)
     if InCombatLockdown() then return false end
     local cur, max = UnitHealth("player"), UnitHealthMax("player")
@@ -107,6 +143,11 @@ local function Hovered(parts)
     if not Free() then return false end
     for n, part in pairs(HOVER) do
         if parts[part] and Over(_G[n], BARS[n] and REACH) then return true end
+    end
+    for id, bar in pairs(Guests()) do
+        local part = GuestPart(id)
+        if part and parts[part] and bar.overlay and bar:IsVisible()
+            and bar.overlay:IsMouseOver(REACH, -REACH, -REACH, REACH) then return true end
     end
     if parts.player and parts.birdy ~= false and Over(_G.BirdyPerch) then return true end
     local layout = ns.Canvas.Layout()
@@ -286,7 +327,7 @@ local function PadWanted(self)
         local lt, rt, lb, rb = P.Down("PADLTRIGGER"), P.Down("PADRTRIGGER"), P.Down("PADLSHOULDER"), P.Down("PADRSHOULDER")
         if lt or rt or lb or rb then set.bars = true end
         if lb and rb then set.buffs, set.feet, set.tracker, set.chat, set.minimap, set.player = true, true, true, true, true, true end
-        if _G.SpellFlyout and _G.SpellFlyout:IsShown() then set.bars = true end
+        if Handling() then set.bars = true end
     end
     if Picking() then set.tracker = true end
     if p.friendly and UnitExists("target") then set.player = true end
@@ -306,7 +347,7 @@ local function Usual(self)
         if p.target and UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") then return true end
     end
     if Vehicle() or self.dragging or GetCursorInfo() then return true end
-    if _G.SpellFlyout and _G.SpellFlyout:IsShown() then return true end
+    if Handling() then return true end
     if p.casting ~= false and (self.casting or GetTime() - (self.castPulse or 0) < CAST_HOLD) then return true end
     if p.power ~= false and PowerAway() then return true end
     if p.lowHealth > 0 and LowHealth(p.lowHealth) then return true end
@@ -327,7 +368,7 @@ end
 local function HouseWanted(self)
     if self.forced ~= nil then return self.forced end
     if self.peek or Picking() or InCombat() or Vehicle() or self.dragging or GetCursorInfo() then return true end
-    if _G.SpellFlyout and _G.SpellFlyout:IsShown() then return true end
+    if Handling() then return true end
     return PadHeld() or Hovered(HOUSE_HOVER)
 end
 
@@ -521,6 +562,15 @@ local function Apply(self, a)
             end
             ctx = math.max(ctx * (kept and 1 or d), shown)
             g:SetAlpha(ctx * (UNITS[n] and u or 1))
+        end
+    end
+    for id, bar in pairs(Guests()) do
+        local part = GuestPart(id)
+        if part then
+            local k = PartOn(self, part) and Share(self, part, a) or 1
+            k = k * (part == "bars" and out * d or clear * (self.corner or 1))
+            Mute(bar, deaf and k <= 0.01)
+            FadeGuest(bar, k)
         end
     end
     local hud = ns:GetModule("PlateHUD", true)

@@ -937,6 +937,16 @@ end
 
 local function BuildBars(self, page, col)
     local ab = Group("ActionBars")
+    local by, blocker
+    if ab and ab.GetStandDown then by, blocker = ab:GetStandDown() end
+    if by == "Bartender4" then
+        C.Paint(Note(page, col, "Bartender4 has your action bars, so ours stay hidden. Explorer Mode fades its bars too."), "ready")
+        Note(page, col, _G.LibStub("Masque", true) and "For our art on its buttons, type /msq and choose the GonkastUI skin."
+            or "With the Masque addon, its buttons can wear our art.")
+    elseif blocker then
+        C.Paint(Note(page, col, "Hidden while " .. blocker .. " is on. Turn it off in the game's AddOns list and reload."), "ready")
+    end
+    if blocker then col.y = col.y + 10 end
     local list = {
         { "paged", "Paged", "8 buttons; Alt + wheel turns the page" },
         { "stacked", "Stacked", "3 bars of 12 buttons" },
@@ -967,14 +977,9 @@ local function BuildBars(self, page, col)
         col.Add(Toggle(self, page, "Use a controller", function() return GetCVar("GamePadEnable") == "1" end,
             function(v) SetCVar("GamePadEnable", v and "1" or "0") end, nil, "Turns on the game's own support; no other addon needed"))
     end
-    if ns.Pad and ns.Pad.Native() then
+    if ns.Pad and ns.Pad.Native() and not blocker then
         Note(page, col, "Controller: hold LT, RT or both for the other bars, in every style.")
         Note(page, col, "LB + RB and left or right on the d-pad turns the page.")
-    end
-    local blocker, _
-    if ab and ab.GetStandDown then _, blocker = ab:GetStandDown() end
-    if blocker then
-        C.Paint(Note(page, col, "Hidden while " .. blocker .. " is on. Turn it off in the game's AddOns list and reload."), "ready")
     end
 end
 
@@ -1097,8 +1102,9 @@ local PAD_CONTROLS = {
         return Keys("PADLSHOULDER", "PADRSHOULDER", "PAD2"), "Opens your bags. They are in the radial menu too.",
             "In a window: D-pad to move, A to choose, X to use, B to close."
     end },
-    [6] = { "Quests", function()
-        return Keys("PADLSHOULDER", "PADRSHOULDER", "PADDUP"), "Opens your quests.", "The map is in the radial menu."
+    [6] = { "Quests and chat", function()
+        return Keys("PADLSHOULDER", "PADRSHOULDER", "PADDUP") .. " / " .. Keys("PADDDOWN"), "Up opens your quests, down the chat.",
+            "In the chat: A to send, X for the channel, LB and RB for the tabs, B to leave."
     end },
     [8] = { "Show the interface", function()
         return Keys("PADLSHOULDER", "PADRSHOULDER"), "Explorer Mode hides the interface. Hold both to see it.",

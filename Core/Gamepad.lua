@@ -348,6 +348,7 @@ end
 
 local function BoardTouched(bindings)
     if IsMouseButtonDown and IsMouseButtonDown() then return true end
+    if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return false end
     if IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() then return true end
     if not IsKeyDown then return false end
     boardKeys = boardKeys or BoardKeys(bindings)

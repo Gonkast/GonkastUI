@@ -32,6 +32,7 @@ end
 function MainContainerFrameMixin:OnFrame()
   local mouseOver = self:IsMouseOver()
     or (self.chatButtons ~= nil and self.chatButtons:IsMouseOverButtons())
+    or (self.held ~= nil and self.held())
   if self.state.mouseOver ~= mouseOver then
     if not self.state.mouseOver then
       Core:Dispatch(MouseEnter())

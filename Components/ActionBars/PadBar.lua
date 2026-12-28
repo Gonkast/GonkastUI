@@ -96,7 +96,7 @@ local function Fill(btn, from)
     if art then ok, drawn = pcall(Copy, btn.face, art) end
     drawn = ok and drawn or false
     btn.face:SetShown(drawn)
-    local a = (drawn or id and btn:HasAction()) and 1 or EMPTY_DIM
+    local a = (drawn or id and btn:HasAction()) and 1 or Kit.EmptyAlpha()
     for _, f in ipairs({ btn, btn.gkOver, btn.slotBg }) do
         if f:GetAlpha() ~= a then f:SetAlpha(a) end
     end

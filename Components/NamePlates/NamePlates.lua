@@ -654,13 +654,33 @@ local function ApplyMode(f)
     return only
 end
 
+local LEVEL_WORD = (_G.TOOLTIP_UNIT_LEVEL or _G.LEVEL or "Level"):gsub("%%%d*%$?s", ""):match("^%s*(.-)%s*$")
+local function IsLevel(line)
+    if type(line) ~= "table" then return false end
+    local kind = Enum and Enum.TooltipDataLineType and Enum.TooltipDataLineType.UnitLevel
+    if kind and API.IsSafeNumber(line.type) and line.type == kind then return true end
+    return API.IsSafeString(line.leftText) and LEVEL_WORD ~= "" and line.leftText:find(LEVEL_WORD, 1, true) ~= nil
+end
+
+local function Trade(unit)
+    local get = C_TooltipInfo and C_TooltipInfo.GetUnit
+    if not get then return end
+    local ok, data = pcall(get, unit)
+    local lines = ok and type(data) == "table" and data.lines
+    local line = lines and lines[2]
+    if not line or IsLevel(line) or not IsLevel(lines[3]) then return end
+    if API.IsSafeString(line.leftText) and line.leftText ~= "" then return line.leftText end
+end
+
 local function UpdateGuild(f)
-    local on = false
-    if guildOn and API.SafeBool(UnitIsPlayer, f.unit) then
+    local under
+    if not API.SafeBool(UnitIsPlayer, f.unit) then
+        under = Trade(f.unit)
+    elseif guildOn then
         local ok, guild = pcall(GetGuildInfo, f.unit)
-        on = ok and guild ~= nil and pcall(f.guildText.SetFormattedText, f.guildText, "<%s>", guild) or false
+        under = ok and guild or nil
     end
-    f.guildText:SetShown(on)
+    f.guildText:SetShown(under ~= nil and pcall(f.guildText.SetFormattedText, f.guildText, "<%s>", under))
 end
 
 local function UpdateNameOnly(f)
@@ -680,6 +700,7 @@ UpdateQuiet = function(f)
     elseif quiet then
         local on = f.isAimed or API.SafeBool(UnitIsUnit, f.unit, "target") or API.SafeBool(UnitIsUnit, f.unit, "softinteract")
         f:SetAlpha(on and 1 or 0)
+        if on and not f.guildText:IsShown() then UpdateGuild(f) end
     else
         local free = f.isTarget or f.isAimed
         local a = (hasTarget and not free) and OTHER_ALPHA or 1
@@ -887,11 +908,25 @@ local function ApplyWorldNPCs(self)
     SeenNPCs(not nameOnlyOn)
 end
 
+local WORLD_NAMES = { "UnitNameNPC", "UnitNameFriendlySpecialNPCName", "UnitNameInteractiveNPC" }
+local function ApplyWorldNames()
+    local saved, cv = ns.db.global.npRecommended, CVarName(NPC_CVAR)
+    if not saved or saved.held or not cv or InCombatLockdown() or InGroupInstance() then return end
+    local bare = GetCVar(cv) == "0"
+    if bare == (saved.bare or false) then return end
+    saved.bare = bare or nil
+    for _, name in ipairs(WORLD_NAMES) do
+        local was = saved.cvars[name]
+        if was and was ~= "0" and GetCVar(name) == (bare and "0" or was) then pcall(SetCVar, name, bare and was or "0") end
+    end
+end
+
 local function ApplyCVars(self)
     NoticeNPCs(self)
     M.TakeAgain(self)
     ApplyInstanceCVars(self)
     ApplyWorldNPCs(self)
+    ApplyWorldNames()
 end
 
 local function FriendlyNonPlayer(unit)
@@ -1069,13 +1104,15 @@ M.SetRecommended = function(_, on)
     if on then
         saved = { cvars = {}, stack = {} }
         g.npRecommended = saved
+        local off = M.db.profile.npcNames == false
         for cv, v in pairs(RECOMMENDED) do
             local was = ReadSetting(cv)
-            if was ~= nil then
+            if was ~= nil and not (off and tContains(NPC_CVAR, cv)) then
                 saved.cvars[cv] = was
                 if was ~= v then WriteSetting(cv, v) end
             end
         end
+        ApplyWorldNames()
         if M.Stacking() == nil then return end
         for i, bit in ipairs(StackBits()) do
             local ok, was = pcall(C_CVar.GetCVarBitfield, STACKING, bit)

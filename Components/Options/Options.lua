@@ -856,7 +856,7 @@ local function BuildAllies(self, page, col)
         function(v) if np:IsEnabled() and np.SetNameOnly then np:SetNameOnly(v) else p.friendlyNameOnly = v end self:Refresh() end,
         nil, "No health bar over friendly players"))
     Needs(col.Add(Toggle(self, page, "Friendly NPCs", function() return np:NpcNames() end,
-        function(v) if np:IsEnabled() then np:SetNpcNames(v) else p.npcNames = v end end, nil, "Off: no nameplates for them")),
+        function(v) if np:IsEnabled() then np:SetNpcNames(v) else p.npcNames = v end end, nil, "Off: the game's own names, with what they do")),
         function() return p.friendlyNameOnly ~= false end)
     Needs(col.Add(Toggle(self, page, "Guild under the name", guildOn, setGuild, nil, "The guild of other players")),
         function() return p.friendlyNameOnly ~= false end)
@@ -960,6 +960,8 @@ local function BuildBars(self, page, col)
         Needs(col.Add(Toggle(self, page, "Same three bars", function() return b.sameBars == true end,
             function(v) b.sameBars = v; ab:ApplySameBars() end, nil, "Bars 2 and 3 have the same spells as in Stacked")),
             function() return C.BarMode() ~= "stacked" end)
+        col.Add(Toggle(self, page, "Hide empty buttons", function() return b.hideEmpty == true end,
+            function(v) b.hideEmpty = v; ab:ApplyEmpty() end, nil, "They come back while you drag a spell"))
     end
     if _G.C_GamePad and not _G.ConsolePort then
         col.Add(Toggle(self, page, "Use a controller", function() return GetCVar("GamePadEnable") == "1" end,

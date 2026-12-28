@@ -100,6 +100,8 @@ Each layout brings its own action bar, one row of 8 or three bars in the two Bli
 
 The first bar has the same spells in every style. Bars 2 and 3 do not: Stacked shows the game's own bars 2 and 3, and the others show pages 2 and 3 of your main bar. To see the same three bars everywhere, turn on *Same three bars* in `/gui`, Action bars. Your spells on those pages are kept: turn it off and they are back.
 
+To see only the buttons you use, turn on *Hide empty buttons* there too. The empty ones come back while you drag a spell.
+
 In the `plates` layout, the Paged, Dynamic and Controller bars are a honeycomb of 8 hexagons. Turn it off in Options, Action Bars, Honeycomb.
 
 If your mouse has no side buttons, use Alt for bar 4 instead (Options, Action Bars). A slot with no usable key gets its own number when that number is free. ConsolePort is optional for this bar. With a controller, the D-pad, X, Y, B and the right stick click cast the 8 buttons and A jumps; without ConsolePort, a button you have bound to something else in the game keeps its binding.
@@ -127,7 +129,7 @@ The face on your pet's frame shows its mood. Point at it to see its damage, loya
 - Make the whole nameplate smaller or bigger, from 70% to 150%, and choose the space between nameplates.
 - Resize the buff and debuff icons on their own, from 70% to 160% (in the Nameplates layout, also the ones by your frame and your target's), and our damage numbers, from 70% to 200%.
 - With a controller, the enemy you are aiming at stands out before you target it: a bigger nameplate with a gold arrow and a light edge. Allies get the arrow over their name.
-- Friendly NPC nameplates have their own switch in Allies. Turning them off in the game counts too: they stay off.
+- Friendly NPCs show their name and what they do (innkeeper, trainer...) when you target them or are about to talk to them. To see the game's own names over all of them, turn off *Friendly NPCs* in `/gui`, Nameplates, Allies. Turning their nameplates off in the game counts too: they stay off.
 - GonkastUI turns on the game's nameplate stacking once, so they overlap less. You can turn it off.
 
 All of it is in `/gui`, Nameplates. The buffs and debuffs next to your frame and your target's have their own switches in `/gui`, Frames, Buffs & debuffs.

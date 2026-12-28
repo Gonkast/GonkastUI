@@ -8,7 +8,7 @@ M.defaults = { profile = {
     modGems = true,
     mouseHold = true,
     comb = true,
-    sameBars = false,
+    sameBars = false, hideEmpty = false,
 } }
 
 local C = ns.Canvas
@@ -420,16 +420,47 @@ local function PageFade(self)
     end)
 end
 
+Kit.EmptyAlpha = function(usual)
+    return M.db.profile.hideEmpty and not M.dragging and 0 or usual or EMPTY_DIM
+end
+
+local function LetThrough(btn, on)
+    if not btn.still or on == (btn.gkThrough or false) or InCombatLockdown() then return end
+    if on and not btn:IsMouseClickEnabled() then return end
+    btn.gkThrough = on
+    btn:SetMouseClickEnabled(not on)
+    btn:SetMouseMotionEnabled(not on)
+end
+
 local function DimEmpty(self, btn)
-    if not btn.gkOver then return end
-    local a = (self.dragging or btn:HasAction()) and 1 or EMPTY_DIM
+    if not btn.gkEdge then return end
+    local a = (self.dragging or btn:HasAction()) and 1 or Kit.EmptyAlpha(btn.slotted and 1)
     btn:SetAlpha(a)
-    btn.gkOver:SetAlpha(a)
+    btn.gkEdge:SetAlpha(a)
     if btn.slotBg then btn.slotBg:SetAlpha(a) end
+    LetThrough(btn, a == 0)
+end
+
+local function FitShade(self)
+    local shade = self.shade
+    if not shade then return end
+    local rows, from, to = 0, shade.n, 1
+    for i, btn in ipairs(self.buttons) do
+        if not btn.side and btn:GetAlpha() > 0 then
+            local at = (i - 1) % shade.n + 1
+            rows, from, to = math.max(rows, math.ceil(i / shade.n)), math.min(from, at), math.max(to, at)
+        end
+    end
+    shade.tex:SetShown(rows > 0)
+    if rows > 0 then
+        local h = (rows - 1) * shade.row + shade.size
+        Kit.RowShade(shade.owner, shade.x + (from - 1) * shade.step, shade.y + shade.h - h, (to - from) * shade.step + shade.size, h, shade.tex)
+    end
 end
 
 local function DimAll(self)
     for _, btn in ipairs(self.buttons) do DimEmpty(self, btn) end
+    FitShade(self)
 end
 
 local SAME = { [2] = 6, [3] = 5, [5] = 3, [6] = 2 }
@@ -451,7 +482,7 @@ local function UpdatePeek(self)
         local tex = GetActionTexture(Slot(self, page, i))
         if tex then m.icon:SetTexture(tex) end
         m.icon:SetShown(tex ~= nil)
-        m:SetAlpha(tex and 1 or EMPTY_DIM)
+        m:SetAlpha(tex and 1 or Kit.EmptyAlpha())
     end
 end
 
@@ -590,6 +621,12 @@ M.ApplySameBars = function(self)
     for i = 1, NUM do
         for page in pairs(SAME) do self.buttons[i]:SetState(page, "action", Slot(self, page, i)) end
     end
+    UpdatePeek(self)
+end
+
+M.ApplyEmpty = function(self)
+    if not self.bar then return end
+    DimAll(self)
     UpdatePeek(self)
 end
 
@@ -928,6 +965,7 @@ local function SlotButton(parent, id, name, box, setup)
     C.Place(bg, nil, parent, ib)
     bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
     local btn = NewButton(id, name, parent)
+    btn.slotBg, btn.slotted = bg, true
     C.Place(btn, nil, parent, ib)
     setup(btn)
     btn:SetAttribute("checkselfcast", true)
@@ -988,7 +1026,7 @@ local function MakeStackButton(self, parent, row, i)
         b.__binding = def.binding .. i
     end)
     KeyLabel(btn, over)
-    btn.gkEdge = over
+    btn.gkEdge, btn.still = over, not def.paged
     return btn
 end
 
@@ -1002,7 +1040,8 @@ local function BuildStacked(self, g)
     bar:SetAttribute("_onstate-page", PAGE_SNIPPET)
     local rest = CreateFrame("Frame", "GonkastUIActionBar2", g, "SecureHandlerStateTemplate")
     C.Place(rest, nil, g, { x = x0, y = top + (up > 0 and 0 or STACK_ROW), w = w, h = h - STACK_ROW })
-    if up > 0 then Kit.RowShade(bar, x0, top, w, h) end
+    self.shade = up > 0 and { tex = Kit.RowShade(bar, x0, top, w, h), owner = bar, x = x0, y = top, h = h,
+        n = STACK_N, step = STACK_STEP, row = STACK_ROW, size = STACK_SIZE } or nil
     self.bar, self.bar2 = bar, rest
     self.buttons, self.dots = {}, {}
     for row = 1, #STACK do
@@ -1020,11 +1059,14 @@ local function BuildStacked(self, g)
     for _, btn in ipairs(self.buttons) do btn:UpdateAction() end
 end
 
-Kit.RowShade = function(owner, x, y, w, h)
-    local t = owner:CreateTexture(nil, "BACKGROUND", nil, -8)
-    C.ApplyTexture(t, "fx/soft_disc")
-    t:SetVertexColor(0, 0, 0)
-    t:SetAlpha(0.42 * C.ShadowAlpha())
+Kit.RowShade = function(owner, x, y, w, h, t)
+    if not t then
+        t = owner:CreateTexture(nil, "BACKGROUND", nil, -8)
+        C.ApplyTexture(t, "fx/soft_disc")
+        t:SetVertexColor(0, 0, 0)
+        t:SetAlpha(0.42 * C.ShadowAlpha())
+    end
+    t:ClearAllPoints()
     t:SetPoint("TOPLEFT", owner, "TOPLEFT", x - owner.canvasX - w * SHADE_OUT, owner.canvasY - y + h * SHADE_OUT)
     t:SetSize(w * (1 + 2 * SHADE_OUT), h * (1 + 2 * SHADE_OUT))
     return t
@@ -1048,7 +1090,7 @@ local function BuildSide(self)
             b.__binding = SIDE.binding .. i
         end)
         if made and btn then
-            btn.side = true
+            btn.side, btn.still, btn.gkEdge = true, true, over
             KeyLabel(btn, over)
             self.buttons[#self.buttons + 1] = btn
             btn:UpdateAction()
@@ -1308,13 +1350,17 @@ M.OnEnable = function(self)
     UpdatePage(self)
 
     local paged = mode ~= "stacked"
-    if paged then
-        if not self.dynamic then BuildPeek(self) end
-        LAB.RegisterCallback(self, "OnButtonUpdate", function(_, btn)
-            if btn.gkOver and btn:GetParent() == self.bar then DimEmpty(self, btn) end
-        end)
-        DimAll(self)
-    end
+    if paged and not self.dynamic then BuildPeek(self) end
+    local late
+    LAB.RegisterCallback(self, "OnButtonUpdate", function(_, btn)
+        if not (btn.gkEdge and (btn.slotted or btn:GetParent() == self.bar)) then return end
+        DimEmpty(self, btn)
+        if self.shade and not late then
+            late = true
+            C_Timer.After(0, function() late = nil FitShade(self) end)
+        end
+    end)
+    DimAll(self)
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "ACTIONBAR_PAGE_CHANGED", "PLAYER_ENTERING_WORLD",
@@ -1330,13 +1376,14 @@ M.OnEnable = function(self)
             if self.pendingLock then LockBars(self) end
             if self.pendingSame then self:ApplySameBars() end
             if self.pendingExtra then Kit.PlaceExtra(self) end
+            DimAll(self)
             if paged and GetActionBarPage and GetActionBarPage() ~= 1 then
                 local set = (C_ActionBar and C_ActionBar.SetActionBarPage) or ChangeActionBarPage
                 if set then pcall(set, 1) end
             end
         elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
             self.dragging = event == "ACTIONBAR_SHOWGRID"
-            if paged then DimAll(self) end
+            DimAll(self)
         elseif event == "MODIFIER_STATE_CHANGED" then
             if self.dynamic then UpdateMods(self)
             elseif paged and (key == "LALT" or key == "RALT") then ShowPeek(self, down == 1) end

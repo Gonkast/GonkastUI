@@ -35,6 +35,8 @@ M.INFO = {
     ["World map"] = { "icon:questlog" }, ["Game menu"] = { "icon:menu" }, ["Tooltips"] = { "icon:tracking" },
     ["Honeycomb"] = { "at:Action bars", "Your buttons as a honeycomb by your character. Only in the Nameplates layout, without Stacked." },
     ["Same three bars"] = { "bars:stacked", "Bars 2 and 3 of Paged, Dynamic and Controller are the ones Stacked shows, 8 buttons of each. Your old pages 2 and 3 are kept: turn it off to see them." },
+    ["Hide empty buttons"] = { "bars:stacked", "You only see the buttons that have something, in every bar. Drag a spell and the empty ones come back, so you can drop it there." },
+    ["Friendly NPCs"] = { "ally", "Our name over the one you target or are about to talk to, with what they do: innkeeper, trainer... Off: the game's own names, over everyone, as you have them in its options." },
     ["Use a controller"] = { "icon:controller" }, ["Mouse buttons 4 and 5"] = { "bars:dynamic" },
     ["Conversation camera"] = { "icon:letter" },
     ["Explorer Mode"] = { "hides", "Hides what you choose while you travel. It comes back in combat, with a target and with whatever you pick in What brings it back." },
@@ -234,7 +236,7 @@ local function Ally(area)
         return f, sub, bar
     end
     local _, guild, bar = Someone(0, 34, "Thalindra", "<The Night Watch>", 1, 0.49, 0.04)
-    local npc, _, other = Someone(0, -46, "Innkeeper Allison", "", 0.4, 0.85, 0.4)
+    local npc, _, other = Someone(0, -46, "Allison", "<Innkeeper>", 0.4, 0.85, 0.4)
     other:Hide()
     return function()
         local p, np = Profile("NamePlates"), ns:GetModule("NamePlates", true)

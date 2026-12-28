@@ -458,6 +458,13 @@ local function Build(self)
                     pd and { key = "GonkastPlayerHarm", filter = "HARMFUL", harmful = true, max = pd.n,
                         row = Spot(pd, side, pb and 2 or 1) },
                     "Right", opts)
+                if split then
+                    local low = Spot(pb or pd, side, 1)
+                    local high = pb and pd and Spot(pd, side, 2) or low
+                    local hot = CreateFrame("Frame", "GonkastUIPlayerAurasHot", holder)
+                    hot:SetPoint("TOPLEFT", g, "TOPLEFT", low.left - 6, -(high.top - 6))
+                    hot:SetPoint("BOTTOMRIGHT", g, "TOPLEFT", math.max(low.right, high.right) + 6, -(low.top + low.h + 6))
+                end
                 pb, pd = nil, nil
             end
             if pb then

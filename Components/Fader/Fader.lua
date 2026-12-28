@@ -472,25 +472,25 @@ local function Share(self, part, a)
 end
 
 local muted, late = {}, false
-local function Collect(f, skip, list)
-    if f == skip or f.IsForbidden and f:IsForbidden() or not f.IsMouseClickEnabled then return end
+local function Collect(f, list)
+    if f.IsForbidden and f:IsForbidden() or not f.IsMouseClickEnabled then return end
     local click, motion = f:IsMouseClickEnabled(), f:IsMouseMotionEnabled()
     if click or motion then list[#list + 1] = { f, click, motion } end
-    for _, child in ipairs({ f:GetChildren() }) do Collect(child, skip, list) end
+    for _, child in ipairs({ f:GetChildren() }) do Collect(child, list) end
 end
 
-local function Mute(g, key, skip)
+local function Mute(g, on)
     local was = muted[g]
-    if (was and was.key) == key then return end
+    if (was ~= nil) == (on or false) then return end
     if InCombatLockdown() then late = true return end
     for _, e in ipairs(was or {}) do
         e[1]:SetMouseClickEnabled(e[2])
         e[1]:SetMouseMotionEnabled(e[3])
     end
     muted[g] = nil
-    if not key then return end
-    local list = { key = key }
-    Collect(g, skip, list)
+    if not on then return end
+    local list = {}
+    Collect(g, list)
     for _, e in ipairs(list) do
         e[1]:SetMouseClickEnabled(false)
         e[1]:SetMouseMotionEnabled(false)
@@ -514,28 +514,21 @@ local function Apply(self, a)
     local split, plates = ns.Canvas.Layout() == "split", ns.Canvas.Layout() == "plates"
     local ally = split and (self.ally or 0) * d or 0
     local deaf = self.db.profile.explorer and self.db.profile.mouseover == false and self.forced == nil
-    if split then
-        local uf = ns:GetModule("UnitFrames", true)
-        local own = (PartOn(self, "player") and Share(self, "player", a) or 1) * d * out
-        if uf and uf.FadeSplitTarget then uf:FadeSplitTarget(ally > own, ally * u) end
-    end
     for _, g in ipairs({ root:GetChildren() }) do
         local n = g:GetName()
         if n then
-            local mine = split and SPLIT[n]
             local kept = KEEP[n] or plates and PLATED[n]
-            local part = mine and "player" or CONTEXT[n] or ""
+            local part = split and SPLIT[n] and "player" or CONTEXT[n] or ""
+            local shown = n == "GonkastUIPlayerAurasGroup" and (self.near or 0) * d * out or part == "player" and ally or 0
             local ctx = PartOn(self, part) and Share(self, part, a) or 1
             if HOUSE[n] then ctx = ctx * out end
             if MAP[n] then ctx = math.max(PartOn(self, MAP[n]) and Share(self, MAP[n], a) or 1, MAP[n] == "minimap" and home or 0) * (self.corner or 1) end
             if kept and not LOOTING[n] then ctx = ctx * clear end
             if n == "GonkastUIMinimapGroup" then ShowMap(ctx > 0.01) end
             if part ~= "" or MAP[n] == "micro" then
-                local skip = part == "player" and ally > 0.01 and _G.GonkastUITargetFrame or nil
-                Mute(g, deaf and (mine and math.max(ctx, ally) or ctx) <= 0.01 and (skip and "part" or "all") or nil, skip)
+                Mute(g, deaf and math.max(ctx, shown) <= 0.01)
             end
-            ctx = ctx * (kept and 1 or d)
-            if mine then ctx = math.max(ctx, ally) end
+            ctx = math.max(ctx * (kept and 1 or d), shown)
             g:SetAlpha(ctx * (UNITS[n] and u or 1))
         end
     end
@@ -558,7 +551,7 @@ local function Apply(self, a)
         self.chatTouched = chat < 1
         for _, cf in ipairs(ChatFrames()) do cf:SetAlpha(chat) end
     end
-    a = (parts.player and Share(self, "player", a) or 1) * d * u * out
+    a = math.max((parts.player and Share(self, "player", a) or 1) * d * out, ally) * u
     FadeBird((self.birdBusy or parts.birdy == false) and 1 or a)
     local m = PlayerModel()
     if m then
@@ -678,15 +671,17 @@ M.OnEnable = function(self)
         end
         local dTarget = (DialogOpen(self) and not InCombatLockdown()) and 0 or 1
         local also, alsoMoving = Slide(self, "also", pad and 1 or 0, dt)
-        local ally, allyMoving = false, false
+        local ally, allyMoving, near, nearMoving = false, false, false, false
         if ns.Canvas.Layout() == "split" then
+            local p = self.db.profile
             ally, allyMoving = Slide(self, "ally", UnitExists("target") and 1 or 0, dt)
+            near, nearMoving = Slide(self, "near", p.mouseover ~= false and Free() and Over(_G.GonkastUIPlayerAurasHot) and 1 or 0, dt)
             if not self.joined and UnitExists("target") and self:Joins() and self.joined then
                 local cam = ns:GetModule("Camera", true)
                 if cam and cam.Follow then cam:Follow() end
             end
         end
-        local dMoving, dirty = sharing or alsoMoving or allyMoving, sharing or also or ally or late and not InCombatLockdown()
+        local dMoving, dirty = sharing or alsoMoving or allyMoving or nearMoving, sharing or also or ally or near or late and not InCombatLockdown()
         if late and not InCombatLockdown() then late = false end
         if _G.BirdyPerch then
             local busy = BirdBusy()

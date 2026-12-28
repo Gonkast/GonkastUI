@@ -144,7 +144,7 @@ local function OffHealth(c)
         if h.text then h.text:SetAlpha(1) end
     end
     if c.onName then
-        c.onName:SetAlpha(c.onName.rest or 1)
+        c.onName:SetAlpha(1)
         if c.onName.castFS then c.onName.castFS:Hide() end
     end
     c.onHealth, c.onName = nil, nil
@@ -181,10 +181,6 @@ local function OnHealth(c, spell, col, duration, channel, force)
     local fs = SpellText(nameFS)
     if fs and nameFS:IsShown() then
         pcall(fs.SetText, fs, spell)
-        if nameFS.rest and fs.SetIgnoreParentAlpha then
-            fs:SetIgnoreParentAlpha(nameFS:IsIgnoringParentAlpha())
-            fs:SetAlpha(nameFS.rest)
-        end
         fs:Show()
         nameFS:SetAlpha(0)
         c.onName = nameFS

@@ -875,19 +875,6 @@ local function ShowSplitSide(t, shown)
     if not shown and t.mark then t.mark:Hide() end
 end
 
-M.FadeSplitTarget = function(self, own, alpha)
-    local t = self.target
-    if not (t and t.split) then return end
-    local value, spell = own and alpha or 1, t.name.castFS
-    t.name.rest = value
-    for _, piece in ipairs({ t.health, t.name, t.power, t.button, spell }) do
-        if piece.SetIgnoreParentAlpha then
-            piece:SetIgnoreParentAlpha(own)
-            piece:SetAlpha(piece == t.name and spell and spell:IsShown() and 0 or value)
-        end
-    end
-end
-
 local function ClearSplitTarget(t)
     ShowSplitSide(t, false)
     if t.name then t.name:SetText("") end

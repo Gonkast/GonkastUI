@@ -1431,7 +1431,8 @@ local function BuildHides(self, page, col)
     Head(page, col, "These hide")
     local two = Halves(page, col)
     for _, it in ipairs({
-        { "bars", "Action bars" }, { "player", layout == "split" and "Your frame and target" or layout == "plates" and "Your frame and pet" or "Your frame" },
+        { "bars", "Action bars" }, { "player", layout == "plates" and "Your frame and pet" or "Your frame",
+            layout == "split" and "It hides while you travel. With a target it comes back whole, portrait and all. Point at the buffs beside it to see them." },
         layout ~= "plates" and { "pet", "Pet frame" } or false, { "buffs", layout == "plates" and "Top-right buffs" or "Buffs and debuffs" },
         layout == "plates" and { "feet", "Buffs at your feet" } or false,
         { "tracker", "Quest tracker" }, { "chat", "Chat" }, { "minimap", "Minimap" }, { "micro", "Menu buttons" },
@@ -1439,7 +1440,7 @@ local function BuildHides(self, page, col)
     }) do
         if it then
             Needs(two.Add(Check(self, page, it[2], function() return p.parts[it[1]] ~= false end,
-                function(v) p.parts[it[1]] = v; m:Reapply() end, "It hides while you travel. Marked on the picture: everything that hides now.")), used)
+                function(v) p.parts[it[1]] = v; m:Reapply() end, it[3] or "It hides while you travel. Marked on the picture: everything that hides now.")), used)
         end
     end
     col.Add(Slider(self, page, "How much stays", 0, 0.8, 0.05,

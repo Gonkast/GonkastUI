@@ -39,6 +39,12 @@ Change it in `/gui`, Look. To move and resize the pieces, type `/gui edit`.
 
 ![The six skins: Walnut, Black Iron, Dwarf Mountaineer, Rexxar Beastmaster, Hunter Survival and Winter Veil](.github/skins.png)
 
+## In a fight
+
+![A fight in the Split layout: the buttons answer, the enemy half leaves and the interface hides](.github/combat.gif)
+
+Every button answers when you use it. When the enemy dies, its half of the frame leaves, and with Explorer Mode the whole interface steps aside until you need it again.
+
 ## Everything in `/gui`
 
 ![The options panel: layouts, what hides while you travel, nameplates, bars and windows](.github/options.gif)

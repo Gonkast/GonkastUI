@@ -302,4 +302,4 @@ Each library keeps its license in its folder, in its file header or in `LICENSE-
 
 ## License
 
-The code is open source under the MIT License: use it, change it and share it, keeping the notice. The artwork, the name and the logo are not: they are all rights reserved, so replace them if you publish a version of your own. Work by other authors keeps its own license. The full text is in [LICENSE](LICENSE).
+GNU General Public License v3.0: see [LICENSE](LICENSE). Work by other authors keeps its own license: see [LICENSE-THIRD-PARTY](LICENSE-THIRD-PARTY).

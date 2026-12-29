@@ -2016,15 +2016,29 @@ local function IconButton(parent, name, size, x, y)
     return b, Grower(b, icon, size)
 end
 
-local THEME_STEP = 88
+local NAV_LEFT, NAV_RIGHT, NAV_ICON = 34, 726, 42
+local function PlaceThemes(self, f)
+    local wide, sum = {}, 0
+    for i, b in ipairs(self.nav) do
+        wide[i] = math.max(NAV_ICON, math.ceil(b.text:GetStringWidth()))
+        sum = sum + wide[i]
+    end
+    local gap = (NAV_RIGHT - NAV_LEFT - sum) / (#wide - 1)
+    local x = NAV_LEFT - gap / 2
+    for i, b in ipairs(self.nav) do
+        b:SetSize(wide[i] + gap, 84)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", x, -11)
+        x = x + wide[i] + gap
+    end
+end
+
 local function BuildThemes(self, f)
     self.nav, self.foot = {}, {}
     local at = 0
     for _, t in ipairs(THEMES) do
         if t.icon then
             local b, grow = IconButton(f, t.icon, 42, nil, -30)
-            b:SetSize(THEME_STEP, 84)
-            b:SetPoint("TOPLEFT", f, "TOPLEFT", 24 + at * THEME_STEP, -11)
             b.text:SetPoint("TOP", b, "TOP", 0, -61)
             b.text:SetText(t.label)
             b.key = t.key
@@ -2042,6 +2056,8 @@ local function BuildThemes(self, f)
             self.nav[at] = b
         end
     end
+    PlaceThemes(self, f)
+    C.OnRestyle(function() PlaceThemes(self, f) end)
     local x = 24
     for i, it in ipairs({ { "edit", "Edit Mode", "repair", function() ns:SlashCommand("edit") end },
         { "test", "Test mode", "need", function() self:ShowSection("test") end },

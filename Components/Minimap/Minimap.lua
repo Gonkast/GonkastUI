@@ -11,6 +11,7 @@ local MAP_BLEED = 8
 local ABOVE_ROUTE = 9000
 local NOTE_GAP, NOTE_TRIES = 3, 30
 local CLOCK_FONT, CLOCK_GAP = 12, 3
+local ZONE_GAP, ZONE_FIT = 4, { 1, 0.95, 0.9, 0.85, 0.8, 0.75 }
 
 local function MapBox()
     local e = C.Get("minimap-map")
@@ -73,16 +74,33 @@ local function FitMap(self)
     Minimap:SetPoint("CENTER", self.group, "TOPLEFT", (e.x + e.w / 2) * w / e.w, -(e.y + e.h / 2) * w / e.w)
 end
 
+local function WidthOf(fs)
+    local ok, w = pcall(fs.GetUnboundedStringWidth, fs)
+    return ok and ns.API.IsSafeNumber(w) and w or nil
+end
+
+local function FitZone(self)
+    local fs, e = self.zone, C.Get("minimap-zone")
+    if not (fs and e) then return end
+    local left, right = C.Get("info-fps"), C.Get("info-ms")
+    local room = e.w
+    if left and right and self.sides then
+        room = math.min(room, right.x + right.w - left.x - 2 * (self.sides + ZONE_GAP))
+    end
+    fs:ClearAllPoints()
+    fs:SetPoint("TOP", self.deco, "TOPLEFT", e.x + e.w / 2 - (self.deco.canvasX or 0), -(e.y - (self.deco.canvasY or 0) + (e.font or 12) * 0.1))
+    fs:SetWidth(room)
+    for _, k in ipairs(ZONE_FIT) do
+        C.TextScale(fs, k)
+        local w = WidthOf(fs)
+        if not w or w <= room then break end
+    end
+end
+
 local function UpdateZone(self)
     if not self.zone then return end
-    local text = GetMinimapZoneText and GetMinimapZoneText() or GetZoneText() or ""
-    self.zone:SetText(text)
-    local size = (C.Get("minimap-zone") or {}).font or 12
-    for s = size, size - 3, -1 do
-        C.StyleText(self.zone, s)
-        local ok, w = pcall(self.zone.GetUnboundedStringWidth, self.zone)
-        if not (ok and ns.API.IsSafeNumber(w)) or w <= self.zone:GetWidth() then break end
-    end
+    self.zone:SetText(GetMinimapZoneText and GetMinimapZoneText() or GetZoneText() or "")
+    FitZone(self)
     C.Paint(self.zone, "title")
 end
 
@@ -131,6 +149,11 @@ local function UpdateStats(self)
     if self.ms then
         local _, _, home, world = GetNetStats()
         self.ms:SetFormattedText("%d MS", math.max(home or 0, world or 0))
+    end
+    local wide = math.max(self.fps and WidthOf(self.fps) or 0, self.ms and WidthOf(self.ms) or 0)
+    if wide > (self.sides or 0) then
+        self.sides = wide
+        if self.zone then FitZone(self) end
     end
 end
 
@@ -707,6 +730,10 @@ M.OnEnable = function(self)
     end
     self.fps = C.Text(deco, "info-fps")
     self.ms = C.Text(deco, "info-ms")
+    if self.fps then
+        self.fps:SetText("888 FPS")
+        self.sides = WidthOf(self.fps)
+    end
 
     for _, f in ipairs({ MinimapCluster, _G.MinimapBackdrop, _G.MinimapBorder, _G.MinimapBorderTop,
                          Minimap.ZoomIn, Minimap.ZoomOut, _G.MinimapZoomIn, _G.MinimapZoomOut,
@@ -735,6 +762,8 @@ M.OnEnable = function(self)
     SetupCoat(self, ring, hole)
     if self.OpenMapReady then self.OpenMapReady() end
     C.OnRestyle(function()
+        self.sides = nil
+        UpdateStats(self)
         UpdateZone(self)
         if self.clock then StyleClock(self) end
     end)

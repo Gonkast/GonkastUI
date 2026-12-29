@@ -499,6 +499,10 @@ for key, p in pairs(C.PIECES) do
 end
 
 local liveLayout
+C.Drawn = function()
+    liveLayout = liveLayout or ns.db and C.Layout()
+    return liveLayout or C.Layout()
+end
 local function Saved(kind, create)
     local p = ns.db and ns.db.profile
     if not p then return end

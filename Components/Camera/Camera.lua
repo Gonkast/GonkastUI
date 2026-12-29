@@ -40,7 +40,7 @@ local PLATE_CVARS = {
     { "test_cameraTargetFocusEnemyStrengthYaw", "0.25" },
     { "test_cameraTargetFocusEnemyStrengthPitch", "0" },
 }
-local function Plates() return ns.Canvas.Layout() == "plates" end
+local function Plates() return ns.Canvas.Drawn() == "plates" end
 local function Shared(name)
     if not (name:find("^test_camera") or name == "CameraKeepCharacterCentered") then return false end
     local ac = ns:GetModule("ActionCombat", true)
@@ -103,7 +103,7 @@ local SHOULDER, GLIDE, FRAME_MAX = 0.45, 0.35, 0.05
 local SHOULDER_CORNERS, SHOULDER_PLATES = 1.0, 1.2
 local TARGET_GAIN, TARGET_LOSS, TARGET_LOSS_COMBAT = 0.1, 0.35, 1
 
-local function Corners() return ns.Canvas.Layout() == "corners" end
+local function Corners() return ns.Canvas.Drawn() == "corners" end
 local function CameraOn(self) return self.db.profile.on or Corners() or Plates() end
 local glider = CreateFrame("Frame")
 glider:Hide()
@@ -117,7 +117,7 @@ end
 local function Resting(self)
     if Corners() then return SHOULDER_CORNERS end
     if Plates() then return SHOULDER_PLATES end
-    if self.db.profile.on and ns.Canvas.Layout() == "split" and not UnitExists("target") then return SHOULDER end
+    if self.db.profile.on and ns.Canvas.Drawn() == "split" and not UnitExists("target") then return SHOULDER end
     return 0
 end
 

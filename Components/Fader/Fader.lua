@@ -150,7 +150,7 @@ local function Hovered(parts)
             and bar.overlay:IsMouseOver(REACH, -REACH, -REACH, REACH) then return true end
     end
     if parts.player and parts.birdy ~= false and Over(_G.BirdyPerch) then return true end
-    local layout = ns.Canvas.Layout()
+    local layout = ns.Canvas.Drawn()
     if parts.player and layout == "split" then
         for _, n in ipairs(SPLIT_HOVER) do
             if Over(_G[n]) then return true end
@@ -543,7 +543,8 @@ local function Apply(self, a)
     local out = 1 - home
     local parts = self.db.profile.parts
     local root = ns.Canvas.Root()
-    local split, plates = ns.Canvas.Layout() == "split", ns.Canvas.Layout() == "plates"
+    local layout = ns.Canvas.Drawn()
+    local split, plates = layout == "split", layout == "plates"
     local ally = split and (self.ally or 0) * d or 0
     local deaf = self.db.profile.explorer and self.db.profile.mouseover == false and self.forced == nil
     for _, g in ipairs({ root:GetChildren() }) do
@@ -599,7 +600,7 @@ local function Apply(self, a)
         m:SetAlpha(a)
         if a <= 0.01 then
             if m:IsShown() then m:Hide() end
-        elseif not m:IsShown() then
+        elseif not m:IsShown() and not m.__gonkFlat then
             m:Show()
         end
     end
@@ -612,7 +613,7 @@ local function Apply(self, a)
             tm:Hide()
         elseif ta > 0.01 and tm.__gonkFaded then
             tm.__gonkFaded = nil
-            tm:Show()
+            if not tm.__gonkFlat then tm:Show() end
         end
     end
     local pm = PetModel()
@@ -713,7 +714,7 @@ M.OnEnable = function(self)
         local dTarget = (DialogOpen(self) and not InCombatLockdown()) and 0 or 1
         local also, alsoMoving = Slide(self, "also", pad and 1 or 0, dt)
         local ally, allyMoving, near, nearMoving = false, false, false, false
-        if ns.Canvas.Layout() == "split" then
+        if ns.Canvas.Drawn() == "split" then
             local p = self.db.profile
             ally, allyMoving = Slide(self, "ally", UnitExists("target") and 1 or 0, dt)
             near, nearMoving = Slide(self, "near", p.mouseover ~= false and Free() and Over(_G.GonkastUIPlayerAurasHot) and 1 or 0, dt)

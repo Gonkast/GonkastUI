@@ -581,6 +581,7 @@ PaintPortrait = function(p, unit, again)
             end)
             C_Timer.After(0.6, function()
                 if not (p.portrait2D and Missing()) then return end
+                m.__gonkFlat = true
                 m:Hide()
                 p.portrait2D:Show()
                 pcall(SetPortraitTexture, p.portrait2D, "target", true)
@@ -589,7 +590,10 @@ PaintPortrait = function(p, unit, again)
     end
     m:ClearModel()
     local flat = p.portrait2D
-    local use2D = flat and unit ~= "player" and InGroupContent()
+    local creature = unit == "target" and p.sight and API.SafeBool(UnitCanAttack, "player", "target")
+        and not API.SafeBool(UnitIsPlayer, "target")
+    local use2D = flat and unit ~= "player" and (creature or InGroupContent())
+    m.__gonkFlat = use2D and true or nil
     if flat then
         flat:SetShown(use2D and true or false)
         m:SetShown(not use2D)

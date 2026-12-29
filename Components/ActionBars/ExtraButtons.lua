@@ -49,15 +49,41 @@ local function StyleExtra()
 end
 
 Kit.PlaceExtra = function(self)
-    local c = _G.ExtraAbilityContainer
-    if not (c and self.extraAnchor) then return end
-    if InCombatLockdown() then self.pendingExtra = true return end
-    self.pendingExtra = false
-    c:SetToplevel(false)
-    c:SetClampedToScreen(false)
-    c:SetParent(self.extraAnchor)
-    self.extraClear(c)
-    self.extraSet(c, "CENTER", self.extraAnchor, "CENTER", 0, 0)
+    local box, seat = _G.ExtraAbilityContainer, self.extraAnchor
+    if not (box and seat) then return end
+    self.pendingExtra = InCombatLockdown()
+    if self.pendingExtra then return end
+    box:SetParent(seat)
+    box:SetToplevel(false)
+    box:SetClampedToScreen(false)
+    self.extraClear(box)
+    self.extraSet(box, "CENTER", seat, "CENTER", 0, 0)
+end
+
+local function Loosen(box)
+    local stack, partner = box.layoutParent, box.snappedToFrame
+    if box.isManagedFrame then ns.Blizzard.Purge(box, "isManagedFrame") end
+    if partner and partner.RemoveSnappedFrame then
+        partner:RemoveSnappedFrame(box)
+        ns.Blizzard.Purge(box, "snappedToFrame")
+    end
+    for _, script in ipairs({ "OnShow", "OnHide" }) do box:SetScript(script, nil) end
+    local placed = stack and stack.showingFrames
+    if placed and placed[box] then placed[box] = nil end
+    if box.SetPointBase and box.ClearAllPointsBase then
+        for _, method in ipairs({ "ClearAllPoints", "SetPoint" }) do box[method] = noop end
+    end
+    local handle = box.Selection
+    if handle then
+        handle:EnableMouse(false)
+        handle:SetAlpha(0)
+    end
+    if box.HighlightSystem then
+        hooksecurefunc(box, "HighlightSystem", function(moved)
+            local magnet = EditModeMagnetismManager
+            if magnet then magnet:UnregisterFrame(moved) end
+        end)
+    end
 end
 
 Kit.SetupExtra = function(self)
@@ -72,28 +98,7 @@ Kit.SetupExtra = function(self)
     self.extraAnchor = a
     self.extraClear = c.ClearAllPointsBase or c.ClearAllPoints
     self.extraSet = c.SetPointBase or c.SetPoint
-    if c.isManagedFrame then ns.Blizzard.Purge(c, "isManagedFrame") end
-    c:SetScript("OnShow", nil)
-    c:SetScript("OnHide", nil)
-    local showing = c.layoutParent and c.layoutParent.showingFrames
-    if showing and showing[c] then showing[c] = nil end
-    if c.SetPointBase and c.ClearAllPointsBase then
-        c.SetPoint = noop
-        c.ClearAllPoints = noop
-    end
-    if c.snappedToFrame and c.snappedToFrame.RemoveSnappedFrame then
-        c.snappedToFrame:RemoveSnappedFrame(c)
-        ns.Blizzard.Purge(c, "snappedToFrame")
-    end
-    if c.Selection then
-        c.Selection:SetAlpha(0)
-        c.Selection:EnableMouse(false)
-    end
-    if c.HighlightSystem then
-        hooksecurefunc(c, "HighlightSystem", function()
-            if EditModeMagnetismManager then EditModeMagnetismManager:UnregisterFrame(c) end
-        end)
-    end
+    Loosen(c)
     local z = _G.ZoneAbilityFrame
     if z and z.UpdateDisplayedZoneAbilities then hooksecurefunc(z, "UpdateDisplayedZoneAbilities", StyleZone) end
     if _G.ExtraActionBar_Update then hooksecurefunc("ExtraActionBar_Update", StyleExtra) end

@@ -42,12 +42,17 @@ local function Fill(owner, layer, r, g, b, a)
 end
 
 local function Glow(b)
-    local t = b:CreateTexture(nil, "HIGHLIGHT")
+    local t = b:CreateTexture(nil, "BACKGROUND")
     C.ApplyTexture(t, "fx/row_glow")
-    t:SetVertexColor(1, 0.8, 0.45, 0.16)
+    t:SetVertexColor(1, 0.8, 0.45)
     t:SetBlendMode("ADD")
     t:SetPoint("TOPLEFT", b, "TOPLEFT", -10, 4)
     t:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 10, -4)
+    C.Feel(b, function(at, push)
+        t:SetAlpha(0.3 * at + 0.25 * push)
+        local x, y = C.Color(b.seal and "text" or "title"), C.Color(b.seal and "title" or "text")
+        b.name:SetTextColor(x[1] + (y[1] - x[1]) * at, x[2] + (y[2] - x[2]) * at, x[3] + (y[3] - x[3]) * at)
+    end)
 end
 
 local function Rule(owner)
@@ -66,11 +71,12 @@ end
 local function Button(owner, w, h, text)
     local b = CreateFrame("Button", nil, owner)
     b:SetSize(w, h)
-    C.Long(b, b, "action_btn_secondary", "base", "ARTWORK")
+    local base = C.Long(b, b, "action_btn_secondary", "base", "ARTWORK")
     C.Long(b, b, "action_btn_secondary", "hover_add", "HIGHLIGHT")
     b.text = Text(b, 13, "text")
     b.text:SetPoint("CENTER")
     b.text:SetText(text)
+    C.ArtFeel(b, "action_btn_secondary", base)
     return b
 end
 
@@ -266,7 +272,6 @@ end
 local function MakeRow()
     local b = CreateFrame("Button", nil, list.child)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    Glow(b)
     b.seal = b:CreateTexture(nil, "ARTWORK", nil, 3)
     b.seal:SetSize(SEAL, SEAL)
     b.seal:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -4)
@@ -287,17 +292,30 @@ local function MakeRow()
     b.gem:SetSize(12, 14)
     b.gem:SetPoint("CENTER")
     b.track = track
-    track:SetScript("OnClick", function() Track(b.quest.id) end)
+    track:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        Track(b.quest.id)
+        C.Pop(b.gem, 1.5, 0.24)
+    end)
     local function Over() PaintGem(b) end
     track:SetScript("OnEnter", function(self)
         Over()
+        b.Feel(true)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(Tracked(b.quest.id) and "Untrack" or "Track")
         GameTooltip:Show()
     end)
-    track:SetScript("OnLeave", function() GameTooltip:Hide() Over() end)
-    b:SetScript("OnEnter", Over)
+    track:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+        Over()
+        b.Feel(false)
+    end)
+    b:SetScript("OnEnter", function()
+        Over()
+        C.Pop(b.seal, 1.14, 0.2)
+    end)
     b:SetScript("OnLeave", Over)
+    Glow(b)
     b:SetScript("OnClick", OnRow)
     return b
 end
@@ -583,8 +601,10 @@ local function BuildReader()
     local back = CreateFrame("Button", nil, R)
     back:SetSize(28, 28)
     back:SetPoint("TOPLEFT", R, "TOPLEFT", PAD, -PAD)
+    local marks = {}
     for i = 1, 2 do
         local mark = back:CreateTexture(nil, i == 1 and "ARTWORK" or "HIGHLIGHT")
+        marks[i] = mark
         mark:SetTexture(Quests.Mark("back"))
         mark:SetSize(17, 17)
         mark:SetPoint("CENTER")
@@ -592,6 +612,7 @@ local function BuildReader()
         mark:SetVertexColor(c[1], c[2], c[3])
         if i == 2 then mark:SetBlendMode("ADD") end
     end
+    C.Feel(back, function(at, push) for _, mark in ipairs(marks) do mark:SetSize(17 + 2 * at - 3 * push, 17 + 2 * at - 3 * push) end end)
     back:SetScript("OnClick", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
         reading, theirs = nil, false
@@ -632,7 +653,11 @@ local function BuildReader()
     for i, spec in ipairs({ { "track", "Track", Track }, { "share", "Share", Share }, { "drop", "Abandon", Abandon } }) do
         local b = Button(R, w, 28, spec[2])
         b:SetPoint("BOTTOMLEFT", R, "BOTTOMLEFT", PAD + (i - 1) * (w + 6), PAD)
-        b:SetScript("OnClick", function(self) if reading and not self.off then spec[3](reading) end end)
+        b:SetScript("OnClick", function(self)
+            if not reading or self.off then return end
+            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+            spec[3](reading)
+        end)
         R[spec[1]] = b
     end
 end

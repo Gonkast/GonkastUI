@@ -33,6 +33,14 @@ local LIVE = {
     MASTERY = { "STAT_MASTERY", "%.0f%%", function() return (GetMasteryEffect()) end },
 }
 
+local GIVES = {
+    STRENGTH = { "STRENGTH" }, AGILITY = { "AGILITY" }, STAMINA = { "STAMINA" }, HEALTH = { "STAMINA", "MOD_HEALTH" }, INTELLECT = { "INTELLECT" }, SPIRIT = { "SPIRIT" },
+    ARMOR = { "RESISTANCE0", "EXTRA_ARMOR" }, ATTACK_AP = { "MOD_ATTACK_POWER" }, RANGED_ATTACK_AP = { "ATTACK_POWER" }, SPELLPOWER = { "SPELL_POWER", "SPELL_DAMAGE" },
+    SPELLHEALING = { "SPELL_POWER", "SPELL_HEALING" }, SPELLPENETRATION = { "SPELL_PENETRATION" }, MANAREGEN = { "MANA_REGEN", "POWER_REGEN0" }, CRITCHANCE = { "CRIT" }, HASTE = { "HASTE" },
+    MASTERY = { "MASTERY" }, VERSATILITY = { "VERSATILITY" }, HITCHANCE = { "HIT_" }, EXPERTISE = { "EXPERTISE" }, ARMORPEN = { "ARMOR_PENETRATION" }, DEFENSE = { "DEFENSE" }, DODGE = { "DODGE" },
+    PARRY = { "PARRY" }, BLOCK = { "BLOCK" }, AVOIDANCE = { "AVOIDANCE" }, LIFESTEAL = { "LIFESTEAL" }, MOVESPEED = { "CR_SPEED" },
+}
+
 local function StatFrame(V, kit, i)
     local f = stats[i]
     if f then return f end
@@ -58,6 +66,16 @@ local function StatFrame(V, kit, i)
         end
     end)
     f:SetScript("OnLeave", P.NoTip)
+    local lit = f:CreateTexture(nil, "BACKGROUND", nil, 2)
+    lit:SetTexture(P.FX .. "row_glow.tga")
+    lit:SetBlendMode("ADD")
+    lit:SetVertexColor(P.GOLD[1], P.GOLD[2], P.GOLD[3])
+    lit:SetPoint("TOPLEFT", f, "TOPLEFT", -8, 1)
+    lit:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 8, -1)
+    C.Feel(f, function(at) lit:SetAlpha(0.34 * at) end)
+    lit:SetAlpha(0)
+    f:HookScript("OnEnter", function(self) V.Light(GIVES[self.stat]) end)
+    f:HookScript("OnLeave", function() V.Light() end)
     stats[i] = f
     return f
 end
@@ -140,6 +158,7 @@ end
 local function Fill(f, stat, brief)
     f.onEnterFunc, f.UpdateTooltip, f.tooltip, f.tooltip2, f.tooltip3, f.numericValue = nil, nil, nil, nil, nil, nil
     f:SetScript("OnUpdate", nil)
+    f.stat = stat.stat
     local ok = pcall(PAPERDOLL_STATINFO[stat.stat].updateFunc, f, "player")
     f:SetScript("OnUpdate", nil)
     if ok then Keep(f, stat.stat) elseif InCombatLockdown() or kept[stat.stat] then ok = Recall(f, stat.stat) end

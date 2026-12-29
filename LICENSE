@@ -1,0 +1,64 @@
+GonkastUI
+=========
+
+The code is open source under the MIT License in section 1. The artwork is not:
+see section 2. Work by other authors keeps its own license: see section 3.
+
+
+1. Code
+-------
+
+MIT License
+
+Copyright (c) 2026 Gonkast
+
+"Software" below means the GonkastUI source code: its .lua, .xml and .toc files,
+except those listed in section 3.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+2. Artwork
+----------
+
+Copyright (c) 2026 Gonkast. All rights reserved.
+
+Everything in Media/, every image in .github/, and the GonkastUI name and logo
+are not covered by the MIT License. You may use them as part of GonkastUI, and
+change them in your own copy for your own use. You may not publish or
+distribute them, changed or not, in another addon or project, or on their own,
+without written permission.
+
+If you publish a version of your own, replace the artwork and the name.
+
+
+3. Work by other authors
+------------------------
+
+These parts are not covered by sections 1 and 2:
+
+* Libs/: each library belongs to its authors, under its own license.
+* Components/Chat/Glass/: MIT, see the LICENSE file in that folder.
+* The camera offsets in Components/PlateHUD/: MIT, see the LICENSE file in that
+  folder.
+* Core/Private.lua: MIT, based on AzeriteUI.
+
+The notices these licenses ask for are in LICENSE-THIRD-PARTY.
+
+World of Warcraft and its artwork belong to Blizzard Entertainment.

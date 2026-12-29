@@ -60,26 +60,20 @@ local function MoveToComb()
     end
 end
 
-local PAGE_SNIPPET = [[
-    if newstate == "possess" or newstate == "dragon" or newstate == "11" then
-        if HasVehicleActionBar() then
-            newstate = GetVehicleBarIndex()
-        elseif HasOverrideActionBar() then
-            newstate = GetOverrideBarIndex()
-        elseif HasTempShapeshiftActionBar() then
-            newstate = GetTempShapeshiftBarIndex()
-        elseif HasBonusActionBar() then
-            newstate = GetBonusBarIndex()
-        else
-            newstate = nil
-        end
-        if not newstate then newstate = 12 end
+local SPECIAL = "[vehicleui][overridebar][possessbar][shapeshift][bonusbar:5]special;"
+local TURN = [[
+    if newstate == "special" then
+        newstate = HasVehicleActionBar() and GetVehicleBarIndex()
+            or HasOverrideActionBar() and GetOverrideBarIndex()
+            or HasTempShapeshiftActionBar() and GetTempShapeshiftBarIndex()
+            or HasBonusActionBar() and GetBonusBarIndex()
+            or 12
     end
     self:SetAttribute("state", newstate)
     control:ChildUpdate("state", newstate)
 ]]
-local HOLD_SNIPPET = [[
-    if newstate ~= "possess" and newstate ~= "dragon" and newstate ~= "11" then
+local HOLD_TURN = [[
+    if newstate ~= "special" then
         local third = self:GetAttribute("hold1") or self:GetAttribute("hold4")
             or self:GetAttribute("altkey") and SecureCmdOptionParse("[mod:alt]1;0") == "1"
         local fourth = self:GetAttribute("hold2") or self:GetAttribute("hold3")
@@ -94,20 +88,15 @@ local HOLD_SNIPPET = [[
             newstate = pair or (fourth and "5" or "4")
         end
     end
-]] .. PAGE_SNIPPET
+]] .. TURN
 
-local STANCE_INDEX = {
-    DRUID = { cat = 1, bear = 3, moonkin = 4 },
-    ROGUE = { stealth = 1 },
-    EVOKER = { soar = 1 },
-    WARRIOR = ns.IsForever and { battle = 1, def = 2, berserker = 3 } or nil,
+local FORMS = {
+    DRUID = { { "bonusbar:1,stealth:1", 8 }, { "bonusbar:1", 7 }, { "bonusbar:3", 9 } },
+    ROGUE = { { "bonusbar:1", 7 } },
+    EVOKER = { { "bonusbar:1", 7 } },
+    WARRIOR = ns.IsForever and { { "bonusbar:1", 7 }, { "bonusbar:2", 8 }, { "bonusbar:3", 9 } } or nil,
 }
-local STANCE_PAGES = {
-    DRUID = { bear = 9, cat = 7, prowl = 8 },
-    ROGUE = { stealth = 7 },
-    EVOKER = { soar = 7 },
-    WARRIOR = ns.IsForever and { battle = 7, def = 8, berserker = 9 } or nil,
-}
+local function Forms() return FORMS[select(2, UnitClass("player"))] or {} end
 
 local MODS = { "ALT-CTRL-SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-", "CTRL-", "SHIFT-" }
 
@@ -120,7 +109,7 @@ local function ExtraPages()
     end
     local _, class = UnitClass("player")
     local used = { [10] = class == "DRUID" }
-    for _, page in pairs(STANCE_PAGES[class] or {}) do used[page] = true end
+    for _, form in ipairs(Forms()) do used[form[2]] = true end
     for page = 10, 7, -1 do
         if not used[page] then pages[#pages + 1] = page end
     end
@@ -139,60 +128,46 @@ local function ModConditions(alt)
 end
 
 local function PageDriver(dynamic, keys)
-    local _, class = UnitClass("player")
-    local s = "[vehicleui][overridebar][possessbar][shapeshift]possess;[bonusbar:5]dragon;"
+    local s = SPECIAL
     if dynamic then
         s = s .. ModConditions(keys)
     else
-        for i = 2, 6 do s = s .. ("[bar:%d]%d;"):format(i, i) end
+        for page = 2, 6 do s = s .. ("[bar:%d]%d;"):format(page, page) end
     end
-    local idx, pages = STANCE_INDEX[class], STANCE_PAGES[class]
-    if idx and pages then
-        if class == "DRUID" then s = s .. ("[bonusbar:%d,stealth:1]%d;"):format(idx.cat, pages.prowl) end
-        for id, bonus in pairs(idx) do
-            if pages[id] then s = s .. ("[bonusbar:%d]%d;"):format(bonus, pages[id]) end
-        end
-    end
+    for _, form in ipairs(Forms()) do s = s .. ("[%s]%d;"):format(form[1], form[2]) end
     return s .. "1"
 end
 
-local hider = CreateFrame("Frame")
-hider:Hide()
+local attic = CreateFrame("Frame")
+attic:Hide()
 
-local PurgeKey = ns.Blizzard.Purge
+local OLD_BARS = {
+    { "MainMenuBar", "ActionButton", events = { "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID" } },
+    { "MainActionBar", events = {} }, { "BagsBar" },
+    { "MultiBarBottomLeft" }, { "MultiBarBottomRight" }, { "MultiBarLeft" }, { "MultiBarRight" },
+    { "MultiBar5" }, { "MultiBar6" }, { "MultiBar7" },
+}
 
-local function HideBarFrame(frame, clearEvents)
-    if not frame then return end
-    if clearEvents then frame:UnregisterAllEvents() end
-    if frame.system then PurgeKey(frame, "isShownExternal") end
-    if frame.HideBase then frame:HideBase() else frame:Hide() end
-    frame:SetParent(hider)
+local function StowButton(b)
+    b:UnregisterAllEvents()
+    b:Hide()
+    local put = b.SetAttributeNoHandler or b.SetAttribute
+    put(b, "statehidden", true)
 end
 
-local function HideBlizzard()
-    HideBarFrame(_G.MainMenuBar, false)
-    HideBarFrame(_G.MainActionBar, false)
-    HideBarFrame(_G.BagsBar, true)
-    for _, n in ipairs({ "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarLeft", "MultiBarRight",
-                         "MultiBar5", "MultiBar6", "MultiBar7" }) do
-        HideBarFrame(_G[n], true)
-    end
-    for i = 1, 12 do
-        for _, pre in ipairs({ "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
-                               "MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button",
-                               "MultiBar6Button", "MultiBar7Button" }) do
-            local b = _G[pre .. i]
-            if b then
-                b:Hide()
-                b:UnregisterAllEvents()
-                local put = b.SetAttributeNoHandler or b.SetAttribute
-                put(b, "statehidden", true)
-            end
+local function StowOldBars()
+    for _, old in ipairs(OLD_BARS) do
+        local bar, name = _G[old[1]], old[2] or old[1] .. "Button"
+        if bar then
+            for _, event in ipairs(old.events or {}) do pcall(bar.UnregisterEvent, bar, event) end
+            if not old.events then bar:UnregisterAllEvents() end
+            if bar.system then ns.Blizzard.Purge(bar, "isShownExternal") end
+            local Hide = bar.HideBase or bar.Hide
+            Hide(bar)
+            bar:SetParent(attic)
         end
-    end
-    if _G.MainMenuBar then
-        for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID" }) do
-            pcall(_G.MainMenuBar.UnregisterEvent, _G.MainMenuBar, e)
+        for i = 1, 12 do
+            if _G[name .. i] then StowButton(_G[name .. i]) end
         end
     end
 end
@@ -821,9 +796,9 @@ local function BuildPaged(self, g)
     end
     local bar = CreateFrame("Frame", "GonkastUIActionBar", g, "SecureHandlerStateTemplate")
     C.Place(bar, nil, g, { x = x0, y = y0, w = x1 - x0, h = y1 - y0 })
-    bar:SetAttribute("_onstate-page", self.dynamic and HOLD_SNIPPET or PAGE_SNIPPET)
+    bar:SetAttribute("_onstate-page", self.dynamic and HOLD_TURN or TURN)
     if self.dynamic then
-        bar:SetAttribute("_onstate-hold", [[ local newstate = self:GetAttribute("state-page") or "1" ]] .. HOLD_SNIPPET)
+        bar:SetAttribute("_onstate-hold", [[ local newstate = self:GetAttribute("state-page") or "1" ]] .. HOLD_TURN)
     end
     self.bar = bar
     if self.dynamic then BuildHolds(self) end
@@ -1037,7 +1012,7 @@ local function BuildStacked(self, g)
     local bar = CreateFrame("Frame", "GonkastUIActionBar", g, "SecureHandlerStateTemplate")
     local up = C.Like() and #STACK - 1 or 0
     C.Place(bar, nil, g, { x = x0, y = top + up * STACK_ROW, w = w, h = STACK_SIZE })
-    bar:SetAttribute("_onstate-page", PAGE_SNIPPET)
+    bar:SetAttribute("_onstate-page", TURN)
     local rest = CreateFrame("Frame", "GonkastUIActionBar2", g, "SecureHandlerStateTemplate")
     C.Place(rest, nil, g, { x = x0, y = top + (up > 0 and 0 or STACK_ROW), w = w, h = h - STACK_ROW })
     self.shade = up > 0 and { tex = Kit.RowShade(bar, x0, top, w, h), owner = bar, x = x0, y = top, h = h,
@@ -1306,7 +1281,7 @@ M.OnEnable = function(self)
     else BuildPaged(self, g) end
     BuildSide(self)
 
-    HideBlizzard()
+    StowOldBars()
     WatchConsolePortBar(self)
     Kit.BuildPetBar(self, g)
     Kit.BuildStanceBar(self, g)

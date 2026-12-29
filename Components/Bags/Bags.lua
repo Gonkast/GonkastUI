@@ -12,6 +12,9 @@ local ROWS, HEADS, BAG = 16, 26, 32
 local TAB, TAB_ON = 42, 142
 local CELL, GAP, COLS, GRID_W = Kit.CELL, Kit.GAP, Kit.COLS, Kit.GRID_W
 local TITLE, LINE_GAP, GROUP_GAP = Kit.TITLE, 13, 18
+local SMALL, SMALL_GAP, INDENT = 17, 9, 16
+local SIDE_W, SIDE_COLS, SIDE_STEP, SIDE_ICON = 56, 9, 42, 36
+local FX = "Interface\\AddOns\\GonkastUI\\Media\\FX\\"
 local RED = Kit.RED
 local Text, EdgeColor, Slot = Kit.Text, Kit.EdgeColor, C.Slot
 local view, blocks = B.view, B.blocks
@@ -22,6 +25,7 @@ local IsGrid, Blocks, Filter, CoinFile, Money, Settled, LIST_W = B.IsGrid, B.Blo
 local ROW_H, COL, FRAME, WHITE, GOLD, AtMerchant, TipBeside = B.ROW_H, B.COL, B.FRAME, B.WHITE, B.GOLD, B.AtMerchant, B.TipBeside
 local Scroll, Stock, Detach, MakeRow, MakeCell, Each, Cooldown = B.Scroll, B.Stock, B.Detach, B.MakeRow, B.MakeCell, B.Each, B.Cooldown
 local Lock, Width, FillRow, FillCell = B.Lock, B.Width, B.FillRow, B.FillCell
+local Peek, Stale, News, Lacking, MakeGem = B.Peek, B.Stale, B.News, B.Lacking, B.MakeGem
 local F
 
 local function Track(shown, total)
@@ -63,25 +67,244 @@ local function LayoutList()
     F.empty:SetText(M.query and "Nothing matches your search" or "Nothing here")
 end
 
+local Refresh, Layout, DropItem
+
+local function Sound(on)
+    PlaySound(SOUNDKIT and (on and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF) or 856)
+end
+
+local function Fold(key)
+    local folded = M.db.profile.folded
+    folded[key] = not folded[key] or nil
+    Sound(not folded[key])
+    Refresh(true)
+end
+
+local function Keys()
+    local out = {}
+    for _, block in ipairs(blocks) do if block.key then out[#out + 1] = block.key end end
+    return out
+end
+
+local function Shift(key, by)
+    local keys = Keys()
+    for i, k in ipairs(keys) do
+        if k == key and keys[i + by] then
+            B.Reorder(key, keys[i + by], by > 0)
+            Sound(true)
+            return Refresh(true)
+        end
+    end
+end
+
+local function GroupMenu(t)
+    local key, label, shut, keys = t.key, t.label, t.shut, Keys()
+    if not (key and Pad) then return end
+    GameTooltip:Hide()
+    Pad.Menu(t, function(_, root)
+        root:CreateTitle(label)
+        root:CreateButton(shut and "Unfold" or "Fold", function() Fold(key) end)
+        if keys[1] ~= key then root:CreateButton("Move up", function() Shift(key, -1) end) end
+        if keys[#keys] ~= key then root:CreateButton("Move down", function() Shift(key, 1) end) end
+        if M.db.profile.order then
+            root:CreateButton("Put every group back in place", function()
+                M.db.profile.order = false
+                Refresh(true)
+            end)
+        end
+    end)
+end
+
+local move
+local function Aim(key)
+    local scale = F.content:GetEffectiveScale()
+    local x, y = GetCursorPosition()
+    x, y = x / scale - (F.content:GetLeft() or 0), (F.content:GetTop() or 0) - y / scale
+    local best, far, rows = nil, nil, {}
+    for _, s in ipairs(F.spots) do
+        rows[s.row] = (rows[s.row] or 0) + 1
+        if s.key ~= key then
+            local dx, dy = math.max(s.x - x, 0, x - s.x - s.w), math.max(s.y - y, 0, y - s.y - s.h)
+            local d = dx * dx + 4 * dy * dy
+            if not far or d < far then best, far = s, d end
+        end
+    end
+    if not best then return end
+    local across = rows[best.row] > 1
+    return best, across and x > best.x + best.w / 2 or not across and y > best.y + best.h / 2, across
+end
+
+local function Drift(self, el)
+    local scale = UIParent:GetEffectiveScale()
+    local x, y = GetCursorPosition()
+    self:ClearAllPoints()
+    self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / scale + 14, y / scale - 6)
+    local top, low = F.scroll:GetTop() or 0, F.scroll:GetBottom() or 0
+    y = y / F.scroll:GetEffectiveScale()
+    if y > top - 26 then B.ScrollTo(B.offset - 320 * el) elseif y < low + 26 then B.ScrollTo(B.offset + 320 * el) end
+    local s, after, across = Aim(self.key)
+    F.mark:SetShown(s ~= nil)
+    if not s then return end
+    F.mark:ClearAllPoints()
+    if across then
+        F.mark:SetSize(3, s.h)
+        F.mark:SetPoint("TOP", F.content, "TOPLEFT", math.max(-3, after and s.x + s.w + GROUP_GAP / 2 or s.x - GROUP_GAP / 2), -s.y)
+    else
+        F.mark:SetSize(F.wide or GRID_W, 3)
+        F.mark:SetPoint("LEFT", F.content, "TOPLEFT", 0, -math.max(2, after and s.y + s.h + LINE_GAP / 2 or s.y - LINE_GAP / 2))
+    end
+end
+
+local function Lift(t)
+    if not t.key or #F.spots < 2 then return end
+    if not move then
+        move = CreateFrame("Frame", nil, UIParent)
+        move:SetFrameStrata("TOOLTIP")
+        move:SetSize(10, 26)
+        move.back = move:CreateTexture(nil, "BACKGROUND")
+        move.back:SetTexture(FX .. "soft_disc.tga")
+        move.back:SetAlpha(0.8)
+        move.icon = move:CreateTexture(nil, "ARTWORK")
+        move.icon:SetSize(26, 26)
+        move.icon:SetPoint("LEFT")
+        move.text = Text(move, 14, "title")
+        move.text:SetPoint("LEFT", move.icon, "RIGHT", 5, 0)
+        move.back:SetPoint("TOPLEFT", move.icon, "TOPLEFT", -16, 10)
+        move.back:SetPoint("BOTTOMRIGHT", move.text, "BOTTOMRIGHT", 24, -16)
+        move:SetScript("OnUpdate", Drift)
+    end
+    move.key, move.title = t.key, t
+    for _, tab in ipairs(TABS) do if tab.key == t.key then move.icon:SetTexture(tab.icon) end end
+    move.text:SetText(t.label)
+    t:SetAlpha(0.35)
+    GameTooltip:Hide()
+    move:Show()
+end
+
+local function Put(drop)
+    if not (move and move:IsShown()) then return end
+    move:Hide()
+    move.title:SetAlpha(1)
+    F.mark:Hide()
+    local s, after = Aim(move.key)
+    if drop == false or not s then return end
+    B.Reorder(move.key, s.key, after)
+    Sound(true)
+    Refresh(true)
+end
+
+local GROUP_KEYS = { PAD4 = { says = "Options", run = GroupMenu, when = function(t) return t.key ~= nil end } }
+
+local function Grip(t)
+    t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    t:RegisterForDrag("LeftButton")
+    t:SetScript("OnClick", function(self, button)
+        if CursorHasItem and CursorHasItem() then return DropItem() end
+        if button == "RightButton" then GroupMenu(self) elseif self.key then Fold(self.key) end
+    end)
+    t:SetScript("OnReceiveDrag", function() DropItem() end)
+    t:SetScript("OnDragStart", Lift)
+    t:SetScript("OnDragStop", Put)
+    t:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(self.label or "", 1, 1, 1)
+        GameTooltip:AddLine(self.shut and "Click to unfold it" or "Click to fold it", 1, 0.82, 0)
+        GameTooltip:AddLine("Drag it to put it somewhere else", 1, 0.82, 0)
+        GameTooltip:Show()
+    end)
+    t:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    t:EnableMouseWheel(true)
+    t:SetScript("OnMouseWheel", Scroll)
+    t.padKeys, t.padTitle = GROUP_KEYS, true
+    local lit = t:CreateTexture(nil, "BACKGROUND")
+    lit:SetTexture(FX .. "row_glow.tga")
+    lit:SetBlendMode("ADD")
+    lit:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    lit:SetPoint("TOPLEFT", t, "TOPLEFT", -8, 4)
+    lit:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 10, -1)
+    lit:SetAlpha(0)
+    C.Feel(t, function(at, push) lit:SetAlpha(0.3 * at + 0.2 * push) end)
+end
+
+local function Title(frame, i)
+    local t = frame.titles[i]
+    if t then return t end
+    t = CreateFrame("Button", nil, frame.content)
+    t.gem = MakeGem(t, 10, 6)
+    t.gem:SetPoint("CENTER", t, "TOPLEFT", 6, -7)
+    t.text, t.n, t.worth = Text(t, 13, "title"), Text(t, 12, "muted"), Text(t, 12, "sub")
+    t.n:SetPoint("LEFT", t.text, "RIGHT", 6, 0)
+    t.worth:SetPoint("LEFT", t.n, "RIGHT", 10, 0)
+    if frame == F then Grip(t) end
+    frame.titles[i] = t
+    return t
+end
+
+local function Dress(t, block, keyed)
+    local small = block.small and true or false
+    if t.small ~= small then
+        t.small = small
+        C.StyleText(t.text, small and 12 or 13)
+        C.Paint(t.text, small and "sub" or "title")
+    end
+    t.key, t.label, t.shut = keyed and block.key or nil, block.label, block.shut
+    t.text:SetText(block.label)
+    t.n:SetText(block.n or #block)
+    t.worth:SetText(block.worth and Money(block.worth, 2) or "")
+    t.text:SetPoint("TOPLEFT", t, "TOPLEFT", keyed and INDENT or 1, 0)
+    t.gem:SetShown(keyed)
+    if block.shut then
+        t.gem:SetSize(6, 10)
+        t.gem:SetTexCoord(13 / 32, 26 / 32, 0, 1)
+    else
+        t.gem:SetSize(10, 6)
+        t.gem:SetTexCoord(0, 26 / 32, 0.5, 1)
+    end
+    t:EnableMouse(keyed)
+    local w = (keyed and INDENT or 0) + Width(t.text) + 6 + Width(t.n) + (block.worth and 10 + Width(t.worth) or 0)
+    t:SetSize(w, (small and SMALL or TITLE) - 2)
+    return w
+end
+
+local function Divide(frame, y)
+    local rule = frame.rule
+    if not rule then
+        rule = frame.content:CreateTexture(nil, "ARTWORK")
+        rule:SetTexture(WHITE)
+        rule:SetHeight(1)
+        rule:SetGradient("HORIZONTAL", CreateColor(GOLD[1], GOLD[2], GOLD[3], 0.75), CreateColor(GOLD[1], GOLD[2], GOLD[3], 0))
+        frame.rule = rule
+    end
+    rule:SetShown(y ~= nil)
+    if y then
+        rule:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 0, -y)
+        rule:SetPoint("TOPRIGHT", frame.content, "TOPRIGHT", 0, -y)
+    end
+end
+
 local function Flow(frame, blocks, query, win)
-    local content, cells, titles = frame.content, frame.cells, frame.titles
-    local x, y, line, n, hit = 0, 4, 0, 0, nil
+    local content, cells = frame.content, frame.cells
+    local cols, wide = frame.cols or COLS, frame.wide or GRID_W
+    local fold = frame == F and M.db.profile.view == "grid"
+    local spots, spot, tail, rule = {}, nil, nil, nil
+    local x, y, line, n, hit, row = 0, 4, 0, 0, nil, 1
     for i, block in ipairs(blocks) do
-        local title = titles[i]
-        if not title then
-            title = { text = Text(content, 13, "title"), n = Text(content, 12, "muted") }
-            title.n:SetPoint("LEFT", title.text, "RIGHT", 6, 0)
-            titles[i] = title
+        local title, count, high, w = Title(frame, i), #block, 0, 0
+        local keyed = fold and block.key ~= nil
+        title:SetShown(block.label ~= nil)
+        if block.label then
+            w = Dress(title, block, keyed)
+            high = block.small and SMALL or TITLE
         end
-        title.text:SetText(block.label)
-        title.n:SetText(#block)
-        title.text:Show()
-        title.n:Show()
-        local w = math.max(math.min(COLS, #block) * (CELL + GAP) - GAP, Width(title.text) + 6 + Width(title.n))
-        if x > 0 and x + w > GRID_W then
-            x, y, line = 0, y + line + LINE_GAP, 0
+        w = math.max(math.min(cols, count) * (CELL + GAP) - GAP, w)
+        if x > 0 and (block.fresh or block.line or block.rule or x + w > wide) then
+            x, y, line, row = 0, y + line + (block.small and SMALL_GAP or LINE_GAP), 0, row + 1
         end
-        title.text:SetPoint("TOPLEFT", content, "TOPLEFT", x + 1, -y)
+        if block.rule then
+            rule = y - 4
+            y = y + 5
+        end
+        if block.label then title:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y) end
         for k, it in ipairs(block) do
             n = n + 1
             local cell = cells[n]
@@ -89,17 +312,28 @@ local function Flow(frame, blocks, query, win)
                 cell = MakeCell(content, win)
                 cells[n] = cell
             end
-            local col, r = (k - 1) % COLS, math.floor((k - 1) / COLS)
-            cell:SetPoint("TOPLEFT", content, "TOPLEFT", x + col * (CELL + GAP), -(y + TITLE + r * (CELL + GAP)))
+            local col, r = (k - 1) % cols, math.floor((k - 1) / cols)
+            cell:SetPoint("TOPLEFT", content, "TOPLEFT", x + col * (CELL + GAP), -(y + high + r * (CELL + GAP)))
             if query and not it.miss and not hit then hit = y end
         end
-        x = x + w + GROUP_GAP
-        line = math.max(line, TITLE + math.ceil(#block / COLS) * (CELL + GAP) - GAP)
+        local tall = count > 0 and high + math.ceil(count / cols) * (CELL + GAP) - GAP or high - 4
+        if keyed then
+            spot = { key = block.key, x = x, y = y, w = block.line and wide or w, h = tall, row = row }
+            spots[#spots + 1] = spot
+        elseif spot and block.small then
+            spot.h = y + tall - spot.y
+        end
+        tail = { x = x, y = y + high, count = count }
+        if block.line then
+            y = y + high + (keyed and 0 or 6)
+        else
+            x = x + w + GROUP_GAP
+            line = math.max(line, tall)
+        end
     end
-    for i = #blocks + 1, #titles do
-        titles[i].text:Hide()
-        titles[i].n:Hide()
-    end
+    Divide(frame, rule)
+    frame.spots, frame.tail = spots, tail
+    for i = #blocks + 1, #frame.titles do frame.titles[i]:Hide() end
     for i = n + 1, #cells do
         cells[i].item = nil
         cells[i]:Hide()
@@ -108,12 +342,59 @@ local function Flow(frame, blocks, query, win)
     return y + line + 6, n, hit
 end
 
+local function Holes(x, y, from, count, cols)
+    for i = 1, math.max(count, #F.holes) do
+        local hole = F.holes[i]
+        if i > count then
+            hole:Hide()
+        else
+            if not hole then
+                hole = CreateFrame("Frame", nil, F.content)
+                hole:SetSize(CELL, CELL)
+                local edge = Slot(hole, CELL, "ARTWORK")
+                edge:SetPoint("CENTER")
+                EdgeColor(edge)
+                hole:SetAlpha(0.5)
+                F.holes[i] = hole
+            end
+            local k = from + i - 1
+            hole:SetPoint("TOPLEFT", F.content, "TOPLEFT", x + k % cols * (CELL + GAP), -(y + math.floor(k / cols) * (CELL + GAP)))
+            hole:Show()
+        end
+    end
+end
+
+local function Vacant(kind, bottom, shown)
+    local free, tail = F.spare or 0, F.tail
+    F.vacant:SetShown(kind == "side" and free > 0)
+    F.vacantN:SetShown(kind == "side" and free > 0)
+    if kind == "side" and free > 0 then
+        local y = math.max(bottom, shown - TITLE - CELL - 4)
+        F.vacant:SetPoint("TOPLEFT", F.content, "TOPLEFT", 1, -y)
+        F.vacantN:SetText(free)
+        return Holes(0, y + TITLE, 0, math.min(free, SIDE_COLS), SIDE_COLS)
+    elseif kind == "one" and tail and tail.count > 0 then
+        local rows = math.max(math.ceil(tail.count / COLS), math.floor((shown - tail.y - 2 + GAP) / (CELL + GAP)))
+        return Holes(0, tail.y, tail.count, math.min(free, rows * COLS - tail.count), COLS)
+    end
+    Holes(0, 0, 0, 0, COLS)
+end
+
 local function LayoutGrid()
+    local kind = M.db.profile.view
+    local side = kind == "side"
+    F.cols, F.wide = side and SIDE_COLS or nil, side and SIDE_COLS * (CELL + GAP) - GAP or nil
+    F.content:SetPoint("TOPLEFT", F.child, "TOPLEFT", side and SIDE_W + 20 or 6, 0)
+    F.content:SetWidth(F.wide or GRID_W)
+    F.tiers:SetShown(side)
     local total, n, hit = Flow(F, blocks, M.query)
+    local bottom = total + LINE_GAP - 6
+    if side and (F.spare or 0) > 0 then total = bottom + TITLE + CELL + 4 end
     F.total = total
     M.gridH = math.max(M.gridH or GRID_MIN, math.min(GRID_MAX, total + 12))
     Resize(GRID_TOP, M.gridH)
     local shown = M.gridH - 12
+    Vacant(kind, bottom, shown)
     F.child:SetHeight(math.max(shown, total))
     F.content:SetHeight(math.max(shown, total))
     if M.seek and hit and (hit < B.offset or hit + TITLE + CELL > B.offset + shown) then B.offset = hit - 4 end
@@ -128,8 +409,10 @@ local function LayoutGrid()
         end
     end
     Track(shown, total)
-    F.empty:SetShown(n == 0)
-    F.empty:SetText("Nothing here")
+    local shut = false
+    for _, block in ipairs(blocks) do shut = shut or block.shut == true end
+    F.empty:SetShown(n == 0 and not shut)
+    F.empty:SetText(side and M.tiers and "Nothing of that quality here" or "Nothing here")
 end
 
 local function Slide(to)
@@ -155,9 +438,10 @@ local function MarkFirst(rows)
     end
 end
 
-local function Layout()
+Layout = function()
     if not F then return end
     local grid = IsGrid()
+    F.side:SetShown(M.db.profile.view == "side")
     F.nav:SetShown(not grid)
     F.list:SetShown(not grid)
     F.scroll:SetShown(grid)
@@ -175,7 +459,7 @@ local function JunkList()
     for _, bag in ipairs(BagList()) do
         if bag ~= KEYS then
             for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
-                local ci = Call(C_Container.GetContainerItemInfo, bag, slot)
+                local ci = Peek(bag, slot)
                 if ci and ci.quality == 0 and not IsFavorite(ci.itemID) and not ci.hasNoValue and not ci.isLocked then
                     local price = select(11, ItemInfo(ci.hyperlink or ci.itemID))
                     if price and price > 0 then
@@ -215,6 +499,7 @@ local function Footer()
     local used, total = Slots()
     local free = total - used
     BagBar()
+    F.spare = free
     F.free:SetFormattedText("%d/%d free", free, total)
     if free <= 2 then F.free:SetTextColor(RED[1], RED[2], RED[3]) else C.Paint(F.free, "sub") end
     local money = GetMoney and GetMoney() or 0
@@ -230,7 +515,7 @@ local function Footer()
 end
 
 local function Tabs()
-    if IsGrid() then return end
+    if IsGrid() and M.db.profile.view ~= "side" then return end
     local count = { all = #items, new = 0, fav = 0 }
     for _, it in ipairs(items) do
         if it.fav then count.fav = count.fav + 1 end
@@ -238,6 +523,22 @@ local function Tabs()
         if it.fresh then count.new = count.new + 1 end
     end
     local tab = M.tab or "all"
+    if IsGrid() then
+        for _, b in ipairs(F.side.tabs) do
+            local on, n = b.key == tab, count[b.key] or 0
+            b.n = n
+            b.lit:SetShown(on)
+            b.count:SetText(n > 0 and n or "")
+            b.icon:SetDesaturated(n == 0)
+            b:SetAlpha((on or n > 0) and 1 or 0.45)
+        end
+        for k, b in ipairs(F.tiers.dots) do
+            local on = M.tiers and M.tiers[k]
+            b.ring:SetShown(on and true or false)
+            b:SetAlpha((on or not M.tiers) and 1 or 0.4)
+        end
+        return
+    end
     local wide = W - 2 * PAD - 8
     local gap = (wide - (#F.tabs - 1) * TAB - TAB_ON) / (#F.tabs - 1)
     local x = 0
@@ -264,14 +565,16 @@ local function Heads()
     end
 end
 
-local function Refresh(keep)
+local Land
+Refresh = function(keep, soft)
     if not (F and F:IsShown()) then return end
-    if not keep then Scan() end
+    if not keep and not Scan(soft) then return Footer() end
     Filter()
     Tabs()
     Heads()
     Footer()
     Layout()
+    Land()
 end
 B.Refresh, B.Layout = Refresh, Layout
 B.ScrollTo = function(to)
@@ -281,17 +584,19 @@ B.ScrollTo = function(to)
 end
 
 local QUIET, LONGEST, SORTING = 0.15, 0.5, 6
-local queued, sortUntil, asked, started = nil, 0, 0, 0
-local function Queue()
+local queued, sortUntil, asked, started, full = nil, 0, 0, 0, false
+local function Queue(soft)
     if not (F and F:IsShown()) then return end
     asked = GetTime()
+    if soft ~= true then full = true end
     if queued then return end
     queued, started = true, asked
     local function Try()
         local now = GetTime()
         if now < sortUntil and now - asked < QUIET and now - started < LONGEST then C_Timer.After(0.05, Try) return end
-        queued = nil
-        Refresh()
+        local all = full
+        queued, full = nil, false
+        Refresh(nil, not all)
     end
     C_Timer.After(0.05, Try)
 end
@@ -308,7 +613,7 @@ local function Soon(fn)
 end
 
 local function TabTip(b)
-    GameTooltip:SetOwner(b, "ANCHOR_TOP")
+    GameTooltip:SetOwner(b, b.beside and "ANCHOR_LEFT" or "ANCHOR_TOP")
     GameTooltip:AddLine(b.label, 1, 1, 1)
     GameTooltip:AddLine(b.n == 1 and "1 item" or (b.n or 0) .. " items", 1, 0.82, 0)
     GameTooltip:Show()
@@ -330,7 +635,7 @@ local function Place()
     end
 end
 
-local function DropItem()
+DropItem = function()
     if GetCursorInfo and GetCursorInfo() == "merchant" then
         local special, high = MerchantFrame.extendedCost, MerchantFrame.highPrice
         if special or high then
@@ -352,6 +657,80 @@ local function DropItem()
             end
         end
     end
+    Kit.Say(ERR_INV_FULL or "Your bags are full.")
+end
+
+local function BuildLure()
+    local lure = CreateFrame("Frame", nil, F.panel)
+    lure:SetPoint("TOPLEFT", F.panel, "TOPLEFT", 3, -3)
+    lure:SetPoint("BOTTOMRIGHT", F.panel, "BOTTOMRIGHT", -3, 3)
+    lure:SetFrameLevel(F.panel:GetFrameLevel() + 60)
+    lure:EnableMouse(true)
+    if Pad then Pad.Ignore(lure) end
+    lure:SetScript("OnReceiveDrag", DropItem)
+    lure:SetScript("OnMouseUp", DropItem)
+    lure:EnableMouseWheel(true)
+    lure:SetScript("OnMouseWheel", Scroll)
+    local full, none = CreateColor(GOLD[1], GOLD[2], GOLD[3], 0.5), CreateColor(GOLD[1], GOLD[2], GOLD[3], 0)
+    for _, e in ipairs({ { "TOPLEFT", "BOTTOMLEFT", 1, "HORIZONTAL", full, none }, { "TOPRIGHT", "BOTTOMRIGHT", 1, "HORIZONTAL", none, full },
+        { "TOPLEFT", "TOPRIGHT", 2, "VERTICAL", none, full }, { "BOTTOMLEFT", "BOTTOMRIGHT", 2, "VERTICAL", full, none } }) do
+        local t = lure:CreateTexture(nil, "OVERLAY")
+        t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        t:SetBlendMode("ADD")
+        t:SetPoint(e[1])
+        t:SetPoint(e[2])
+        if e[3] == 1 then t:SetWidth(20) else t:SetHeight(20) end
+        t:SetGradient(e[4], e[5], e[6])
+    end
+    lure:SetScript("OnShow", function(self) self.t, self.hot = 0, 0 self:SetAlpha(0) end)
+    lure:SetScript("OnUpdate", function(self, el)
+        self.t = self.t + el
+        self.hot = self.hot + ((self:IsMouseOver() and 1 or 0) - self.hot) * math.min(1, el * 14)
+        self:SetAlpha(math.min(1, self.t / 0.15) * (0.4 + 0.12 * math.sin(self.t * 6) + 0.45 * self.hot))
+    end)
+    lure:Hide()
+    F.lure = lure
+end
+
+local land, spark
+local function Spark(row)
+    if not spark then
+        spark = CreateFrame("Frame", nil, row)
+        spark.tex = spark:CreateTexture(nil, "OVERLAY")
+        spark.tex:SetTexture("Interface\\AddOns\\GonkastUI\\Media\\FX\\soft_light.tga")
+        spark.tex:SetBlendMode("ADD")
+        spark.tex:SetAllPoints()
+        spark:SetAlpha(0)
+    end
+    local q, w = QUALITY[row.item.quality or 1] or QUALITY[1], row.icon:GetWidth() * 1.9
+    spark:SetParent(row)
+    spark:SetFrameLevel(row:GetFrameLevel() + 6)
+    spark:ClearAllPoints()
+    spark:SetPoint("CENTER", row.icon, "CENTER")
+    spark:SetSize(w, w)
+    spark.tex:SetVertexColor(q[1], q[2], q[3])
+    C.Flare(spark, 0, 0.45)
+    for _, t in ipairs({ row.icon, row.edge, row.frame }) do C.Pop(t, 1.18, 0.22) end
+end
+
+Land = function()
+    if not land then return end
+    if GetTime() > land.till then land = nil return end
+    local best
+    Each(function(row)
+        local it = row.item
+        if it and it.id == land.id and not it.locked and (not best or row:IsMouseOver()) then best = row end
+    end)
+    if not best then return end
+    land = nil
+    Spark(best)
+end
+
+local function Carry(now, was)
+    F.lure:SetShown(now ~= nil and now.worn ~= nil)
+    if now or not was or not F:IsShown() then return end
+    land = { id = was.id, till = GetTime() + 1.5 }
+    B.Queue()
 end
 
 B.DropItem = DropItem
@@ -362,6 +741,13 @@ local function BuildHeader()
         if IsGrid() then M.seek = true else B.offset = 0 end
         Refresh(true)
     end)
+end
+
+local function PickTab(key)
+    M.tab = key
+    B.offset = 0
+    PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+    Refresh(true)
 end
 
 local function BuildTabs()
@@ -404,16 +790,115 @@ local function BuildTabs()
         b.badge = Text(b, 12, "text", "RIGHT")
         b.badge:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -5, 5)
         b.icon, b.key, b.label = icon, t.key, t.label
-        b:SetScript("OnClick", function()
-            M.tab = t.key
-            B.offset = 0
-            PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
-            Refresh(true)
-        end)
+        b:SetScript("OnClick", function() PickTab(t.key) end)
         b:SetScript("OnEnter", TabTip)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         F.tabs[i] = b
     end
+end
+
+local function BuildSide()
+    local side = CreateFrame("Frame", nil, F.panel)
+    side:SetPoint("TOPLEFT", F.panel, "TOPLEFT", 4, -4)
+    side:SetPoint("BOTTOMLEFT", F.panel, "BOTTOMLEFT", 4, 4)
+    side:SetWidth(SIDE_W)
+    local back = side:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints(side)
+    back:SetColorTexture(0, 0, 0, 0.3)
+    local line = side:CreateTexture(nil, "BORDER")
+    line:SetPoint("TOPRIGHT")
+    line:SetPoint("BOTTOMRIGHT")
+    line:SetWidth(1)
+    C.PaintLine(line, 0.8)
+    side.tabs = {}
+    for i, t in ipairs(TABS) do
+        local b = CreateFrame("Button", nil, side)
+        b:SetSize(SIDE_W - 1, SIDE_STEP)
+        b:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -(i - 1) * SIDE_STEP)
+        b.key, b.label, b.beside = t.key, t.label, true
+        b.lit = CreateFrame("Frame", nil, b)
+        b.lit:SetAllPoints(b)
+        b.lit:SetFrameLevel(b:GetFrameLevel())
+        local band = b.lit:CreateTexture(nil, "BACKGROUND")
+        band:SetAllPoints(b.lit)
+        band:SetTexture(WHITE)
+        band:SetGradient("HORIZONTAL", CreateColor(GOLD[1], GOLD[2], GOLD[3], 0.34), CreateColor(GOLD[1], GOLD[2], GOLD[3], 0.08))
+        local tick = b.lit:CreateTexture(nil, "BORDER")
+        tick:SetPoint("TOPLEFT")
+        tick:SetPoint("BOTTOMLEFT")
+        tick:SetWidth(3)
+        tick:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+        local art = CreateFrame("Frame", nil, b)
+        art:SetSize(SIDE_ICON, SIDE_ICON)
+        art:SetPoint("CENTER", b, "CENTER", -3, 0)
+        b.icon = art:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints(art)
+        b.icon:SetTexture(t.icon)
+        C.IconShadow(art, b.icon)
+        local top = CreateFrame("Frame", nil, b)
+        top:SetAllPoints(b)
+        top:SetFrameLevel(art:GetFrameLevel() + 1)
+        b.count = Text(top, 12, "text", "RIGHT")
+        b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -5, 3)
+        b:SetScript("OnClick", function() PickTab(t.key) end)
+        b:SetScript("OnEnter", TabTip)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnReceiveDrag", function() DropItem() end)
+        C.Feel(b, function(at, push) art:SetScale(1 + 0.12 * at - 0.16 * push) end)
+        side.tabs[i] = b
+    end
+    F.side = side
+
+    local tiers = CreateFrame("Frame", nil, F.content)
+    tiers:SetSize(100, 18)
+    tiers:SetPoint("TOPRIGHT", F.content, "TOPRIGHT", 0, -1)
+    tiers.dots = {}
+    for i, words in ipairs({ "Poor and common", "Uncommon", "Rare", "Epic and better" }) do
+        local b = CreateFrame("Button", nil, tiers)
+        b:SetSize(18, 18)
+        b:SetPoint("RIGHT", tiers, "RIGHT", -(4 - i) * 21, 0)
+        b.ring = b:CreateTexture(nil, "BACKGROUND")
+        b.ring:SetSize(18, 18)
+        b.ring:SetPoint("CENTER")
+        b.ring:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+        local dark = b:CreateTexture(nil, "BORDER")
+        dark:SetSize(15, 15)
+        dark:SetPoint("CENTER")
+        dark:SetColorTexture(0.04, 0.03, 0.03, 1)
+        local q = QUALITY[i] or QUALITY[1]
+        local dot = b:CreateTexture(nil, "ARTWORK")
+        dot:SetSize(12, 12)
+        dot:SetPoint("CENTER")
+        dot:SetColorTexture(q[1], q[2], q[3], 1)
+        C.Feel(b, function(at, push)
+            local side = 12 + 2 * at - 3 * push
+            dot:SetSize(side, side)
+        end)
+        b:SetScript("OnClick", function()
+            local on = M.tiers or {}
+            on[i] = not on[i] or nil
+            M.tiers = next(on) and on or nil
+            B.offset = 0
+            Sound(on[i])
+            Refresh(true)
+        end)
+        b:SetScript("OnEnter", function()
+            GameTooltip:SetOwner(b, "ANCHOR_TOP")
+            GameTooltip:AddLine(words, 1, 1, 1)
+            GameTooltip:AddLine(M.tiers and M.tiers[i] and "Click to stop filtering by it" or "Click to see only these", 1, 0.82, 0)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        tiers.dots[i] = b
+    end
+    local word = Text(tiers, 12, "muted", "RIGHT")
+    word:SetPoint("RIGHT", tiers.dots[1], "LEFT", -6, 0)
+    word:SetText("Show")
+    F.tiers = tiers
+    F.vacant = Text(F.content, 13, "sub")
+    F.vacant:SetText("Free slots")
+    F.vacantN = Text(F.content, 12, "muted")
+    F.vacantN:SetPoint("LEFT", F.vacant, "RIGHT", 6, 0)
 end
 
 local function BuildList()
@@ -446,7 +931,13 @@ local function BuildList()
     F.content = CreateFrame("Frame", nil, content)
     F.content:SetPoint("TOPLEFT", content, "TOPLEFT", 6, 0)
     F.content:SetSize(GRID_W, 10)
-    F.cells, F.titles = {}, {}
+    F.cells, F.titles, F.holes, F.spots = {}, {}, {}, {}
+    local over = CreateFrame("Frame", nil, F.content)
+    over:SetAllPoints(F.content)
+    over:SetFrameLevel(F.content:GetFrameLevel() + 12)
+    F.mark = over:CreateTexture(nil, "OVERLAY")
+    F.mark:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+    F.mark:Hide()
 
     local bar = CreateFrame("Frame", nil, panel)
     bar:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -5)
@@ -581,14 +1072,26 @@ local function BuildBagBar()
 end
 
 local VIEWS = {
-    { view = "one", label = "All together", tip = "All your bags in one grid, without groups.", marks = {
+    { view = "one", label = "All together", tip = "All your bags in one grid: your favorites first, then the newest.", marks = {
         { 0, 0, 4, 4 }, { 5, 0, 4, 4 }, { 10, 0, 4, 4 }, { 0, 5, 4, 4 }, { 5, 5, 4, 4 }, { 10, 5, 4, 4 }, { 0, 10, 4, 4 }, { 5, 10, 4, 4 }, { 10, 10, 4, 4 } } },
-    { view = "grid", label = "By type", tip = "Every group at once.", marks = { { 0, 0, 6, 6 }, { 8, 0, 6, 6 }, { 0, 8, 6, 6 }, { 8, 8, 6, 6 } } },
+    { view = "grid", label = "By type", tip = "Every group at once. Click a title to fold it, drag it to move it.", marks = { { 0, 0, 6, 6 }, { 8, 0, 6, 6 }, { 0, 8, 6, 6 }, { 8, 8, 6, 6 } } },
     { view = "list", label = "List view", tip = "Names, levels and prices.", marks = { { 0, 1, 14, 2 }, { 0, 6, 14, 2 }, { 0, 11, 14, 2 } } },
+    { view = "side", label = "Categories", tip = "A column with every type, and only the one you pick.", marks = {
+        { 0, 0, 3, 14 }, { 5, 0, 4, 6 }, { 10, 0, 4, 6 }, { 5, 8, 4, 6 }, { 10, 8, 4, 6 } } },
 }
+
+M.SetView = function(self, view)
+    if view == M.db.profile.view then return end
+    M.db.profile.view = view
+    if M.OnView then M.OnView() end
+    M.gridH = nil
+    B.offset = 0
+    Refresh(true)
+end
 
 local function BuildViews()
     F.views = {}
+    F.box:SetWidth(F.box:GetWidth() - 32)
     for i, v in ipairs(VIEWS) do
         local b = CreateFrame("Button", nil, F.head)
         b:SetSize(28, 28)
@@ -610,21 +1113,89 @@ local function BuildViews()
         hl:SetColorTexture(0.85, 0.90, 1, 0.16)
         b:SetScript("OnClick", function()
             if v.view == M.db.profile.view then return end
-            M.db.profile.view = v.view
-            if M.OnView then M.OnView() end
-            M.gridH = nil
-            B.offset = 0
             PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
-            Refresh(true)
+            M:SetView(v.view)
         end)
         b:SetScript("OnEnter", function()
             GameTooltip:SetOwner(b, "ANCHOR_TOP")
             GameTooltip:AddLine(v.label, 1, 1, 1)
-            GameTooltip:AddLine(v.tip, 1, 0.82, 0)
+            GameTooltip:AddLine(v.tip, 1, 0.82, 0, true)
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         F.views[i] = b
+    end
+end
+
+local COINS, COIN_ROOM = 4, 196
+local function Coins()
+    if not F then return end
+    local api, used, shown = C_CurrencyInfo, 0, {}
+    for i = 1, api and api.GetBackpackCurrencyInfo and COINS or 0 do
+        local info, b = Call(api.GetBackpackCurrencyInfo, i), F.coins[i]
+        local n = info and info.quantity
+        if n and ns.API.IsSafeNumber(n) then
+            b.id = info.currencyTypesID
+            b.icon:SetTexture(info.iconFileID)
+            b.text:SetText(n >= 100000 and AbbreviateLargeNumbers and AbbreviateLargeNumbers(n) or BreakUpLargeNumbers and BreakUpLargeNumbers(n) or n)
+            local w = 21 + Width(b.text)
+            if used + w <= COIN_ROOM then
+                b:SetWidth(w)
+                used = used + w + 12
+                shown[#shown + 1] = b
+            end
+        end
+    end
+    for _, b in ipairs(F.coins) do b:Hide() end
+    for i = #shown, 1, -1 do
+        local b, after = shown[i], shown[i + 1]
+        b:ClearAllPoints()
+        if after then b:SetPoint("RIGHT", after, "LEFT", -12, 0) else b:SetPoint("TOPRIGHT", F.strip, "BOTTOMRIGHT", -12, -7) end
+        b:Show()
+    end
+end
+
+local function BuildCoins()
+    F.coins = {}
+    for i = 1, COINS do
+        local b = CreateFrame("Button", nil, F)
+        b:SetSize(40, 20)
+        local back = b:CreateTexture(nil, "ARTWORK")
+        back:SetSize(18, 18)
+        back:SetPoint("RIGHT")
+        back:SetColorTexture(0.42, 0.30, 0.16, 1)
+        b.icon = b:CreateTexture(nil, "ARTWORK", nil, 1)
+        b.icon:SetSize(16, 16)
+        b.icon:SetPoint("CENTER", back, "CENTER")
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b.text = Text(b, 12, "text", "RIGHT")
+        b.text:SetPoint("RIGHT", back, "LEFT", -4, 0)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            if not pcall(GameTooltip.SetCurrencyByID, GameTooltip, self.id) then GameTooltip:Hide() end
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnClick", function(self)
+            local link = IsModifiedClick("CHATLINK") and self.id and Call(C_CurrencyInfo.GetCurrencyLink, self.id, 0)
+            if link then HandleModifiedItemClick(link) end
+        end)
+        b:Hide()
+        F.coins[i] = b
+    end
+    local ear = CreateFrame("Frame")
+    pcall(ear.RegisterEvent, ear, "CURRENCY_DISPLAY_UPDATE")
+    local waiting
+    local function Soon()
+        if waiting or not F:IsShown() then return end
+        waiting = true
+        C_Timer.After(0.1, function()
+            waiting = nil
+            Coins()
+        end)
+    end
+    ear:SetScript("OnEvent", Soon)
+    for _, name in ipairs({ "SetCurrencyBackpack", "SetCurrencyBackpackByID" }) do
+        if C_CurrencyInfo and C_CurrencyInfo[name] then hooksecurefunc(C_CurrencyInfo, name, Soon) end
     end
 end
 
@@ -660,6 +1231,7 @@ local function BuildFooter()
     F.action = act
     F.money = Text(F.strip, 14, "text", "RIGHT")
     F.money:SetPoint("RIGHT", F.strip, "RIGHT", -12, 0)
+    BuildCoins()
 end
 
 local TRAY_ROOM = 200
@@ -725,18 +1297,23 @@ local function Build()
     BuildHeader()
     BuildTabs()
     BuildList()
+    BuildSide()
+    BuildLure()
+    Kit.OnCarry(Carry)
     BuildFooter()
     F:SetScript("OnShow", function()
         ApplyScale()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_OPEN or 862)
         Refresh()
+        Coins()
         Adopt()
     end)
     F:SetScript("OnHide", function()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_CLOSE or 863)
         F.edit:ClearFocus()
         wipe(fresh)
-        M.gridH = nil
+        Put(false)
+        M.gridH, M.tiers = nil, nil
         M.CloseBlizzard()
     end)
     Place()
@@ -808,8 +1385,8 @@ local function Warm()
         local left, last = WARM_STEP, math.min(#todo, at + 30)
         while left > 0 and at < last do
             at = at + 1
-            local ci = Call(C_Container.GetContainerItemInfo, todo[at][1], todo[at][2])
-            if ci and ci.itemID then
+            local ci = Peek(todo[at][1], todo[at][2])
+            if ci then
                 if ci.hyperlink and not known[ci.hyperlink] then
                     ReadItem(todo[at][1], todo[at][2], ci)
                     left = left - 1
@@ -882,15 +1459,32 @@ M.OnEnable = function()
                          "PLAYER_MONEY", "MERCHANT_SHOW", "MERCHANT_CLOSED", "ITEM_LOCK_CHANGED",
                          "BAG_UPDATE_COOLDOWN", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
                          "PLAYER_EQUIPMENT_CHANGED", "BAG_CONTAINER_UPDATE", "PLAYER_LEVEL_UP",
-                         "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "NEW_RECIPE_LEARNED",
+                         "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "NEW_RECIPE_LEARNED", "TRANSMOG_COLLECTION_UPDATED",
                          "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     local RELEARN = { PLAYER_LEVEL_UP = true, SKILL_LINES_CHANGED = true, SPELLS_CHANGED = true, NEW_RECIPE_LEARNED = true }
     local STOCK = { PLAYER_ENTERING_WORLD = true, PLAYER_REGEN_ENABLED = true, BAG_CONTAINER_UPDATE = true, BAG_UPDATE_DELAYED = true }
-    ev:SetScript("OnEvent", function(_, event, bag)
-        if event == "BAG_UPDATE" and bag then ready[bag], tally[bag] = nil, nil end
-        if STOCK[event] then Stock() end
+    local SOFT = { BAG_UPDATE = true, BAG_UPDATE_DELAYED = true, BAG_NEW_ITEMS_UPDATED = true, PLAYER_MONEY = true }
+    local told
+    ev:SetScript("OnEvent", function(_, event, bag, slot)
+        if event == "GET_ITEM_INFO_RECEIVED" and not Lacking() then return end
+        if event == "TRANSMOG_COLLECTION_UPDATED" then wipe(B.looks) end
+        if event == "BAG_UPDATE" then
+            told = true
+            Stale(bag)
+            if bag then ready[bag], tally[bag] = nil, nil end
+        elseif event == "BAG_UPDATE_DELAYED" then
+            if not told then Stale() end
+            told = nil
+        elseif event == "ITEM_LOCK_CHANGED" then
+            if slot or not bag then Stale(bag) end
+        elseif event == "BAG_NEW_ITEMS_UPDATED" then
+            News()
+        elseif event == "PLAYER_ENTERING_WORLD" or event == "BAG_CONTAINER_UPDATE" then
+            Stale()
+        end
+        local made = STOCK[event] and Stock()
         if RELEARN[event] then wipe(redCache) wipe(known) end
         if RELEARN[event] or event == "BAG_CONTAINER_UPDATE" then wipe(ready) wipe(tally) end
         if event == "PLAYER_ENTERING_WORLD" then Settle() elseif event == "BAG_UPDATE_DELAYED" and Settled() then Arrivals() end
@@ -906,7 +1500,7 @@ M.OnEnable = function()
         elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
             C_Timer.After(0, ApplyScale)
         else
-            Queue()
+            Queue(SOFT[event] and not made)
         end
     end)
 end

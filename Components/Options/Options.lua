@@ -1439,6 +1439,14 @@ local function BuildCharacter(self, page, col)
         function() return p.style end, function(v) p.style = v end, true)).words = "character window style circle classic honeycomb hexagon ring"
 end
 
+local function BuildBags(self, page, col)
+    local m = Group("Bags")
+    if not m then return end
+    col.Add(Choice(self, page, "Bag view", { "one", "grid", "side", "list" }, { one = "All together", grid = "By type", side = "Categories", list = "List" },
+        function() return m.db.profile.view end, function(v) m:SetView(v) end,
+        "The same four buttons at the top of your bags. By type folds with a click on a title and moves if you drag it.")).words = "bags inventory view all together favorites by type groups fold categories column list"
+end
+
 local function BuildHides(self, page, col)
     local m, cam = Group("Fader"), Group("Camera")
     if not m then return end
@@ -1672,6 +1680,7 @@ local THEMES = {
             { "WorldMap", "World map", "Bigger, with your quests beside it" },
             { "GameMenu", "Game menu", "The window that opens with Escape" },
             { "Tooltip", "Tooltips", "Same frame as the rest of the HUD" } }), sub = "The windows you open while you play. Turn one off and the game's own comes back.", pic = "rest:bags" },
+        { "bags", "Bags", BuildBags, sub = "How your bags show what you carry.", pic = "rest:bags" },
         { "character", "Character", BuildCharacter, "Character", sub = "Your gear, what else fits, and your attributes. It needs Bags.", pic = "icon:equipment" },
         { "loot", "Loot", BuildLoot, "Loot", sub = "What you pick up.", pic = "icon:money" },
         { "notices", "Notices & rolls", BuildNotices, "Loot", sub = "What you won, and what your group rolls for.", pic = "icon:need" } } },
@@ -1685,7 +1694,7 @@ local THEMES = {
 }
 local ALIAS = {
     skin = { "style", "skin" }, look = { "style", "size" }, layout = { "style", "layout" }, modules = { "profiles", "help" }, parts = { "profiles", "help" },
-    tooltips = { "windows", "windows" }, bags = { "windows", "windows" }, character = { "windows", "character" }, loot = { "windows", "loot" },
+    tooltips = { "windows", "windows" }, bags = { "windows", "bags" }, character = { "windows", "character" }, loot = { "windows", "loot" },
     chat = { "minimap", "chat" }, dialogue = { "minimap", "dialogue" }, quests = { "minimap", "quests" }, group = { "unitframes", "group" },
     controls = { "profiles", "controls" }, help = { "profiles", "help" },
 }

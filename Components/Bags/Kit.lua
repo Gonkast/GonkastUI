@@ -36,9 +36,9 @@ local function ArtButton(parent, widget, w, h)
     b:SetSize(w, h)
     if w > h * 2 then
         C.Long(b, b, widget, "shadow_outer", "BACKGROUND")
-        C.Long(b, b, widget, "base", "ARTWORK")
-        local hl = C.Long(b, b, widget, "hover_add", "HIGHLIGHT")
-        if hl then hl:SetBlendMode("ADD") end
+        local base = C.Long(b, b, widget, "base", "ARTWORK")
+        C.Long(b, b, widget, "hover_add", "HIGHLIGHT")
+        C.ArtFeel(b, widget, base)
         return b
     end
     for _, l in ipairs({ { "base", "ARTWORK" }, { "hover_add", "HIGHLIGHT" } }) do
@@ -267,7 +267,30 @@ local function Say(text)
     if UIErrorsFrame then UIErrorsFrame:AddMessage(text, Kit.RED[1], Kit.RED[2], Kit.RED[3]) end
 end
 
+local WORN = 19
+local function Carried()
+    if not (CursorHasItem and CursorHasItem()) then return end
+    local _, id, link = GetCursorInfo()
+    local ok, at = pcall(function() return C_Cursor.GetCursorItem():GetEquipmentSlot() end)
+    return { id = id, link = link, worn = ok and at and at <= WORN and at or nil }
+end
+
+local heard, hand, watch = {}, nil, nil
+local function OnCarry(fn)
+    heard[#heard + 1] = fn
+    if watch then return end
+    watch = CreateFrame("Frame")
+    watch:RegisterEvent("CURSOR_CHANGED")
+    watch:SetScript("OnEvent", function()
+        local now, was = Carried(), hand
+        if now and was and now.link == was.link and now.worn == was.worn or not now and not was then return end
+        hand = now
+        for _, tell in ipairs(heard) do tell(now, was) end
+    end)
+end
+
 for name, fn in pairs({
+    Carried = Carried, OnCarry = OnCarry,
     Text = Text, EdgeColor = EdgeColor, ArtButton = ArtButton, Inset = Inset,
     Strip = Strip, Medal = Medal, Header = Header, Window = Window,
     Banish = Banish, Scroller = Scroller, NavTab = NavTab, Say = Say,

@@ -2,7 +2,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Character")
 M.label = "Character"
-M.standDowns = { "CharacterStatsClassic", "DejaCharacterStats", "BetterCharacterPanel" }
+M.standDowns = { "CharacterStatsClassic", "DejaCharacterStats", "BetterCharacterPanel", "W2UI_Character" }
 M.defaults = { profile = { point = false, style = "circle" } }
 
 local C = ns.Canvas
@@ -24,9 +24,9 @@ local LOW_Y = 556
 local BIG = 60
 local ALT_H, ALTS = 42, 2
 local STIFF, DAMP = 520, 27
-local HOVER, PRESS = 1.12, 0.9
+local HOVER, PRESS, CALL = 1.12, 0.9, 1.05
 local WAVE, SLIDE, OPEN = 0.022, 0.24, 0.62
-local FLASH, SWAP = 0.5, 0.2
+local FLASH, SWAP, MUTE = 0.5, 0.2, 0.4
 local LIFT = { [0] = 54, 46 }
 local WORDS = { Character = "Character", Reputation = "Reputation", Skills = "Skills", PVP = "PvP", Currency = "Currency", Statistics = "Statistics" }
 local PANES = { Character = "PaperDollFrame", Reputation = "ReputationFrame", Skills = "SkillsFrame", PVP = "PVPRankFrame", Currency = "TokenFrame" }
@@ -204,6 +204,12 @@ local function Durability(id)
     if now and max and max > 0 then return now, max end
 end
 
+local function Ring(s)
+    local on = s.call == true or s.gives == true or s.id == picked and not s.mute
+    s.glow:SetShown(on)
+    s.rim:SetShown(on)
+end
+
 local function PaintSlot(s)
     local icon = GetInventoryItemTexture("player", s.id)
     local quality = icon and Safe(GetInventoryItemQuality("player", s.id))
@@ -220,22 +226,42 @@ local function PaintSlot(s)
         s.n:SetText(level and level > 1 and level or "")
     end
     if hall and hall.PaintSlot then hall.PaintSlot(s, icon and true or false, quality) end
-    s.glow:SetShown(s.id == picked)
-    s.rim:SetShown(s.id == picked)
+    Ring(s)
     pcall(function()
         local start, length, on = GetInventoryItemCooldown("player", s.id)
         s.cd:SetCooldown(on ~= 0 and start or 0, on ~= 0 and length or 0)
     end)
 end
 
+local function Way(s)
+    local function At(o) return ((o:GetLeft() or 0) + (o:GetRight() or 0)) / 2 end
+    local x = At(s)
+    local left = x - (V:GetLeft() or 0) < CX
+    for _, arm in ipairs(V.low) do
+        if arm == s then
+            for _, o in ipairs(V.low) do
+                if o ~= s and o:IsShown() and (At(o) < x) == left then return 0 end
+            end
+            return left and -1 or 1
+        end
+    end
+    return not left and hall and hall.Choose and 1 or -1
+end
+
 local function Pick(id)
+    local same, again = id == picked, P.Extras.FanOn() == id
+    local sheet = V.sheet and V.sheet.want == 1
     P.Extras.Undress()
-    if hall and hall.Choose then hall.Choose(V, id == picked) end
+    if sheet then hall.Choose(V, same) end
     picked, page = id, 0
     full = false
     V.swap = 0
     Click()
     Refresh()
+    if sheet or again then return P.Extras.FanShut() end
+    local level, link = nil, GetInventoryItemLink("player", id)
+    if id ~= 0 then level = Level(id) end
+    P.Extras.Fan(slots[id], Way(slots[id]), alts, level, link)
 end
 
 local function Aiming()
@@ -245,7 +271,7 @@ local function Aiming()
 end
 
 local function Free()
-    local wait = CursorHasItem and CursorHasItem() or Aiming() or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()
+    local wait = GetCursorInfo and GetCursorInfo() == "merchant" or Aiming() or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()
     return not wait
 end
 
@@ -391,8 +417,25 @@ local function BuildArt(s, hex)
     s.burst:SetPoint("CENTER")
     s.burst:Hide()
     s.art, s.wide = a, w
-    P.Extras.Slot(s, top, w)
+    P.Extras.Slot(s, top, w, hall and hall.Choose)
     if hall and hall.Dress then hall.Dress(s, a, w, K) end
+end
+
+local function Fighting(id)
+    if not InCombatLockdown() or IN_COMBAT[id] then return false end
+    UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT or "You can't do that while in combat", 1, 0.3, 0.3)
+    return true
+end
+
+local tried = 0
+local function Drop(id)
+    if not (CursorHasItem and CursorHasItem()) then return false end
+    tried = GetTime()
+    if Fighting(id) then return true end
+    P.Extras.Undress()
+    if slots[id] and slots[id].call then picked, page = id, 0 end
+    PickupInventoryItem(id)
+    return true
 end
 
 local function BuildSlot(name, x, y, hex)
@@ -414,7 +457,7 @@ local function BuildSlot(name, x, y, hex)
     s:SetFrameLevel(V:GetFrameLevel() + 6)
     s.id, s.empty, s.real, s.name = id, empty, real, name
     s.inX, s.inY = (CX - x) * 0.22, (y - CY) * 0.22
-    s.size, s.speed, s.want, s.heat = 1, 0, 1, 0
+    s.size, s.speed, s.want, s.heat, s.dim = 1, 0, 1, 0, 1
     BuildArt(s, hex)
     local b = CreateFrame("Button", nil, V)
     b:SetAllPoints(s)
@@ -428,13 +471,14 @@ local function BuildSlot(name, x, y, hex)
         s.want, s.busy = want, true
     end
     b:SetScript("OnEnter", function() s.hot = true Aim(HOVER) end)
-    b:SetScript("OnLeave", function() s.hot = nil Aim(1) end)
-    b:SetScript("OnHide", function() s.hot = nil Aim(1) end)
+    s.Rest = function() Aim(s.hot and HOVER or (s.call or s.gives) and CALL or 1) end
+    b:SetScript("OnLeave", function() s.hot = nil s.Rest() end)
+    b:SetScript("OnHide", function() s.hot = nil s.Rest() end)
     b:SetScript("OnMouseDown", function() Aim(PRESS) end)
-    b:SetScript("OnMouseUp", function() Aim(s.hot and HOVER or 1) end)
-    b:SetScript("OnClick", function() Pick(id) end)
+    b:SetScript("OnMouseUp", s.Rest)
+    b:SetScript("OnClick", function() if not Drop(id) then Pick(id) end end)
     b:SetScript("OnDragStart", function() PickupInventoryItem(id) end)
-    b:SetScript("OnReceiveDrag", function() PickupInventoryItem(id) end)
+    b:SetScript("OnReceiveDrag", function() Drop(id) end)
     s.over = b
     slots[id], order[#order + 1] = s, s
     return s
@@ -455,10 +499,13 @@ local function Settle(s, el)
         s.size = math.max(0.5, math.min(1.5, s.size + s.speed * el))
         local heat = s.hot and 1 or 0
         s.heat = s.heat + (heat - s.heat) * math.min(1, el * 16)
-        if math.abs(s.want - s.size) < 0.002 and math.abs(s.speed) < 0.02 and math.abs(heat - s.heat) < 0.01 then
-            s.size, s.speed, s.heat, s.busy = s.want, 0, heat, nil
+        local dim = s.mute and MUTE or 1
+        s.dim = s.dim + (dim - s.dim) * math.min(1, el * 14)
+        if math.abs(s.want - s.size) < 0.002 and math.abs(s.speed) < 0.02 and math.abs(heat - s.heat) < 0.01 and math.abs(dim - s.dim) < 0.01 then
+            s.size, s.speed, s.heat, s.dim, s.busy = s.want, 0, heat, dim, nil
         end
         s.art:SetScale(s.size)
+        if not V.age then s.art:SetAlpha(s.dim) end
         s.warm:SetAlpha(0.32 * s.heat)
     end
     if s.flash then
@@ -515,8 +562,11 @@ local function Animate(el)
         V.age = V.age + el
         Entrance()
     end
+    V.beat = (V.beat or 0) + el
+    local calm, call = 0.62 + 0.16 * math.sin(V.beat * 2.4), 0.72 + 0.28 * math.sin(V.beat * 6)
     for _, s in ipairs(order) do
         if s.busy or s.flash then Settle(s, el) end
+        if s.call or s.gives or s.id == picked then s.glow:SetAlpha(s.call and call or calm) end
     end
     if V.swap then
         V.swap = V.swap + el
@@ -530,12 +580,8 @@ local function Animate(el)
         Lift(math.abs(now - V.liftWant) < 0.3 and V.liftWant or now)
     end
     P.Glide(el)
+    P.Extras.FanStep(el)
     if hall and hall.Step then hall.Step(V, el) end
-    local s = slots[picked]
-    if s then
-        V.beat = (V.beat or 0) + el
-        s.glow:SetAlpha(0.62 + 0.16 * math.sin(V.beat * 2.4))
-    end
 end
 
 local function Facts(link)
@@ -558,6 +604,84 @@ local function Fits(it, slot)
         if id == 18 and slot == 16 and not slots[18] then return true end
     end
     return slot == 17 and it.equip == "INVTYPE_WEAPON" and Call(CanDualWield) and true or false
+end
+
+local function Goes(id, link)
+    if id == 0 then return Fits({ equip = select(4, K.ItemInstant(link)) }, 0) end
+    return Call(C_PaperDollInfo and C_PaperDollInfo.CursorCanGoInSlot or CursorCanGoInSlot, id) == true
+end
+
+local function Ours()
+    local f = GetMouseFoci and GetMouseFoci()[1] or not GetMouseFoci and V:IsMouseOver() and V
+    while f do
+        if f == V then return true end
+        if f.IsForbidden and f:IsForbidden() then return false end
+        f = f.GetParent and f:GetParent()
+    end
+    return false
+end
+
+local function DropAny()
+    local best, low
+    for _, s in ipairs(order) do
+        if s:IsShown() and s.call then
+            local level = s.id == picked and -2 or GetInventoryItemID("player", s.id) and (Level(s.id) or 0) or -1
+            if not best or level < low then best, low = s.id, level end
+        end
+    end
+    if best then Drop(best) end
+end
+
+local function Release(_, _, button)
+    local had = button == "LeftButton" and V:IsShown() and K.Carried()
+    if not had then return end
+    C_Timer.After(0, function()
+        local now = K.Carried()
+        if not now or now.link ~= had.link or GetTime() - tried < 0.2 or not Ours() then return end
+        for _, s in ipairs(order) do
+            if s:IsShown() and s:IsMouseOver() then return Drop(s.id) end
+        end
+        DropAny()
+    end)
+end
+
+local ear = CreateFrame("Frame")
+ear:SetScript("OnEvent", Release)
+local function Carry(now)
+    local any = false
+    if not V:IsShown() then now = nil end
+    if now then P.Extras.FanShut() end
+    for _, s in ipairs(order) do
+        s.call = now and now.link and Goes(s.id, now.link) or nil
+        s.gives = nil
+        any = any or s.call == true
+    end
+    if any then ear:RegisterEvent("GLOBAL_MOUSE_UP") else ear:UnregisterEvent("GLOBAL_MOUSE_UP") end
+    for _, s in ipairs(order) do
+        s.mute = any and not s.call or nil
+        Ring(s)
+        s.Rest()
+    end
+end
+
+local function Light(words)
+    if not words or K.Carried() then return Carry(K.Carried()) end
+    local any = false
+    for _, s in ipairs(order) do
+        local link = s:IsShown() and GetInventoryItemLink("player", s.id)
+        local raw = link and Call((C_Item and C_Item.GetItemStats) or GetItemStats, link)
+        s.gives = nil
+        for key, n in pairs(type(raw) == "table" and raw or {}) do
+            for _, word in ipairs(words) do
+                if Safe(n) and n > 0 and key:find(word, 1, true) then s.gives, any = true, true end
+            end
+        end
+    end
+    for _, s in ipairs(order) do
+        s.mute = any and not s.gives or nil
+        Ring(s)
+        s.Rest()
+    end
 end
 
 local function FindAlts()
@@ -587,21 +711,27 @@ local function Marks()
         local link = GetInventoryItemLink("player", s.id)
         local now, max
         if link then now, max = Durability(s.id) end
-        s.lacks = P.Extras.Lacks(s.id, link)
-        P.Extras.Paint(s, Better(s.id), now, max, s.lacks)
+        local runed, bare, gems
+        s.lacks, runed, bare, gems = P.Extras.Lacks(s.id, link)
+        P.Extras.Paint(s, Better(s.id), now, max, runed, bare, gems)
     end
 end
 
 local function Equip(it)
-    if not it or it.locked then return end
-    if InCombatLockdown() and not IN_COMBAT[picked] then
-        UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT or "You can't do that while in combat", 1, 0.3, 0.3)
-        return
-    end
+    if not it or it.locked or Fighting(picked) then return end
     P.Extras.Undress()
     ClearCursor()
     C_Container.PickupContainerItem(it.bag, it.slot)
     if CursorHasItem() then PickupInventoryItem(picked) end
+    return true
+end
+
+local function Track(link)
+    local info = link and not ns.IsForever and C_Item and C_Item.GetItemUpgradeInfo and Call(C_Item.GetItemUpgradeInfo, link)
+    local now, max = type(info) == "table" and Safe(info.currentLevel), type(info) == "table" and Safe(info.maxLevel)
+    if not (now and max and max > 0) then return end
+    local name = API.IsSafeString(info.trackString) and info.trackString .. " " or ""
+    return name .. now .. "/" .. max
 end
 
 local function PaintAlts(now)
@@ -648,6 +778,8 @@ local function PaintPiece()
     V.spot:SetText(spot or "")
     if hall and hall.Line then hall.Line(V, name or "Nothing equipped", q, spot or "") end
     local text = level and level > 1 and "Item level " .. level or ""
+    local track = Track(link)
+    if track then text = (text ~= "" and s.lacks and "Level " .. level or text) .. "  |cffe0b060" .. track .. "|r" end
     if s and s.lacks then text = text .. (text ~= "" and "  " or "") .. "|cffeb7050" .. s.lacks .. "|r" end
     V.level:SetText(text)
     local list = Facts(link)
@@ -704,7 +836,9 @@ Refresh = function()
     V.more.label:SetText(full and "Back" or "Show all")
     FindAlts()
     Marks()
-    PaintAlts(PaintPiece())
+    local level = PaintPiece()
+    PaintAlts(level)
+    P.Extras.FanKeep(picked, level, picked and GetInventoryItemLink("player", picked))
     if LIFT then
         V.liftWant = full and (hall and hall.FULL or 0) or not full and LIFT[#alts] or 0
         if full or V.wasFull or V.age or not V.lift then Lift(V.liftWant) end
@@ -843,6 +977,15 @@ local function BuildRight(frame)
             P.Extras.Compare(GameTooltip, self.item.link, picked and GetInventoryItemLink("player", picked))
         end)
         r:SetScript("OnLeave", NoTip)
+        local lit = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+        lit:SetTexture(FX .. "row_glow.tga")
+        lit:SetBlendMode("ADD")
+        lit:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+        lit:SetPoint("TOPLEFT", r, "TOPLEFT", -10, 4)
+        lit:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 10, -4)
+        C.Feel(r, function(at, push) lit:SetAlpha(0.32 * at + 0.2 * push) end)
+        b:HookScript("OnEnter", function() r.Feel(true) end)
+        b:HookScript("OnLeave", function() r.Feel(false) end)
         r:SetScript("OnClick", function(self)
             if not self.item then return end
             if IsModifiedClick() then return HandleModifiedItemClick(self.item.link) end
@@ -948,7 +1091,7 @@ local function Build()
         if InCombatLockdown() then CharacterFrame:Hide() else HideUIPanel(CharacterFrame) end
     end)
     V.close = close
-    V.padClose = function() close:Click() end
+    V.padClose = function() if P.Extras.FanOn() then P.Extras.FanShut(true) else close:Click() end end
     P.BuildModel()
     local card = hall and hall.Columns(V, K, right, Drag) or right
     BuildRight(card)
@@ -986,14 +1129,18 @@ local function Build()
     local b = Button(card, 150, "Titles & sets", function(self) P.Extras.SetsMenu(self, Native) end)
     local at = hall and not hall.side and "TOP" or "TOPRIGHT"
     b:SetPoint(at, card, at, 0, -Y.foot)
-    b:SetScript("OnEnter", function(self)
+    b:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Titles & sets", 1, 1, 1)
         GameTooltip:AddLine("Change your equipment set or your title, or open the game's own panel.", 1, 0.82, 0, true)
         GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", NoTip)
-    P.Extras.Bind(V, K, Drag, hall and hall.FLAT)
+    b:HookScript("OnLeave", NoTip)
+    P.Extras.Bind(V, K, Drag, hall and hall.FLAT, Refresh, Equip, hall and hall.Choose and function()
+        hall.Choose(V, false)
+        Click()
+    end)
+    V.Light = Light
     V.Reset = function()
         M.db.profile.point = false
         V:ClearAllPoints()
@@ -1064,6 +1211,7 @@ local function Open()
     P.LightStage()
     V.card:SetAlpha(1)
     for _, s in ipairs(order) do s.came, s.flash = nil, nil s.burst:Hide() end
+    Carry(K.Carried())
     Entrance()
 end
 
@@ -1099,8 +1247,11 @@ local function Ready()
             Shrink(false)
         end
         Unhelp()
+        P.Extras.FanShut()
         NoTip()
+        Carry()
     end)
+    K.OnCarry(Carry)
     CharacterFrame:HookScript("OnHide", function() native = false end)
     hooksecurefunc(CharacterFrame, "SetScale", function(f, v)
         if small and v ~= 0.01 then

@@ -119,6 +119,7 @@ local function Hover(f, on)
     Script(f, on and "OnEnter" or "OnLeave")
     if twin then Script(twin, on and "OnEnter" or "OnLeave") end
     local b = twin or f
+    if b.Feel then b.Feel(on) end
     if b.LockHighlight then if on then b:LockHighlight() else b:UnlockHighlight() end end
 end
 
@@ -178,7 +179,7 @@ local function Seek(list, dx, dy, same)
             local aside = dx ~= 0 and math.abs(ey - y) - (h + eh) or math.abs(ex - x) - (w + ew)
             aside = math.max(0, aside)
             local off = dx ~= 0 and math.abs(ey - y) or math.abs(ex - x)
-            if ahead > 2 and (aside == 0 or not same and aside < ahead * 2) then
+            if ahead > 2 and (aside == 0 or not same and aside < ahead * 2) and (dx == 0 or not e.f.padTitle or node.f.padTitle) then
                 local s = ahead + aside * 3 + off * 0.35
                 if not score or s < score then best, score = e, s end
             end

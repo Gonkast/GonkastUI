@@ -32,7 +32,7 @@ Six skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mo
 | `/gui explorer` | Explorer Mode (hides the HUD while you explore): `on`, `off`, `show` (everything visible until you reload) or `auto`. What is hidden and what brings it back is set in `/gui`, Travel. It comes back in combat, with a target you can attack, and in dungeons, raids, battlegrounds and arenas; once the last boss is dead it hides again. Your target always shows; in the `split` layout your whole frame comes with it, and your buffs beside it show when you point at them. `/gui fade` does the same |
 | `/gui allies` | Friendly nameplates: `name` (class-colored name only) or `bar` (full bar); with no argument it toggles |
 | `/gui camera` | Centered dynamic camera: `on` / `off` (restores your previous camera); with no argument it toggles |
-| `/gui bags` | Opens or closes the bag window (also with B), all together, by type or as a list (buttons at the top); all together puts the newest items first; `scale <0.6-1.4>` changes its size and `reset` puts it back in place. It does not start if Sorted is enabled |
+| `/gui bags` | Opens or closes the bag window (also with B), with four views (buttons at the top, or `/gui`, Windows, Bags): all together, by type, as a list or with a column of categories; `scale <0.6-1.4>` changes its size and `reset` puts it back in place. It does not start if Sorted is enabled |
 
 `/gonkastui` does the same as `/gui`.
 
@@ -141,12 +141,13 @@ The face on your pet's frame shows its mood. Point at it to see its damage, loya
 
 All of it is in `/gui`, Nameplates. The buffs and debuffs next to your frame and your target's have their own switches in `/gui`, Frames, Buffs & debuffs.
 
-## Bank, merchants and mail
+## Bags, bank, merchants and mail
 
+- **Bags**: all together, with your favorites in their own row and the free slots at the end; by type, in groups you fold with a click on their title and drag to another place (right-click a title to move it or put them all back); as a list, with levels and prices; or with a column of categories, a quality filter and your free slots below. Items that bind when equipped say so (BoE, or WuE for warbound until equipped), and in Retail a small seal marks an appearance you have not collected. The currencies you track are below your gold.
 - **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it. In Retail, right-click a bank tab to change its name, its icon and what it stores, with a Deposit all button.
 - **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. You can also drag an item to your bags. Show filters by class or specialization. The round button repairs everything; right-click it to repair a single item, or Shift-click to pay with guild funds. What you sell shows beside it and one click gets it back.
 - **Mail**: your letters on the left, the one you are reading on the right. Click a small item to take it without opening the letter, right-click a letter to take everything in it. The medallion takes all mail, except letters you have to pay for. In Send, right-click items in your bags to attach them; your characters, friends and recent names are one click away. Steps aside if Postal or TradeSkillMaster is on.
-- **Character**: your gear in a circle around your character. Turn the mouse wheel over the character to zoom in on the face, drag to rotate. The ring behind fills with your experience, in your class color. Click a piece to see its stats and what else in your bags fits there, with an Equip button; right-click still uses it. Show all lists every attribute. Hover one of those pieces to see what you gain and lose, or click it to try it on. A green arrow marks a slot with something better in your bags, a small bar shows wear, and a red dot means an empty socket or, at max level, a missing enchant. Titles & sets changes your equipment set or title (so does a click on your name) and opens the game's own panel. Needs Bags. There are three more looks: Classic, a narrow window with your gear in two columns, where clicking a piece opens its details at the side; Honeycomb, a framed hall with your attributes on the left and the chosen piece on the right, and Hexagon ring, with your gear in hexagons around you and a tall card. Choose one in `/gui`, Character.
+- **Character**: your gear in a circle around your character. Turn the mouse wheel over the character to zoom in on the face, drag to rotate. The ring behind fills with your experience, in your class color. Click a piece and what else fits there fans out beside it, the best first: hover one to see what you gain and lose, click it to put it on, right-click it to try it on. Right-click on the piece itself still uses it. In the classic style, Details opens the sheet with its stats. You can also drag an item from your bags: the slots where it fits light up, and dropping it on your character puts it in the right one. Show all lists every attribute. Point at an attribute and the pieces that give it light up. A green arrow marks a slot with something better in your bags, a small bar shows wear, a purple rune means it is enchanted and small gems show what is in its sockets, in their color; in red and empty, what is missing (enchants only at max level). In Retail the piece also says its upgrade track. Titles & sets changes your equipment set or title (so does a click on your name) and opens the game's own panel. Needs Bags. There are three more looks: Classic, a narrow window with your gear in two columns and a sheet that slides out at the side; Honeycomb, a framed hall with your attributes on the left and the chosen piece on the right, and Hexagon ring, with your gear in hexagons around you and a tall card. Choose one in `/gui`, Character.
 
 Each one can be turned off in `/gui`, Windows. They need the Bags module.
 
@@ -270,13 +271,13 @@ GonkastUI would not exist without the work of other authors. Thank you all.
 | Addon | Authors | What GonkastUI takes from it |
 |---|---|---|
 | [Glass](https://github.com/mixxorz/Glass) and Glass Forever | Mitchel Cabuloy (mixxorz) and Nelson Abrantes (Rethz) | The chat engine, adapted. MIT: `Components/Chat/Glass/LICENSE` |
-| [Bartender4](https://github.com/Nevcairiel/Bartender4) | Hendrik "nevcairiel" Leppkes | Action bars: paging by form or vehicle, pet bar, extra button and how to hide Blizzard's bars |
 | MyCustomFrames | Gonkast | The previous addon: secret values, nameplates, cast bars and experience wheel |
 
 ### Ideas and techniques
 
 | Addon | Authors | What |
 |---|---|---|
+| [Bartender4](https://github.com/Nevcairiel/Bartender4) | Hendrik "nevcairiel" Leppkes | How the action bars, the pet bar and the extra button work beside Blizzard's, without its code |
 | DynamicCam | mpstark and LudiusMaximus | The dynamic camera |
 | [CameraOverShoulderFix](https://github.com/LudiusMaximus/CameraOverShoulderFix) | LudiusMaximus | The camera offset of each race, used to center your frame. MIT: `Components/PlateHUD/LICENSE` |
 | Sorted | Daft Vader | The idea of the list bag, without its code or artwork |
@@ -297,4 +298,8 @@ GonkastUI would not exist without the work of other authors. Thank you all.
 | LibEasing | Based on Robert Penner's equations and EmmanuelOga's work |
 | lodash.wow | Daniel Moghimi and Mitchel Cabuloy |
 
-Each library keeps its license in its folder or file header.
+Each library keeps its license in its folder, in its file header or in `LICENSE-THIRD-PARTY`.
+
+## License
+
+The code is open source under the MIT License: use it, change it and share it, keeping the notice. The artwork, the name and the logo are not: they are all rights reserved, so replace them if you publish a version of your own. Work by other authors keeps its own license. The full text is in [LICENSE](LICENSE).

@@ -59,10 +59,22 @@ local function RowTooltip(btn)
     end
 end
 
+local BINDS = { BoE = { 0.47, 0.78, 1 }, WuE = { 0.42, 0.92, 0.82 } }
+
+local function Pinned(it) return it.fav and M.db.profile.view == "one" end
+
 local function Star(row, over)
     local it = row.item
     if not (it and it.bag) then return row.star:Hide() end
-    row.star:SetShown(over or (it.fav and not row.cell))
+    row.star:SetShown(over or it.fav and (not row.cell or Pinned(it)))
+    if row.cell then
+        local up = Pinned(it) and true or false
+        if row.star.up ~= up then
+            row.star.up = up
+            row.star:ClearAllPoints()
+            if up then row.star:SetPoint("CENTER", row, "TOPLEFT", 6, -6) else row.star:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4, 4) end
+        end
+    end
     if it.fav then
         row.star.tex:SetTexture(ns.Icons.favorites)
         row.star.tex:SetAlpha(1)
@@ -120,7 +132,11 @@ local function RowEnter(btn)
     if it and it.new then
         it.new = false
         row.gem:Hide()
-        for _, w in ipairs(it.where) do Call(C_NewItems.RemoveNewItem, w[1], w[2]) end
+        if row.bind and it.loose and not Pinned(it) then row.bind:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -6) end
+        for _, w in ipairs(it.where) do
+            Call(C_NewItems.RemoveNewItem, w[1], w[2])
+            B.Seen(w[1], w[2])
+        end
     end
     RowTooltip(btn)
     pcall(Point, it)
@@ -320,6 +336,7 @@ local function MakeButton(holder, name, slot)
 end
 
 local holders = { list = {}, grid = {}, bank = {} }
+local stocked = {}
 
 local function Holder(view, bag, parent)
     local h = holders[view][bag]
@@ -345,6 +362,7 @@ local function ItemButton(view, bag, slot, parent)
     local name = b and nil or ("GonkastUIBag%s%s_%d"):format(view, bag == KEYS and "Key" or bag, slot)
     b = MakeButton(h, name, slot)
     b.late = InCombatLockdown()
+    if b.late then stocked[bag] = nil end
     h.slots[slot] = b
     return b
 end
@@ -352,12 +370,18 @@ end
 local function Stock()
     if not B.F or InCombatLockdown() then return end
     B.LetThrough()
+    local made = false
     for _, bag in ipairs(BagList()) do
-        for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
-            ItemButton("list", bag, slot)
-            ItemButton("grid", bag, slot)
+        local size = Call(C_Container.GetContainerNumSlots, bag) or 0
+        if stocked[bag] ~= size then
+            stocked[bag], made = size, true
+            for slot = 1, size do
+                ItemButton("list", bag, slot)
+                ItemButton("grid", bag, slot)
+            end
         end
     end
+    return made
 end
 
 local function Detach(row)
@@ -518,6 +542,11 @@ local function MakeCell(parent, win)
     row.up:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -4)
     row.count = Text(top, 12, "text", "RIGHT")
     row.count:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 5)
+    row.look = top:CreateTexture(nil, "OVERLAY")
+    row.look:SetTexture(ns.Icons.transmog)
+    row.look:SetSize(17, 17)
+    row.look:SetPoint("TOPRIGHT", row, "TOPRIGHT", -3, -3)
+    row.bind = Text(top, 10)
     MakeStar(row, 18, 18, 18):SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4, 4)
     return row
 end
@@ -540,11 +569,11 @@ local function Lock(row, read)
     local it = row.item
     if not (it and it.bag) then return end
     if not read then
-        local ci = Call(C_Container.GetContainerItemInfo, it.bag, it.slot)
+        local ci = B.Now(it.bag, it.slot)
         it.locked = ci and ci.isLocked and true or false
         if it.locked and #it.where > 1 and not (CursorHasItem and CursorHasItem()) then
             for _, at in ipairs(it.where) do
-                local other = Call(C_Container.GetContainerItemInfo, at[1], at[2])
+                local other = B.Now(at[1], at[2])
                 if other and other.itemID == it.id and not other.isLocked then return B.Queue() end
             end
         end
@@ -562,8 +591,18 @@ local function FillItem(row, e, over)
     row.edge:SetAlpha(dim)
     row.icon:SetAlpha(dim)
     row.frame:SetAlpha(dim)
-    row.gem:SetShown(e.new)
+    local corner = row.cell and Pinned(e)
+    row.gem:SetShown(e.new and not corner)
     row.up:SetShown(e.up)
+    if row.cell then
+        row.look:SetShown(e.look == true and not e.up)
+        row.bind:SetText(e.loose or "")
+        if e.loose then
+            local c = BINDS[e.loose]
+            row.bind:SetTextColor(c[1], c[2], c[3])
+            row.bind:SetPoint("TOPLEFT", row, "TOPLEFT", 6, (corner or e.new) and -14 or -6)
+        end
+    end
     row.hover:SetShown(over)
     Star(row, over)
     Guard(row)
@@ -614,7 +653,7 @@ local function FillRow(row, e)
     row.value:SetText(Worth(e) > 0 and Money(Worth(e), Worth(e) >= 1e6 and 1 or 2) or "")
 end
 
-local SHOWN = { "icon", "quality", "red", "new", "up", "fav", "count", "level" }
+local SHOWN = { "icon", "quality", "red", "new", "up", "fav", "count", "level", "look", "loose" }
 local function Same(row, e)
     local p = row.painted
     if not p then return false end
@@ -627,13 +666,14 @@ local function FillCell(row, e)
     row:Show()
     Attach(row, e)
     local over = Over(row) and ((row.win or B.F).scroll:IsMouseOver() or not row:IsMouseOver())
-    if not over and Same(row, e) then
+    if not over and Same(row, e) and row.pinned == Pinned(e) then
         Guard(row)
         Cooldown(row)
         Lock(row, true)
         return
     end
     FillItem(row, e, over)
+    row.pinned = Pinned(e)
     local p = not over and (row.last or {}) or nil
     if p then
         for _, k in ipairs(SHOWN) do p[k] = e[k] end
@@ -653,5 +693,5 @@ for name, v in pairs({
     LIST_W = LIST_W, ROW_H = ROW_H, COL = COL, FRAME = FRAME, WHITE = WHITE, GOLD = GOLD,
     AtMerchant = AtMerchant, TipBeside = TipBeside, Scroll = Scroll, Stock = Stock, Detach = Detach,
     LetThrough = LetThrough, MakeRow = MakeRow, MakeCell = MakeCell, Each = Each, Cooldown = Cooldown, Lock = Lock, Width = Width,
-    FillRow = FillRow, FillCell = FillCell,
+    FillRow = FillRow, FillCell = FillCell, MakeGem = MakeGem,
 }) do B[name] = v end

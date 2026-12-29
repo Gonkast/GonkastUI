@@ -2,7 +2,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Bank")
 M.label = "Bank"
-M.standDowns = { "Sorted", "Baganator", "Bagnon", "BankItems", "ArkInventory", "AdiBags" }
+M.standDowns = { "Sorted", "Baganator", "Bagnon", "BankItems", "ArkInventory", "AdiBags", "W2UI_Bags" }
 M.defaults = { profile = { point = false } }
 
 local C = ns.Canvas
@@ -321,7 +321,7 @@ local function Action(w, text, click)
     b.label:SetPoint("CENTER")
     b.label:SetText(text)
     b:SetScript("OnClick", click)
-    b:SetScript("OnLeave", NoTip)
+    b:HookScript("OnLeave", NoTip)
     return b
 end
 

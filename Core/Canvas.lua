@@ -133,6 +133,7 @@ C.Long = function(owner, region, widget, state, layer, sub)
     for i = 1, 2 + LONG_TILES do
         local t = owner:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0)
         t:SetTexture(file)
+        if state == "hover_add" then t:SetBlendMode("ADD") end
         self.parts[i] = t
     end
     local a, z = self.parts[1], self.parts[2]
@@ -1429,6 +1430,51 @@ C.Flare = function(region, to, time, delay)
     flare.fade:SetDuration(time)
     flare.fade:SetStartDelay(delay or 0)
     flare:Play()
+end
+
+C.Feel = function(b, step)
+    local run, at, push, over, down = CreateFrame("Frame", nil, b), 0, 0, false, false
+    run:Hide()
+    run:SetScript("OnUpdate", function(_, el)
+        local off = b.off or b.IsEnabled and not b:IsEnabled()
+        local x, y = over and not off and 1 or 0, down and not off and 1 or 0
+        at = at + (x - at) * math.min(1, el * 18)
+        push = push + (y - push) * math.min(1, el * 30)
+        if math.abs(x - at) < 0.01 and math.abs(y - push) < 0.01 then
+            at, push = x, y
+            run:Hide()
+        end
+        step(at, push)
+    end)
+    local function Set(o, d)
+        over, down = o, d
+        run:Show()
+    end
+    b:HookScript("OnEnter", function() Set(true, down) end)
+    b:HookScript("OnLeave", function() Set(false, false) end)
+    b:HookScript("OnMouseDown", function(_, key) Set(over, key == nil or key == "LeftButton") end)
+    b:HookScript("OnMouseUp", function() Set(over, false) end)
+    b:HookScript("OnHide", function()
+        over, down, at, push = false, false, 0, 0
+        run:Hide()
+        step(0, 0)
+    end)
+    step(0, 0)
+    b.Feel = function(on) Set(on and true or false, false) end
+end
+
+C.ArtFeel = function(b, widget, base)
+    local lit = C.Long(b, b, widget, "base", "ARTWORK", 1)
+    if lit then lit:SetBlendMode("ADD") end
+    C.Feel(b, function(at, push)
+        local v, fs = 1 - 0.24 * push, b.label or b.text
+        if lit then lit:SetAlpha(0.5 * at * (1 - 0.7 * push)) end
+        if base then base:SetVertexColor(v, v, v) end
+        if fs then fs:SetPoint("CENTER", 0, -1.5 * push) end
+    end)
+    b:HookScript("OnMouseUp", function()
+        if not b.off and b:IsEnabled() and b:IsMouseOver() then C.Pop(b, 0.95, 0.18) end
+    end)
 end
 
 C.FILL_GAIN = 1.22

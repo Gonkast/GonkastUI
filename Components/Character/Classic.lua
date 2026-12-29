@@ -206,11 +206,7 @@ Look.Tab = function(t)
     t.on, t.off = CreateFrame("Frame", nil, box), CreateFrame("Frame", nil, box)
     t.text:ClearAllPoints()
     t.text:SetPoint("TOP", box, "BOTTOM", 0, 2)
-    local function Size(v) return function() box:SetScale(v) end end
-    t:HookScript("OnEnter", Size(1.08))
-    t:HookScript("OnLeave", Size(1))
-    t:HookScript("OnMouseDown", Size(0.94))
-    t:HookScript("OnMouseUp", Size(1))
+    C.Feel(t, function(at, push) box:SetScale(1 + 0.1 * at - 0.14 * push) end)
 end
 
 Look.TabPlace = function(t, i, n, on)

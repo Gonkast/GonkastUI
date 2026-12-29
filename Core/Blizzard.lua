@@ -109,9 +109,10 @@ end
 
 B.Purge = function(t, k)
     t[k] = nil
-    for c = 42, 1000 do
-        if issecurevariable(t, k) then return end
-        if t[c] == nil then t[c] = nil end
+    local spare = 0
+    while spare > -1000 and not issecurevariable(t, k) do
+        spare = spare - 1
+        if t[spare] == nil then t[spare] = nil end
     end
 end
 

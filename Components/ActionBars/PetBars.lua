@@ -44,42 +44,31 @@ local function PetBox(i)
              w = PET_SIZE, h = PET_SIZE }
 end
 
-local function ShowAutoCastEnabled(overlay, on)
-    if petAutocast then
-        if on then petAutocast:AddActiveShine(overlay) else petAutocast:RemoveActiveShine(overlay) end
-    end
-    for _, sparkle in ipairs(overlay.sparkles or {}) do sparkle:SetShown(on) end
+local function Sparkle(ring, on)
+    if petAutocast then petAutocast[on and "AddActiveShine" or "RemoveActiveShine"](petAutocast, ring) end
+    for _, spark in ipairs(ring.sparkles or {}) do spark:SetShown(on) end
+end
+
+local function AutoMark(b, can, on)
+    local mark = b.AutoCastOverlay or b.AutoCastable
+    if not mark then return end
+    mark:SetShown(can)
+    if b.AutoCastOverlay then return mark:ShowAutoCastEnabled(on) end
+    local Play = can and on and AutoCastShine_AutoCastStart or AutoCastShine_AutoCastStop
+    if b.AutoCastShine then Play(b.AutoCastShine) end
 end
 
 local function PetUpdate(b)
-    local name, texture, isToken, isActive, autoCastAllowed, autoCastEnabled = GetPetActionInfo(b.id)
-    if isToken then
-        b.icon:SetTexture(_G[texture])
-        b.tooltipName = _G[name]
-    else
-        b.icon:SetTexture(texture)
-        b.tooltipName = name
-    end
-    b.isToken = isToken
-    b:SetChecked(isActive and true or false)
-    if b.AutoCastOverlay then
-        b.AutoCastOverlay:SetShown(autoCastAllowed and true or false)
-        b.AutoCastOverlay:ShowAutoCastEnabled(autoCastEnabled and true or false)
-    elseif b.AutoCastable then
-        b.AutoCastable:SetShown(autoCastAllowed and true or false)
-        if b.AutoCastShine then
-            if autoCastAllowed and autoCastEnabled then AutoCastShine_AutoCastStart(b.AutoCastShine)
-            else AutoCastShine_AutoCastStop(b.AutoCastShine) end
-        end
-    end
-    if texture then
-        b.icon:SetDesaturated(not GetPetActionsUsable())
-        b.icon:Show()
-    else
-        b.icon:Hide()
-    end
-    local start, duration, enable = GetPetActionCooldown(b.id)
-    if b.cooldown then CooldownFrame_Set(b.cooldown, start, duration, enable) end
+    local title, picture, token, active, can, on = GetPetActionInfo(b.id)
+    if token then title, picture = _G[title], _G[picture] end
+    b.isToken, b.tooltipName = token, title
+    b.icon:SetTexture(picture)
+    b.icon:SetShown(picture ~= nil)
+    b.icon:SetDesaturated(picture ~= nil and not GetPetActionsUsable())
+    b:SetChecked(active and true or false)
+    AutoMark(b, can and true or false, on and true or false)
+    local since, length, ready = GetPetActionCooldown(b.id)
+    if b.cooldown then CooldownFrame_Set(b.cooldown, since, length, ready) end
 end
 
 local function PetUpdateAll(self)
@@ -92,23 +81,15 @@ Kit.PetKeys = function(self)
     end
 end
 
-local function PetDrag(b)
-    if InCombatLockdown() then return end
-    local locked = GetCVarBool and GetCVarBool("lockActionBars")
-    if not locked or IsModifiedClick("PICKUPACTION") then
-        b:SetChecked(false)
-        PickupPetAction(b.id)
-        PetUpdate(b)
-    end
+local function Swap(b, wanted)
+    if not wanted or InCombatLockdown() then return end
+    PickupPetAction(b.id)
+    b:SetChecked(false)
+    PetUpdate(b)
 end
 
-local function PetReceive(b)
-    if InCombatLockdown() then return end
-    if GetCursorInfo() == "petaction" then
-        b:SetChecked(false)
-        PickupPetAction(b.id)
-        PetUpdate(b)
-    end
+local function Loose()
+    return IsModifiedClick("PICKUPACTION") or not (GetCVarBool and GetCVarBool("lockActionBars"))
 end
 
 local function MakePetButton(bar, i)
@@ -118,11 +99,11 @@ local function MakePetButton(bar, i)
     C.Place(bg, nil, bar, ib)
     bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
     local b = CreateFrame("CheckButton", "GonkastUIPetButton" .. i, bar, "PetActionButtonTemplate")
-    b.id = i
-    b:SetID(i)
-    b:UnregisterAllEvents()
-    b:SetScript("OnEvent", nil)
     C.Place(b, nil, bar, ib)
+    b:SetScript("OnEvent", nil)
+    b:UnregisterAllEvents()
+    b:SetID(i)
+    b.id = i
     local nt = b:GetNormalTexture()
     if nt then nt:SetAlpha(0) end
     if b.SlotBackground then b.SlotBackground:SetAlpha(0) end
@@ -139,7 +120,7 @@ local function MakePetButton(bar, i)
         b.cooldown:ClearAllPoints()
         b.cooldown:SetAllPoints(b)
     end
-    if b.AutoCastOverlay then b.AutoCastOverlay.ShowAutoCastEnabled = ShowAutoCastEnabled end
+    if b.AutoCastOverlay then b.AutoCastOverlay.ShowAutoCastEnabled = Sparkle end
     local over = CreateFrame("Frame", nil, bar)
     C.Place(over, nil, bar, box)
     over:SetFrameLevel(b:GetFrameLevel() + 3)
@@ -157,8 +138,8 @@ local function MakePetButton(bar, i)
         C.StyleText(b.HotKey, C.TEXT.small)
         C.Paint(b.HotKey, "text")
     end
-    b:SetScript("OnDragStart", PetDrag)
-    b:SetScript("OnReceiveDrag", PetReceive)
+    b:SetScript("OnDragStart", function() Swap(b, Loose()) end)
+    b:SetScript("OnReceiveDrag", function() Swap(b, GetCursorInfo() == "petaction") end)
     return b
 end
 

@@ -16,7 +16,7 @@ local ASKS = { "Where do you want everything?", "Now the details", "That's it" }
 local BARS = {
     { "paged", "Paged", "One small bar of 8 buttons. Alt with the mouse wheel turns the page to your other spells." },
     { "dynamic", "Dynamic", "8 buttons. Hold Shift, Ctrl or mouse button 4 or 5 and they become another bar. The diamonds show which one is held." },
-    { "stacked", "Stacked", "3 bars of 12 buttons, always in view. Nothing to hold or turn." },
+    { "stacked", "Stacked", "The game's bars: 3 of 12 buttons, always in view. In Edit Mode you add more, turn them and move each one." },
 }
 local PAD_BAR = { "pad", "Controller", "The same 8 buttons as Paged, played with your controller. Each one shows the button that casts it." }
 local CASTS = {

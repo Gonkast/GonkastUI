@@ -3,7 +3,7 @@ local _, ns = ...
 local M = ns:NewModule("NamePlates")
 M.label = "Nameplates"
 M.standDowns = { "MyCustomFrames", "Plater", "Platynator", "EllesmereUINameplates", "Kui_Nameplates", "TidyPlates_ThreatPlates" }
-M.defaults = { profile = { friendlyNameOnly = true, npcNames = true, guild = false, plateDebuffs = true, plateControl = true, plateBuffs = true, aurasTargetOnly = false, threat = true, threatBar = true, spacing = "normal", size = 1, auraSize = 1, castBar = "bar" } }
+M.defaults = { profile = { friendlyNameOnly = true, npcNames = true, guild = false, plateDebuffs = true, plateControl = true, plateBuffs = true, aurasTargetOnly = false, threat = true, threatBar = true, foeClass = false, spacing = "normal", size = 1, auraSize = 1, castBar = "bar" } }
 
 local C = ns.Canvas
 local API = ns.API
@@ -267,12 +267,17 @@ local function UpdateHealth(f)
     if f.health.text then API.SetHealthText(f.health.text, f.unit, "percent") end
 end
 
+local classFoes = false
+M.ClassFoes = function() return classFoes end
+
 local function UpdateColor(f)
     if f.shade then C.SetFillColor(f.health.bar, f.shade[1], f.shade[2], f.shade[3]) return end
     local unit, c = f.unit, f.hostile
     if API.SafeBool(UnitIsPlayer, unit) then
         if not API.SafeBool(UnitCanAttack, "player", unit) then
             c = C.ClassFill(unit) or f.friendly
+        elseif classFoes then
+            c = C.ClassFill(unit) or f.hostile
         end
     else
         local okR, reaction = pcall(UnitReaction, unit, "player")
@@ -1262,6 +1267,14 @@ M.SetThreatBar = function(self, on)
     UpdateAllThreat()
 end
 
+M.SetClassFoes = function(self, on)
+    self.db.profile.foeClass = on and true or false
+    classFoes = self.db.profile.foeClass
+    for _, f in pairs(plates) do if f.unit and not f.nameOnly then UpdateColor(f) end end
+    local uf = ns:GetModule("UnitFrames", true)
+    if uf and uf.RefreshTargetColor then uf.RefreshTargetColor() end
+end
+
 M.OnEnable = function(self)
     C.OnRescale(function()
         for _, f in pairs(plates) do Rescale(f) end
@@ -1275,6 +1288,7 @@ M.OnEnable = function(self)
     spacing = SPACING[self.db.profile.spacing] or SPACING.normal
     threatOn = self.db.profile.threat ~= false
     shadeOn = self.db.profile.threatBar ~= false
+    classFoes = self.db.profile.foeClass == true
     local items = {}
     for _, n in ipairs({ "nameplate-health", "nameplate-name", "nameplate-faction", "nameplate-marker",
                          "nameplate-selected (outline)", "nameplate-aura-1", "nameplate-aura-3" }) do

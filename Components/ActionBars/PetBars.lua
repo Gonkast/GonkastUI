@@ -44,6 +44,53 @@ local function PetBox(i)
              w = PET_SIZE, h = PET_SIZE }
 end
 
+local STANCE_NUM = 10
+local FIVE = 5
+
+local function SmallBase(n, right)
+    local a, b, last = PetBox(1), PetBox(2), PetBox(C.Like() and n or math.min(FIVE, PET_NUM))
+    local s = { x = a.x, y = a.y, w = last.x + last.w - a.x, h = a.h, cw = a.w, ch = a.h, n = n, gap = b.x - a.x - a.w,
+        tall = false, ax = 0, ay = 1, on = true }
+    if not C.Like() then
+        s.per, s.ax, s.ay, s.flush = FIVE, 1, 0, right
+        s.h = 2 * a.h + s.gap
+    end
+    return s
+end
+
+local function Forms() return math.min(GetNumShapeshiftForms and GetNumShapeshiftForms() or 0, STANCE_NUM) end
+
+Kit.BaseOf = {
+    petbar = function() return SmallBase(PET_NUM) end,
+    stancebar = function()
+        local s = SmallBase(math.max(1, Forms()), true)
+        s.fixed = true
+        return s
+    end,
+}
+
+local function PlaceSmall(b, bar, box)
+    local ib = Kit.IconBox(box, PET_FRAME)
+    C.Place(b, nil, bar, ib)
+    C.Place(b.gkBack, nil, bar, ib)
+    C.Place(b.gkOver, nil, bar, box)
+end
+
+local function ShowSmall(b, on)
+    b:SetShown(on)
+    b.gkBack:SetShown(on)
+    b.gkOver:SetShown(on)
+end
+
+local function Drive(bar, show, on)
+    show = on and show or "hide"
+    if bar.gkShow == show then return end
+    bar.gkShow = show
+    RegisterStateDriver(bar, "visibility", show)
+end
+
+local function OwnGroup(g, name) return C.FreeBars() and C.Group(name, "BOTTOM") or g end
+
 local function Sparkle(ring, on)
     if petAutocast then petAutocast[on and "AddActiveShine" or "RemoveActiveShine"](petAutocast, ring) end
     for _, spark in ipairs(ring.sparkles or {}) do spark:SetShown(on) end
@@ -127,7 +174,7 @@ local function MakePetButton(bar, i)
     local ft = over:CreateTexture(nil, "ARTWORK")
     ft:SetAllPoints(over)
     C.ApplyTexture(ft, PET_FRAME)
-    b.gkOver = over
+    b.gkOver, b.gkBack = over, bg
     Kit.PressPop(b, bg, over, ft, PET_FRAME)
     if b.HotKey then
         b.HotKey:SetParent(over)
@@ -143,8 +190,22 @@ local function MakePetButton(bar, i)
     return b
 end
 
+local PET_SHOW = "[petbattle][vehicleui][overridebar][possessbar] hide; [@pet,dead] hide; [pet] show; hide"
+
+Kit.LayPet = function(self)
+    local bar, s = self.petBar, self.Shape("petbar")
+    if not (bar and s) or InCombatLockdown() then return end
+    C.Place(bar, nil, bar:GetParent(), s)
+    for i, b in pairs(self.petButtons) do
+        if i <= s.n then PlaceSmall(b, bar, Kit.CellBox(s, i)) end
+        ShowSmall(b, i <= s.n)
+    end
+    Drive(bar, self.revealed and "show" or PET_SHOW, s.on)
+end
+
 Kit.BuildPetBar = function(self, g)
     if not (_G.GetPetActionInfo and CreateFrame) then return end
+    g = OwnGroup(g, "PetBarGroup")
     if AutoCastOverlayManagerMixin and not petAutocast then
         petAutocast = CreateFrame("Frame")
         Mixin(petAutocast, AutoCastOverlayManagerMixin)
@@ -165,7 +226,8 @@ Kit.BuildPetBar = function(self, g)
         local ok, b = pcall(MakePetButton, bar, i)
         if ok and b then self.petButtons[i] = b end
     end
-    RegisterStateDriver(bar, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; [@pet,dead] hide; [pet] show; hide")
+    Drive(bar, PET_SHOW, true)
+    if C.FreeBars() then Kit.LayPet(self) end
     if ns.Blizzard then
         ns.Blizzard.Hide("PetActionBar", "silent")
         for i = 1, PET_NUM do ns.Blizzard.Hide("PetActionButton" .. i, "alpha") end
@@ -186,7 +248,6 @@ Kit.BuildPetBar = function(self, g)
     PetUpdateAll(self)
 end
 
-local STANCE_NUM = 10
 local PET_CLASS = { HUNTER = true, WARLOCK = true, DEATHKNIGHT = true, MAGE = true }
 
 local function StanceBox(i, n)
@@ -289,13 +350,19 @@ local function MakeStanceButton(bar, i)
     return b
 end
 
+local STANCE_SHOW = "[petbattle][vehicleui][overridebar][possessbar] hide; [@pet,dead] show; [pet] hide; show"
+
 local function StanceLayout(self)
     if InCombatLockdown() then self.pendingStances = true return end
     self.pendingStances = false
-    local n = math.min(GetNumShapeshiftForms() or 0, #self.stanceButtons)
+    local n = math.min(Forms(), #self.stanceButtons)
     self.stanceCount = n
     local bar = self.stanceBar
-    if n > 0 then
+    local s = C.FreeBars() and self.Shape("stancebar")
+    if s then
+        C.Place(bar, nil, bar:GetParent(), s)
+        Drive(bar, self.revealed and n > 0 and "show" or STANCE_SHOW, s.on)
+    elseif n > 0 then
         local a, z = StanceBox(1, n), StanceBox(n, n)
         local x0, x1 = a.x, z.x + z.w
         if n > 5 and Kit.comb then x1 = StanceBox(5, n).x + a.w; x0 = a.x
@@ -305,24 +372,23 @@ local function StanceLayout(self)
     for i, b in ipairs(self.stanceButtons) do
         local shown = i <= n
         if shown then
-            local box = StanceBox(i, n)
-            local ib = Kit.IconBox(box, PET_FRAME)
-            C.Place(b, nil, bar, ib)
-            C.Place(b.gkBack, nil, bar, ib)
-            C.Place(b.gkOver, nil, bar, box)
+            PlaceSmall(b, bar, s and Kit.CellBox(s, i) or StanceBox(i, n))
             local _, _, _, spell = GetShapeshiftFormInfo(i)
             b:SetAttribute("spell", spell)
         end
-        b:SetShown(shown)
-        b.gkBack:SetShown(shown)
-        b.gkOver:SetShown(shown)
+        ShowSmall(b, shown)
     end
     StanceUpdateAll(self)
+end
+
+Kit.LayStances = function(self)
+    if self.stanceBar then StanceLayout(self) end
 end
 
 Kit.BuildStanceBar = function(self, g)
     local _, class = UnitClass("player")
     if PET_CLASS[class] or not (_G.GetNumShapeshiftForms and _G.GetShapeshiftFormInfo) then return end
+    g = OwnGroup(g, "StanceBarGroup")
     local bar = CreateFrame("Frame", "GonkastUIStanceBar", g, "SecureHandlerStateTemplate")
     C.Place(bar, nil, g, StanceBox(1, 1))
     self.stanceBar, self.stanceButtons = bar, {}
@@ -331,7 +397,7 @@ Kit.BuildStanceBar = function(self, g)
         if not ok then break end
         self.stanceButtons[i] = b
     end
-    RegisterStateDriver(bar, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; [@pet,dead] show; [pet] hide; show")
+    Drive(bar, STANCE_SHOW, true)
     if ns.Blizzard then
         ns.Blizzard.Hide("StanceBar", "silent")
         for i = 1, STANCE_NUM do ns.Blizzard.Hide("StanceButton" .. i, "alpha") end

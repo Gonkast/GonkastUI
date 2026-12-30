@@ -464,6 +464,14 @@ C.PIECES = {
     focus = { groups = { "FocusGroup" }, with = { classic = "target", split = "player", corners = "player" } },
     tot = { groups = { "TotGroup" }, with = "target" },
     bars = { groups = { "ActionBarGroup" } },
+    bar2 = { groups = { "Bar2Group" } },
+    bar3 = { groups = { "Bar3Group" } },
+    bar5 = { groups = { "Bar5Group" } },
+    bar6 = { groups = { "Bar6Group" } },
+    bar7 = { groups = { "Bar7Group" } },
+    bar8 = { groups = { "Bar8Group" } },
+    petbar = { groups = { "PetBarGroup" } },
+    stancebar = { groups = { "StanceBarGroup" } },
     pet = { groups = { "PetGroup" }, with = { classic = "bars", split = "bars", corners = "bars", plates = "bars", modern = "player", legacy = "player" } },
     extra = { groups = { "ExtraAbilityGroup" } },
     dismount = { groups = { "DismountGroup" } },
@@ -514,19 +522,35 @@ local function Saved(kind, create)
     return p[kind] and p[kind][liveLayout]
 end
 local function Moves(create) return Saved("moves", create) end
+local liveFree
+C.FreeBars = function()
+    if liveFree == nil and ns.db then liveFree = C.BarMode() == "stacked" end
+    return liveFree or false
+end
+local function KeyOf(key) return key == "bars" and C.FreeBars() and "rows" or key end
+C.Inherit = function(mark, from, keys)
+    local p = ns.db and ns.db.profile
+    if not p then return end
+    liveLayout = liveLayout or C.Layout()
+    p.inherited = p.inherited or {}
+    local done = p.inherited[liveLayout] or {}
+    p.inherited[liveLayout] = done
+    if done[mark] then return end
+    done[mark] = true
+    for _, kind in ipairs({ "moves", "sizes" }) do
+        local all = Saved(kind)
+        local old = all and all[from]
+        for _, key in ipairs(old and keys or {}) do all[key] = all[key] or { unpack(old) } end
+    end
+end
 C.PieceParent = function(key)
     local w = C.PIECES[key] and C.PIECES[key].with
     if type(w) == "table" then return w[liveLayout or C.Layout()] end
     return w
 end
-local FIXED = { player = true, target = true, reserve = true, tot = true }
-local FREE = { corners = true, modern = true, legacy = true }
-C.Fixed = function(key) return FIXED[key] and not FREE[liveLayout or C.Layout()] or false end
-C.FreeLayout = function(name) return FREE[name or C.Layout()] or false end
 C.Move = function(key)
-    if C.Fixed(key) then return 0, 0 end
     local m = Moves()
-    m = m and m[key]
+    m = m and m[KeyOf(key)]
     return m and tonumber(m[1]) or 0, m and tonumber(m[2]) or 0
 end
 C.TotalMove = function(key)
@@ -541,7 +565,7 @@ local MIN_SIZE, MAX_SIZE = 0.5, 2
 local LOCAL = "LOCAL"
 local function Size(key)
     local t = Saved("sizes")
-    t = t and t[key]
+    t = t and t[KeyOf(key)]
     local k = t and tonumber(t[1])
     if not k or k == 1 then return 1 end
     return math.min(MAX_SIZE, math.max(MIN_SIZE, k)), t[2], tonumber(t[3]) or 0, tonumber(t[4]) or 0
@@ -589,6 +613,8 @@ local function Change(key)
     end
     return k, tx, ty
 end
+
+C.Placed = function(key) return Change(key) end
 
 local function Bare(g)
     local b = g.base
@@ -648,28 +674,29 @@ end
 C.MovesAfterCombat = function() if movesPending then C.ApplyMoves() end end
 C.OnRescale(C.ApplyMoves)
 C.SetMove = function(key, x, y)
-    local m = not C.Fixed(key) and Moves(true)
+    local m = Moves(true)
     if not m then return end
-    m[key] = (x ~= 0 or y ~= 0) and { x, y } or nil
+    m[KeyOf(key)] = (x ~= 0 or y ~= 0) and { x, y } or nil
     C.ApplyMoves()
 end
 C.SetPieceSize = function(key, k, cx, cy)
     local all, g = Saved("sizes", true), C.PieceGroup(key)
     if not (all and g) then return end
     k = math.floor(math.min(MAX_SIZE, math.max(MIN_SIZE, k)) * 100 + 0.5) / 100
-    local t = all[key]
+    local at = KeyOf(key)
+    local t = all[at]
     if k == 1 then
-        all[key] = nil
+        all[at] = nil
     elseif t then
         t[1] = k
     elseif g.place then
         local s = g:GetScale()
-        all[key] = { k, LOCAL, cx / s - (g:GetLeft() - C.Root():GetLeft() / s), cy / s - (C.Root():GetTop() / s - g:GetTop()) }
+        all[at] = { k, LOCAL, cx / s - (g:GetLeft() - C.Root():GetLeft() / s), cy / s - (C.Root():GetTop() / s - g:GetTop()) }
     else
         local now, tx, ty = Change(key)
-        local at = g.base and g.base.relPoint or select(3, g:GetPoint(1))
-        local ax, ay = Spot(at)
-        all[key] = { k, at, (cx - tx) / now - ax, (cy - ty) / now - ay }
+        local pivot = g.base and g.base.relPoint or select(3, g:GetPoint(1))
+        local ax, ay = Spot(pivot)
+        all[at] = { k, pivot, (cx - tx) / now - ax, (cy - ty) / now - ay }
     end
     C.ApplyMoves()
 end
@@ -683,7 +710,10 @@ end
 C.PieceSizes = function(new)
     local all, out = Saved("sizes", new ~= nil), {}
     if new then
-        for key in pairs(C.PIECES) do all[key] = new[key] and { unpack(new[key]) } or nil end
+        for key in pairs(C.PIECES) do
+            key = KeyOf(key)
+            all[key] = new[key] and { unpack(new[key]) } or nil
+        end
         C.ApplyMoves()
     end
     for key, t in pairs(all or {}) do out[key] = { unpack(t) } end

@@ -205,6 +205,14 @@ local function SortDirection()
     return AuraContainerSortDirection and AuraContainerSortDirection.Normal
 end
 
+local function ValidFilter(filter)
+    local check = AuraUtil and AuraUtil.IsValidFilterString
+    if type(check) ~= "function" then return false end
+    local ok, valid = pcall(check, filter)
+    return ok and valid == true
+end
+
+local OUT = 4000
 local function CreateContainer(parent, unit, row, groups, growX, perLine, opts)
     local c = CreateFrame("AuraContainer", nil, parent,
         DUL() and "CustomAuraContainerTemplate, DisableUntrustedLayoutScriptsTemplate" or "CustomAuraContainerTemplate")
@@ -212,8 +220,8 @@ local function CreateContainer(parent, unit, row, groups, growX, perLine, opts)
     local layout = {
         elementWidth = row.w, elementHeight = row.h,
         elementSpacing = row.spacing,
-        lineSpacing = (row.timeGap and (row.timeGap + row.timeFont * 1.2 + 4)) or row.spacing,
-        groupSpacing = row.spacing, groupLineSpacing = row.spacing,
+        lineSpacing = opts.oneLine and OUT or (row.timeGap and (row.timeGap + row.timeFont * 1.2 + 4)) or row.spacing,
+        groupSpacing = opts.oneLine and 0 or row.spacing, groupLineSpacing = opts.oneLine and OUT or row.spacing,
     }
     for i, g in ipairs(groups) do
         local lay = {}
@@ -241,13 +249,13 @@ local function CreateContainer(parent, unit, row, groups, growX, perLine, opts)
     Try(c.SetFlowLayoutMaximumLineSize, c, perLine * row.w + (perLine - 1) * row.spacing)
     for _, g in ipairs(groups) do Try(c.SetAuraGroupMaxFrameCount, c, g.key, g.max) end
     c.anchor = anchor
-    c.harmful, c.mixed = groups[1].harmful, #groups > 1
+    c.harmful, c.mixed = groups[1].harmful, groups[1].harmful ~= groups[#groups].harmful
     return c
 end
 
-local function PlaceAt(c, group, row, centered)
+local function PlaceAt(c, group, row, centered, twin)
     M.spots = M.spots or {}
-    M.spots[#M.spots + 1] = { container = c, group = group, row = row, centered = centered }
+    if not twin then M.spots[#M.spots + 1] = { container = c, group = group, row = row, centered = centered } end
     c:ClearAllPoints()
     if centered then
         c:SetPoint("TOP", group, "TOPLEFT", (row.left + row.right) / 2, -row.top)
@@ -378,6 +386,22 @@ local function PerLine(row, least)
     return math.max(least, math.floor((room + row.spacing) / (row.w + row.spacing)))
 end
 M.PerLine = PerLine
+
+local CURE, REST = "HARMFUL|RAID", "HARMFUL|!RAID"
+local function PartyHarm(i, n)
+    local key = "GonkastParty" .. i
+    if not (ValidFilter(CURE) and ValidFilter(REST)) then
+        return { { key = key .. "Harm", filter = "HARMFUL", harmful = true, max = n } }
+    end
+    local cure = { key = key .. "Cure", filter = CURE, harmful = true, max = n }
+    return { cure, { key = key .. "Harm", filter = REST, harmful = true, max = n } }, cure
+end
+
+local function ShowCure(m, on)
+    if not m.cure or m.cureOn == on then return end
+    m.cureOn = on
+    m.cure:SetAlpha(on and 1 or 0)
+end
 
 local function Build(self)
     if self.built then return true end
@@ -561,7 +585,8 @@ local function Build(self)
             end
             if pd or pb then
                 local holder = Holder(g, true)
-                RegisterStateDriver(holder, "visibility", "[group:raid] hide; [@" .. unit .. ",exists] show; hide")
+                local when = "[group:raid] hide; [@" .. unit .. ",exists] show; hide"
+                RegisterStateDriver(holder, "visibility", when)
                 holder:SetAlpha(0)
                 local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
                 for _, r in ipairs({ pd, pb }) do
@@ -576,24 +601,34 @@ local function Build(self)
                 local m = { holder = holder, unit = unit, hot = hot, alpha = 0,
                             button = "GonkastUIPartyFrame" .. i, containers = {} }
                 self.partyFade[#self.partyFade + 1] = m
-                local opts = { tooltip = mirror and "ANCHOR_LEFT" or "ANCHOR_RIGHT", clock = true }
-                if pd then
-                    local c = CreateContainer(holder, unit, pd, { {
-                        key = "GonkastParty" .. i .. "Harm", filter = "HARMFUL", harmful = true, max = pd.n,
-                    } }, grow, pd.n, opts)
-                    PlaceAt(c, g, pd)
+                local opts = { tooltip = mirror and "ANCHOR_LEFT" or "ANCHOR_RIGHT", clock = true, oneLine = true }
+                local function Keep(c)
                     self.containers[#self.containers + 1] = c
                     self.partyContainers[#self.partyContainers + 1] = c
-                    table.insert(self.partyFade[#self.partyFade].containers, c)
+                    m.containers[#m.containers + 1] = c
+                end
+                if pd then
+                    local groups, cure = PartyHarm(i, pd.n)
+                    local c = CreateContainer(holder, unit, pd, groups, grow, pd.n, opts)
+                    PlaceAt(c, g, pd)
+                    Keep(c)
+                    if cure then
+                        m.cure = Holder(g, true)
+                        m.cure:SetFrameLevel(math.max(1, holder:GetFrameLevel() - 1))
+                        RegisterStateDriver(m.cure, "visibility", when)
+                        local own = CreateContainer(m.cure, unit, pd, { cure }, grow, pd.n, opts)
+                        PlaceAt(own, g, pd, nil, true)
+                        Keep(own)
+                        ShowCure(m, true)
+                        m.cure:HookScript("OnShow", function() M.RefreshPartyMember(m) end)
+                    end
                 end
                 if pb then
                     local c = CreateContainer(holder, unit, pb, { {
                         key = "GonkastParty" .. i .. "Help", filter = "HELPFUL|PLAYER", max = pb.n,
                     } }, grow, pb.n, opts)
                     PlaceAt(c, g, pb)
-                    self.containers[#self.containers + 1] = c
-                    self.partyContainers[#self.partyContainers + 1] = c
-                    table.insert(self.partyFade[#self.partyFade].containers, c)
+                    Keep(c)
                 end
                 holder:HookScript("OnShow", function() M.RefreshPartyMember(m) end)
             end
@@ -608,7 +643,10 @@ local function Build(self)
             wait = wait + el
             if wait < 0.05 and not moving then return end
             el, wait = moving and wait or math.min(wait, 1 / 30), 0
-            if self.testing then return end
+            if self.testing then
+                for _, m in ipairs(self.partyFade) do ShowCure(m, false) end
+                return
+            end
             moving = false
             local mode = self.db.profile.partyShow
             local stay = mode == "always" or mode == "combat" and UnitAffectingCombat("player")
@@ -624,6 +662,7 @@ local function Build(self)
                     m.holder:SetAlpha(m.alpha)
                     moving = moving or m.alpha ~= t
                 end
+                ShowCure(m, m.alpha < 1)
             end
         end)
         local function Grouped()
@@ -634,6 +673,7 @@ local function Build(self)
             for _, m in ipairs(self.partyFade) do
                 m.alpha = 0
                 m.holder:SetAlpha(0)
+                ShowCure(m, true)
             end
         end
         f:RegisterEvent("GROUP_ROSTER_UPDATE")
@@ -676,13 +716,6 @@ local AWAY_HARM = { UpTo(PLATE_CONTROL[1], 1), UpTo(PLATE_OWN[1], 3), UpTo(OTHER
 local AWAY_HELP = { UpTo(PLATE_HELP[1], 2), UpTo(PLATE_HELP[2], 1), UpTo(PLAIN, 3) }
 local PLATE_PER_LINE, PLATE_GAP = 5, 4
 local HELP_SIZE, CONTROL_SIZE = 20, 30
-
-local function ValidFilter(filter)
-    local check = AuraUtil and AuraUtil.IsValidFilterString
-    if type(check) ~= "function" then return false end
-    local ok, valid = pcall(check, filter)
-    return ok and valid == true
-end
 
 local function PlateGroups(list)
     local out = {}
@@ -807,7 +840,7 @@ M.CreateStrips = function(f, list, textK)
         if #groups > 0 then
             local right = s.side == "RIGHT"
             local c = CreateContainer(holder, nil, row, groups, right and "Left" or "Right", s.per,
-                { plate = true, up = not s.down, low = s.low, textK = textK and textK * (s.low and LOW or 1), tips = true, tooltip = s.tooltip or "ANCHOR_TOP" })
+                { plate = true, up = not s.down, low = s.low and true, textK = s.low and (textK or 1) * (tonumber(s.low) or LOW) or textK, tips = true, tooltip = s.tooltip or "ANCHOR_TOP" })
             c:ClearAllPoints()
             if s.x then
                 spots[c] = { s.x - f.canvasX, -(s.y - f.canvasY) }
@@ -836,8 +869,8 @@ M.CreateStrips = function(f, list, textK)
 end
 
 local RAID_HARM = {
-    { key = "GonkastRaidDispel", filter = "HARMFUL|RAID_PLAYER_DISPELLABLE", harmful = true, max = 1 },
-    { key = "GonkastRaidBoss", filter = "HARMFUL", without = "|!RAID_PLAYER_DISPELLABLE", harmful = true, max = 1,
+    { key = "GonkastRaidDispel", filter = "HARMFUL|RAID", harmful = true, max = 1 },
+    { key = "GonkastRaidBoss", filter = "HARMFUL", without = "|!RAID", harmful = true, max = 1,
       candidateFilters = { isBossAura = true } },
 }
 M.CreateRaid = function(f)

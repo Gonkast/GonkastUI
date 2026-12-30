@@ -19,6 +19,7 @@ local CONTEXT = {
     GonkastUIActionBarGroup = "bars", GonkastUIPlayerGroup = "player", GonkastUIPlayerAurasGroup = "player",
     GonkastUIAurasGroup = "buffs", GonkastUIPetGroup = "pet", GonkastUITrackerGroup = "tracker",
     GonkastUISideBarGroup = "bars", GonkastUIXPBarGroup = "bars",
+    GonkastUIPetBarGroup = "bars", GonkastUIStanceBarGroup = "bars",
 }
 local HOVER = {
     GonkastUIActionBar = "bars", GonkastUIActionBar2 = "bars", GonkastUIPetBar = "bars", GonkastUIStanceBar = "bars", GonkastUIPlayerFrame = "player",
@@ -39,6 +40,7 @@ local UNITS = {
 }
 local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true, GonkastUIStanceBar = true, GonkastUISideBar = true, GonkastUIXPBar = true }
 local TICK = 0.1
+local FREE = { 2, 3, 5, 6, 7, 8 }
 
 local MAP = { GonkastUIMinimapGroup = "minimap", GonkastUIMicroMenuGroup = "micro", GonkastUIXPWheelGroup = "minimap",
     GonkastUIHousingGroup = "minimap", GonkastUIMenuRowGroup = "micro" }
@@ -47,6 +49,11 @@ local HOUSE = {
     GonkastUIPetGroup = true, GonkastUITrackerGroup = true, GonkastUIFocusGroup = true, GonkastUIPartyGroup = true,
     GonkastUIPartyAurasGroup = true, GonkastUIRaidGroup = true, GonkastUISideBarGroup = true, GonkastUIXPBarGroup = true,
 }
+for _, i in ipairs(FREE) do
+    CONTEXT["GonkastUIBar" .. i .. "Group"], HOUSE["GonkastUIBar" .. i .. "Group"] = "bars", true
+    HOVER["GonkastUIActionBar" .. i], BARS["GonkastUIActionBar" .. i] = "bars", true
+end
+HOUSE.GonkastUIPetBarGroup, HOUSE.GonkastUIStanceBarGroup = true, true
 local HOUSE_HOVER = { bars = true, player = true, pet = true, buffs = true, tracker = true }
 local HOUSE_HOLD = 0.5
 local MAP_REACH = 20

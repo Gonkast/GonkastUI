@@ -24,6 +24,7 @@ local PANELS = {
 local PIECES = {
     "GonkastUITrackerHot", "GonkastUIAurasHot", "GonkGlassFrame", "GonkastUIMinimapHot", "GonkastUIPlayerFrame", "GonkastUIPetFrame",
     "GonkastUIToTFrame", "GonkastUIFocusFrame", "GonkastUIActionBar", "GonkastUIActionBar2", "GonkastUIBossBar", "GonkastUILootRow",
+    "GonkastUIActionBar3", "GonkastUISideBar", "GonkastUIActionBar5", "GonkastUIActionBar6", "GonkastUIActionBar7", "GonkastUIActionBar8",
 }
 local ROWS = { { "GonkastUIPartyFrame", 4 }, { "GonkastUIBossFrame", 5 }, { "GonkastUIArenaFrame", 5 }, { "GonkastUIRaidGroup", 8 } }
 local IN, OUT, LENGTH, PACE = 0.35, 0.6, 30, 45

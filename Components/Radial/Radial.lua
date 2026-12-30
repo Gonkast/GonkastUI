@@ -386,7 +386,7 @@ M.Build = function(self)
     end
 end
 
-local BARS = { "GonkastUIActionBar", "GonkastUIActionBar2", "GonkastUIPetBar", "GonkastUIStanceBar" }
+local BARS = { "GonkastUIActionBar", "GonkastUIActionBar2", "GonkastUIActionBar3", "GonkastUIPetBar", "GonkastUIStanceBar" }
 
 local function ArcY(f)
     local y, scale, top = ARC_LOWEST, f:GetEffectiveScale(), f:GetTop()

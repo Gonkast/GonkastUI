@@ -162,8 +162,8 @@ M.BuildSkin = function(self, page, col)
 end
 
 local LAYOUTS = {
-    { "modern", "Blizzard Modern", "Where the game puts it today", "Everything where the game puts it today, with our art." },
-    { "legacy", "Blizzard Classic", "Like the old days", "Your frame and your target's at the top left, as it always was." },
+    { "modern", "Blizzard Modern", "Where the game puts it today", "Everything where the game puts it today, with our art.", true },
+    { "legacy", "Blizzard Classic", "Like the old days", "Your frame and your target's at the top left, as it always was.", true },
     { "corners", "Corners", "You below left, target above right", "You at the bottom left, your target at the top right. The center stays clear." },
     { "classic", "Classic", "You below, your target above", "You at the bottom, your target at the top. The first GonkastUI design." },
     { "split", "Split", "Both together, below", "One frame for both: you on the left half, your target on the right." },
@@ -265,13 +265,13 @@ local function LayoutRows(page, x, y, pitch, enter, click)
     local rows = {}
     for i, it in ipairs(LAYOUTS) do
         local row = ThumbRow(page, x, y + (i - 1) * pitch, 108, it[2], it[3])
-        row.v, row.desc, row.pic = it[1], it[4] .. (C.FreeLayout(it[1]) and " Everything can be moved in Edit Mode." or " Your frame and your target's stay in place; the rest can be moved."), "layout:" .. it[1]
+        row.v, row.desc, row.pic = it[1], it[4] .. (it[5] and " Made to be arranged your way in Edit Mode." or " Edit Mode moves everything, but that takes you out of this design."), "layout:" .. it[1]
         local thumb = CreateFrame("Frame", nil, row)
         thumb:SetSize(108, THUMB_H)
         thumb:SetPoint("LEFT", row, "LEFT", 0, 0)
         Rim(thumb, 12, 3)
         row.thumb, row.gold = thumb, Gold(thumb)
-        if C.FreeLayout(it[1]) then Arrows(row, 18):SetPoint("TOPRIGHT", row, "TOPRIGHT", -2, -14) end
+        if it[5] then Arrows(row, 18):SetPoint("TOPRIGHT", row, "TOPRIGHT", -2, -14) end
         row:SetScript("OnEnter", function() enter(row) end)
         row:SetScript("OnClick", function() click(row); Kit.Click() end)
         rows[i] = row

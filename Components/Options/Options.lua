@@ -897,6 +897,8 @@ local function BuildPlates(self, page, col)
             if v == "off" then return end
             if np:IsEnabled() then np:SetThreatBar(v == "bar") else p.threatBar = v == "bar" end
         end, nil, "In a group. Red: it's on you"))
+    col.Add(Toggle(self, page, "Class colors on enemy players", function() return p.foeClass == true end,
+        function(v) if np:IsEnabled() then np:SetClassFoes(v) else p.foeClass = v end end, nil, "Off: red, like every enemy"))
     if np.Recommended then
         local row = col.Add(Toggle(self, page, "Suggested game settings", function() return np.Recommended() end,
             function(v) np.SetRecommended(nil, v) end, nil, "The game's own nameplate options, as we suggest them"))
@@ -957,7 +959,7 @@ local function BuildBars(self, page, col)
     if blocker then col.y = col.y + 10 end
     local list = {
         { "paged", "Paged", "8 buttons; Alt + wheel turns the page" },
-        { "stacked", "Stacked", "3 bars of 12 buttons" },
+        { "stacked", "Stacked", "The game's bars, each one your way" },
         { "dynamic", "Dynamic", "8 buttons; hold a key to show another bar" },
         { "pad", "Controller", "Like Paged, played with your controller" },
     }
@@ -967,10 +969,26 @@ local function BuildBars(self, page, col)
     page.cards = Pick(self, page, col, list, function() return C.BarMode() end, C.SetBar, true, "action bar style buttons")
     if ab then
         local b = Live(ab.db)
-        if like then
-            col.Add(Toggle(self, page, "Side bar", function() return b.sideBar ~= false end,
-                function(v) b.sideBar = v end, true, "12 more buttons on the right edge: the game's right bar"))
-        else
+        local rows = ab:IsEnabled() and ab.rows and ab:Bars() or {}
+        local function Switched(key, v)
+            if not ab:SetShape(key, "on", v) and InCombatLockdown() then ns:Print("Action bars can't be changed in combat.") end
+        end
+        if #rows > 0 and C.FreeBars() then
+            Head(page, col, "Bars on screen")
+            local halves = Halves(page, col)
+            for _, bar in ipairs(rows) do
+                if not bar.locked then
+                    halves.Add(Check(self, page, tonumber(bar.name) and "Action bar " .. bar.name or bar.key == "petbar" and "Pet bar" or "Stance bar",
+                        function() return ab.Shape(bar.key).on end, function(v) Switched(bar.key, v) end))
+                end
+            end
+            Note(page, col, "Move things around: each bar has its own place, buttons, rows, direction and size.")
+            col.y = col.y + 12
+        elseif like then
+            col.Add(Toggle(self, page, "Side bar", function() return ab.Shape("sidebar").on end,
+                function(v) Switched("sidebar", v) end, nil, "12 more buttons on the right edge: the game's right bar"))
+        end
+        if not like then
             Needs(col.Add(Toggle(self, page, "Honeycomb", function() return b.comb ~= false end,
                 function(v) b.comb = v end, true, "Only in the Nameplates layout, without Stacked")),
                 function() return C.Layout() == "plates" and C.BarMode() ~= "stacked" end)
@@ -1046,7 +1064,7 @@ local CONTROLS = {
     end },
     { "bars", "Change bar", function(w)
         if w.bar == "stacked" then
-            return "Not needed", "The three bars are always visible.", "Paged and Dynamic use one small bar that changes."
+            return "Not needed", "Your bars are always visible.", "In Edit Mode you add bars, turn them and move each one."
         elseif w.bar == "pad" then
             if not _G.ConsolePort then
                 return "D-pad", "Left and right turn the page; up goes back to the first.", "Hold LT with X, Y or B for buttons 6, 7 and 8."
@@ -1072,9 +1090,9 @@ local CONTROLS = {
         return Bound("GONKASTUI_PEEK") or "No key yet", "Explorer Mode hides the interface. Hold this key to see it.",
             "Set it in the game's Options > Keybindings > AddOns."
     end },
-    { "edit", "Edit Mode", function(w)
+    { "edit", "Edit Mode", function()
         return "/gui edit", "Drag each piece where you want it, resize it with the mouse wheel. Right-click puts it back.",
-            C.FreeLayout(w.layout) and "/gui edit reset puts them all back." or "Your frame and your target's stay in place. /gui edit reset puts all back."
+            "Moving pieces takes you out of the layout's design. /gui edit reset puts them all back."
     end },
     { "all", "Options", function()
         return Bound("GONKASTUI_OPTIONS") or "/gui", "Opens and closes this window.", "/gui welcome opens the welcome again."

@@ -144,8 +144,7 @@ end
 
 local function Build(self, g, make)
     local bar = CreateFrame("Frame", "GonkastUIPadBar", g, "SecureHandlerStateTemplate")
-    bar:SetAllPoints(self.bar)
-    bar.canvasX, bar.canvasY = self.bar.canvasX, self.bar.canvasY
+    C.Place(bar, nil, g, { x = self.bar.canvasX, y = self.bar.canvasY, w = self.bar:GetWidth(), h = self.bar:GetHeight() })
     bar:SetFrameLevel(self.bar:GetFrameLevel() + 14)
     bar:EnableMouse(false)
     bar:SetAlpha(0)
@@ -423,7 +422,11 @@ local function Blend(self, el)
     elseif to < now then now = math.max(0, now - el / FADE) end
     self.padShare = now
     self.padBar:SetAlpha(now * veil)
-    for _, b in ipairs({ self.bar, self.bar2 }) do b:SetAlpha((1 - now) * veil) end
+    self.bar:SetAlpha((1 - now) * veil)
+    for i = 2, 3 do
+        local row = self.rows and self.rows[i]
+        if row then row.bar:SetAlpha((1 - now) * veil) end
+    end
 end
 
 Kit.PadBar = function(self, g, make)

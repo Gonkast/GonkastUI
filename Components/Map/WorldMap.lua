@@ -18,12 +18,15 @@ local DARK = { 0.075, 0.05, 0.04 }
 local TOP = INSET + STRIP
 local MID = INSET + STRIP / 2 - 1
 local EVERY = 0.1
+local PAINTED_BAR, PAINTED_COG = 30, 24
+local PAD_PATH, PAD_END = 32, 112
 
 local map, raw
 local ours, waiting, stale
 local titan
 local front
 local PlaceTitle
+local pad, spoiled = false, false
 
 local function Mark(name) return "Interface\\AddOns\\" .. Addon .. "\\Media\\FX\\map_" .. name .. ".tga" end
 
@@ -88,6 +91,11 @@ local function Glyph(b, name)
     end
 end
 
+local function Native()
+    local u = _G.InputUtil
+    return u and u.IsGamepadUIEnabled and u.IsGamepadUIEnabled() or false
+end
+
 local function Locked()
     return InCombatLockdown() and (map:IsProtected() or map.ScrollContainer:IsProtected())
 end
@@ -140,6 +148,37 @@ local function StoryRoom()
     return panel:IsShown() and panel:GetWidth() + ASIDE or tab:IsShown() and tab:GetWidth() + 2 or 0
 end
 
+local function Painted()
+    local canvas = _G.SmoothMapCanvas
+    if not canvas then return false end
+    if not M.painted then
+        M.painted = canvas
+        for _, h in ipairs({ map.BorderFrame:GetChildren() }) do
+            if h.how == "move" then
+                h:ClearAllPoints()
+                h:SetPoint("TOPLEFT", M.strip)
+                h:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", -INSET - (titan and 84 or 58), -TOP)
+            elseif h.how and h.light then
+                h:EnableMouse(false)
+                h:SetAlpha(0)
+            end
+        end
+        local cog = type(canvas.bar) == "table" and canvas.bar.cog
+        if cog then
+            local own
+            local function Near()
+                if own then return end
+                own = true
+                cog:SetPoint("RIGHT", -PAINTED_COG, 0)
+                own = false
+            end
+            hooksecurefunc(cog, "SetPoint", Near)
+            Near()
+        end
+    end
+    return canvas:IsShown()
+end
+
 local function PlaceLog()
     local log = map.QuestLog
     if not (log and M.drawer) or (InCombatLockdown() and log:IsProtected()) then return end
@@ -148,12 +187,13 @@ local function PlaceLog()
     local wide = UIParent:GetRight() * UIParent:GetEffectiveScale() / map:GetEffectiveScale()
     local need, story = log:GetWidth() + ASIDE + 8, StoryRoom()
     local side = map:IsMaximized() and "in" or wide - right >= need + story and "right" or left >= need and "left" or "in"
-    if side == M.side then return end
-    M.side = side
+    local foot = side == "in" and Painted() and PAINTED_BAR or 0
+    if side == M.side and foot == M.foot then return end
+    M.side, M.foot = side, foot
     log:ClearAllPoints()
     if side == "in" then
         log:SetPoint("TOPRIGHT", map, "TOPRIGHT", -INSET - 6, -TOP - 10)
-        log:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", -INSET - 6, INSET + 6)
+        log:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", -INSET - 6, INSET + 6 + foot)
     elseif side == "right" then
         log:SetPoint("TOPLEFT", map, "TOPRIGHT", ASIDE, -10)
         log:SetPoint("BOTTOMLEFT", map, "BOTTOMRIGHT", ASIDE, 10)
@@ -188,12 +228,16 @@ local function Again()
     local w2, h2 = map:GetSize()
     if math.abs(w - w2) < 0.5 and math.abs(h - h2) < 0.5 and not stale then return end
     stale = not map:IsShown()
-    if not stale then securecallfunction(map.OnFrameSizeChanged, map) end
+    if stale or pad then return end
+    spoiled = true
+    securecallfunction(map.OnFrameSizeChanged, map)
 end
 
 PlaceTitle = function()
     local title, nav, options = M.title, map.NavBar, map.WorldMapTrackingOptionsButton
     if not title then return end
+    title:SetShown(not pad)
+    if pad then return end
     local list = nav.navList or {}
     local last, before = list[#list], list[#list - 1]
     title:SetWidth(0)
@@ -225,14 +269,15 @@ local function Place()
     border.CloseButton:ClearAllPoints()
     border.CloseButton:SetPoint("RIGHT", map, "TOPRIGHT", -INSET - 6, -MID)
     nav:ClearAllPoints()
-    nav:SetPoint("TOPLEFT", map, "TOPLEFT", INSET + 4, -MID + 16)
-    nav:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", (titan and -270 or -206) - SLACK, -MID - 16)
+    nav:SetPoint("TOPLEFT", map, "TOPLEFT", INSET + (pad and PAD_PATH or 4), -MID + 16)
+    nav:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", pad and -PAD_END or (titan and -270 or -206) - SLACK, -MID - 16)
     local options = map.WorldMapTrackingOptionsButton
     if options then
         options:ClearAllPoints()
-        options:SetPoint("RIGHT", map, "TOPRIGHT", -INSET - (titan and 84 or 58), -MID)
+        options:SetPoint("RIGHT", map, "TOPRIGHT", -INSET - (pad and 8 or titan and 84 or 58), -MID)
         options:SetFrameLevel(front)
     end
+    Fade(map.GamepadMapDropShadow, map.GamepadMapTrimTexture)
     PlaceTitle()
 end
 
@@ -345,7 +390,7 @@ local function NavButton(b)
     local arrow = b.MenuArrowButton
     if arrow then own.arrow = { arrow:GetPoint(1) } end
     b:HookScript("OnEnter", function() C.Paint(b.text, "title") end)
-    b:HookScript("OnLeave", function() C.Paint(b.text, "text") end)
+    b:HookScript("OnLeave", function() C.Paint(b.text, own.role or "text") end)
     return own
 end
 
@@ -354,10 +399,12 @@ local function PaintNav(bar)
     local list = bar.navList or {}
     for i, b in ipairs(list) do
         local own, last = NavButton(b), i == #list
-        own.next:SetShown(i > 1 and not last)
-        b.text:SetAlpha(last and 0 or 1)
-        if not last then
-            C.Paint(b.text, "text")
+        local apart = last and not pad
+        own.role = last and "title" or "text"
+        own.next:SetShown(i > 1 and not apart)
+        b.text:SetAlpha(apart and 0 or 1)
+        if not apart then
+            C.Paint(b.text, own.role)
             if own.arrow and own.arrow[1] then
                 b.MenuArrowButton:ClearAllPoints()
                 b.MenuArrowButton:SetPoint(unpack(own.arrow))
@@ -380,6 +427,17 @@ local function PaintNav(bar)
     PlaceTitle()
 end
 
+local function PlaceBumpers()
+    local nav = map.NavBar
+    local list = nav.navList or {}
+    local before, after = nav.GamepadPreviousAreaIcon, nav.GamepadNextAreaIcon
+    if not (pad and before and after and list[1]) then return end
+    before:ClearAllPoints()
+    before:SetPoint("RIGHT", list[1], "LEFT", -2, 0)
+    after:ClearAllPoints()
+    after:SetPoint("LEFT", list[#list], "RIGHT", 4, 0)
+end
+
 local function BuildNav()
     local nav = map.NavBar
     FadeTextures(nav)
@@ -399,6 +457,7 @@ local function BuildNav()
     end
     PaintNav(nav)
     hooksecurefunc("NavBar_CheckLength", PaintNav)
+    if map.UpdateNavBarGamepadIconAnchors then hooksecurefunc(map, "UpdateNavBarGamepadIconAnchors", PlaceBumpers) end
 end
 
 local function BuildToggle()
@@ -500,6 +559,8 @@ local function BuildCoords()
         if rest > 0 then return end
         rest = EVERY
         PlaceLog()
+        if panel and panel:GetAlpha() > 0 then panel:SetAlpha(0) end
+        if Painted() then f:Hide() return end
         local me, cursor = PlayerAt(), CursorAt()
         if not (me or cursor) then f:Hide() return end
         local text = (me and "Player " .. me or "") .. (me and cursor and "    " or "") .. (cursor and "Cursor " .. cursor or "")
@@ -525,7 +586,7 @@ local function BuildCoords()
 end
 
 local function ShowGrip()
-    if M.grip then M.grip:SetShown(not map:IsMaximized() and (not M.titanGrip or M.titanGrip:IsShown())) end
+    if M.grip then M.grip:SetShown(not pad and not map:IsMaximized() and (not M.titanGrip or M.titanGrip:IsShown())) end
 end
 
 local function BuildGrip()
@@ -618,17 +679,31 @@ local function Ready(f)
     return f and f.ScrollContainer and f.NavBar and f.BorderFrame and f.BorderFrame.CloseButton and f.OnFrameSizeChanged
 end
 
+local function Dress()
+    Place()
+    PaintNav(map.NavBar)
+    PlaceBumpers()
+    ShowGrip()
+    ns.MapQuests.SetPad(pad)
+end
+
+local function WatchPad()
+    if not ns.Pad then return end
+    local told
+    ns.Pad.OnChange(function()
+        local now = Native()
+        if now == pad then return end
+        pad = now
+        Dress()
+        if not now or not spoiled or told then return end
+        told = true
+        ns:Print("Type /reload so the map works with your controller.")
+    end)
+end
+
 M.OnEnable = function()
     if map or not Ready(_G.WorldMapFrame) then return end
-    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then return end
-    if ns.Pad then
-        local told
-        ns.Pad.OnChange(function()
-            if told or not ns.Pad.Native() then return end
-            told = true
-            ns:Print("Type /reload so the map works with your controller.")
-        end)
-    end
+    pad = Native()
     map = _G.WorldMapFrame
     raw = getmetatable(map).__index
     titan = ns:IsAddOnEnabled("Titanview")
@@ -641,8 +716,9 @@ M.OnEnable = function()
     BuildDrawer()
     BuildCoords()
     BuildGrip()
-    Place()
+    Dress()
     Column()
+    WatchPad()
 
     hooksecurefunc(map, "SetSize", Size)
     hooksecurefunc(map, "SetWidth", Size)
@@ -661,7 +737,10 @@ M.OnEnable = function()
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do ev:RegisterEvent(e) end
     ev:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_ENABLED" and not waiting then return end
+        if event == "PLAYER_REGEN_ENABLED" then
+            ns.MapQuests.SetPad(pad)
+            if not waiting then return end
+        end
         Again()
     end)
 end

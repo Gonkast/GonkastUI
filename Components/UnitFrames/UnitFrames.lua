@@ -61,7 +61,12 @@ local function Box(names)
     return { x = x0, y = y0, w = x1 - x0, h = y1 - y0 }
 end
 
-local function UnitButton(name, parent, unit, box)
+M.ClickCast = function(b)
+    _G.ClickCastFrames = _G.ClickCastFrames or {}
+    _G.ClickCastFrames[b] = true
+end
+
+local function UnitButton(name, parent, unit, box, ownClicks)
     local b = CreateFrame("Button", name, parent, "SecureUnitButtonTemplate")
     C.Place(b, nil, parent, box)
     b:SetAttribute("unit", unit)
@@ -75,6 +80,7 @@ local function UnitButton(name, parent, unit, box)
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b.unit = unit
+    if not ownClicks then M.ClickCast(b) end
     return b
 end
 
@@ -1006,6 +1012,11 @@ local function TargetClass(t, boss)
     return ok and API.IsSafeString(cls) and cls or nil
 end
 
+local function ClassFoes()
+    local np = ns:GetModule("NamePlates", true)
+    return np and np:IsEnabled() and np.ClassFoes and np.ClassFoes() or false
+end
+
 local function UpdateTargetInfo(t, sameFace)
     if not UnitExists("target") then
         if t and t.split then ClearSplitTarget(t) end
@@ -1034,6 +1045,8 @@ local function UpdateTargetInfo(t, sameFace)
     local c = t.hostile
     if API.SafeBool(UnitIsPlayer, "target") and not API.SafeBool(UnitCanAttack, "player", "target") then
         c = C.ClassFill("target") or t.friendly
+    elseif t.plates and API.SafeBool(UnitIsPlayer, "target") and ClassFoes() then
+        c = C.ClassFill("target") or t.hostile
     elseif not API.SafeBool(UnitCanAttack, "player", "target") then
         local okR, reaction = pcall(UnitReaction, "target", "player")
         if okR and API.IsSafeNumber(reaction) then
@@ -1051,6 +1064,10 @@ local function UpdateTargetInfo(t, sameFace)
     if t.class then M.PaintClass(t, "worldboss", isBoss) end
     UpdateTargetHealth(t)
     UpdateTargetPower(t)
+end
+
+M.RefreshTargetColor = function()
+    if M.target then UpdateTargetInfo(M.target, true) end
 end
 
 M.TintTarget = function(tint)
@@ -1832,6 +1849,7 @@ local function RaidButton(b)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    M.ClickCast(b)
     u.watch = CreateFrame("Frame")
     u.watch:SetScript("OnEvent", function(_, event)
         if not b:IsVisible() then return end
@@ -2220,7 +2238,7 @@ local function BuildArena(self)
         local u = M.ArenaPieces({ unit = "arena" .. i }, g, i)
         self.arena[i] = u
         local b = UnitButton("GonkastUIArenaFrame" .. i, clicks, u.unit,
-            { x = e.x, y = e.y + (i - 1) * ARENA_STEP, w = e.w, h = e.h })
+            { x = e.x, y = e.y + (i - 1) * ARENA_STEP, w = e.w, h = e.h }, true)
         b:SetFrameLevel(u.button:GetFrameLevel() + 14)
         b:SetAttribute("*type2", "focus")
         RegisterUnitWatch(b)

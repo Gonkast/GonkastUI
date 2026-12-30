@@ -31,7 +31,7 @@ Everything GonkastUI does, part by part. To install it, see the [front page](htt
 |---|---|
 | `/gui` or `/gui options` | Opens the options panel: eight topics at the top, each with its tabs. On the left, a big picture of what you point at, with what it does; on the right, its settings. *Look* has the six layouts and the six skins. You can also search an option by name. Edit Mode, Test mode and Profiles are the icons at the bottom. It also has a key binding in Options > Keybindings > AddOns, and an entry in the addon compartment by the minimap (click: options, right-click: Edit Mode) |
 | `/gui welcome` | The welcome window, in three steps: pick a layout; then the skin, the bars, the casts and what hides while you travel; then the extras, and try it with Edit Mode or a made-up raid. A picture of the screen shows each choice. Nothing changes until the end. It opens on its own the first time; also in Options, Profiles, Help |
-| `/gui edit` | Edit Mode: drag the HUD pieces and resize them with the mouse wheel. `/gui edit reset` puts them back in place and size. It is made for the Blizzard Modern and Blizzard Classic layouts, where everything moves; it moves everything in Corners too, and in the others all but your frame and your target's. Pick what to see (Solo, Party, Dungeon boss, Raid, Arena, or Everything for the busiest screen, with samples of what is usually empty), hide the lines or show a grid; pieces snap to each other and to the grid. Also in Options > Layout |
+| `/gui edit` | Edit Mode: drag the HUD pieces and resize them with the mouse wheel. `/gui edit reset` puts them back in place and size. Everything moves in every layout. Blizzard Modern and Blizzard Classic are made for it; in the others, moving pieces takes you out of the layout's design, and *Reset all* brings it back. Pick what to see (Solo, Party, Dungeon boss, Raid, Arena, or Everything for the busiest screen, with samples of what is usually empty), hide the lines or show a grid; pieces snap to each other and to the grid. Also in Options > Layout |
 | `/gui report` | Opens a text to copy when something does not work (see Report a problem) |
 | `/gui status` | Client, secure snippets and the state of each module, with the reason |
 | `/gui on <module>` / `/gui off <module>` | Turns a module on or off (then `/reload`) |
@@ -41,7 +41,7 @@ Everything GonkastUI does, part by part. To install it, see the [front page](htt
 | `/gui font` | Live text style: `outline` or `soft`; font `friz`, `morpheus`, `arial`, `skurri`; color `parchment`, `gold`, `bone`, `white`; `bigger` / `smaller` / `default` (or `+` / `-`); opacity with a number from 60 to 100 (`/gui font 90`); `s` cycles the styles and `p` the colors. `/gui color` does the same |
 | `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster), `hunter` (Hunter Survival) or `winter` (Winter Veil). Also in Options, Look, Skin. Needs `/reload` |
 | `/gui layout` | HUD layout: `classic` (target at the top, default), `split` (the right side of your frame is the target), `plates` (your frame follows your character and the target's sits on its nameplate; right-click the frame for the menu, Alt + right-click in combat; shoulder camera that follows the enemy) or `corners` (you at the bottom left, the target mirrored at the top right with its portrait; shoulder camera). Two more place everything where the game does, with our art: `modern` (your frame and your target's on each side of the bars) and `legacy` (both at the top left). They have three bars, a side bar, a long experience bar and the menu, bags and gold in the corner. Needs `/reload` |
-| `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (three bars of 12), `dynamic` (hold Shift, Ctrl or mouse button 4 or 5 to show another bar; with a controller, hold LT, LB, RT or RB) or `pad` (like `paged`, played with a controller; for ConsolePort, not for the game's own controller interface). Needs `/reload` |
+| `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (the game's bars, each one your way: up to eight, plus pet and stances), `dynamic` (hold Shift, Ctrl or mouse button 4 or 5 to show another bar; with a controller, hold LT, LB, RT or RB) or `pad` (like `paged`, played with a controller; for ConsolePort, not for the game's own controller interface). Needs `/reload` |
 | `/gui radial` | Radial menu shape: `arc` (default, above your bars) or `crown` (a small circle in the center) |
 | `/gui combo` | Combo / class points: `gems` (default) or `classic` (diamonds). Needs `/reload` |
 | `/gui castfill` | `on`: the cast runs over the health bar (yours and the target's), with no separate bar. `off` (default): normal cast bar. Also in Options, Frames, You & your target |
@@ -119,6 +119,8 @@ Classes that use extra bars for their forms or stances have fewer free bars: the
 
 Each layout brings its own action bar, one row of 8 or three bars in the two Blizzard layouts, and remembers the one you choose. Controller is kept in all of them.
 
+In Stacked, each bar is on its own. In Edit Mode, click the numbers under the panel to add a bar or take it away; click a bar to change its buttons, rows, space, direction and size, and drag it where you want it. The pet and stance bars work the same way.
+
 The first bar has the same spells in every style. Bars 2 and 3 do not: Stacked shows the game's own bars 2 and 3, and the others show pages 2 and 3 of your main bar. To see the same three bars everywhere, turn on *Same three bars* in `/gui`, Action bars. Your spells on those pages are kept: turn it off and they are back.
 
 To see only the buttons you use, turn on *Hide empty buttons* there too. The empty ones come back while you drag a spell.
@@ -140,7 +142,7 @@ The numbers on your bars and your pet's stay hidden until you fight. Point at yo
 
 ## Your party's buffs and debuffs
 
-Your heals and buffs on each party member, and what harms them, show beside their frame with the time left in the middle of the icon. You see them when you point at someone or target them. To see them in combat or always, use *On your party* in `/gui`, Frames, Buffs & debuffs.
+Your heals and buffs on each party member, and what harms them, show beside their frame with the time left in the middle of the icon. You see them when you point at someone or target them; the debuffs you can dispel always show, with the color of their type. To see the rest in combat or always, use *On your party* in `/gui`, Frames, Buffs & debuffs.
 
 ## Hunter pets (WoW Forever)
 
@@ -149,7 +151,7 @@ The face on your pet's frame shows its mood. Point at it to see its damage, loya
 ## Nameplates
 
 - Your debuffs sit over the enemy's name, its buffs on the left, and crowd control bigger on the right, with the time left in the middle of each icon. They show on every enemy.
-- With the *Nameplates* layout, your target shows all its buffs and debuffs, yours first, also when it is an ally or its nameplate is out of view.
+- With the *Nameplates* layout, your target shows all its buffs and debuffs, yours first, also when it is an ally or its nameplate is out of view. The time left goes under each icon.
 - In a group, the bar of an enemy tells you who it is after: green, not you; amber, you are about to pull it; red with a red edge, you. For a tank, green is yours, amber is slipping away and red is lost. *Threat warning* changes it to the red edge only, or turns it off. In the Nameplates layout, your target's frame does the same.
 - Enemy casts show under the health bar with their icon, name and time: gold can be interrupted, gray with a shield cannot. *Enemy cast bars* changes it to a thin line or turns it off.
 - Make the whole nameplate smaller or bigger, from 70% to 150%, and choose the space between nameplates.
@@ -231,6 +233,8 @@ The map fills the window under a thin strip with the path, the zone name in the 
 - **Hide quests / Show quests** closes and opens the quests. The window keeps its size.
 - The coordinates of your character and the cursor are at the bottom left.
 - If you use Titanview, its drag bar and lock keep working. Its coordinates and its resize corner give way to these.
+
+With the game's controller interface in WoW Forever, the map and the quest list follow the controller, with the same buttons as the game's own map.
 
 Turn it off in `/gui`, Windows, to get the game's own map window back.
 

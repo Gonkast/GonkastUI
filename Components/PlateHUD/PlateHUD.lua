@@ -139,6 +139,7 @@ local function BuildReserve(self, uf)
     end
 end
 
+local NUMBERS = 0.82
 local HELP, CONTROL = { x = 643, y = 846 }, { x = 1033, y = 865 }
 local BUFFS, DEBUFFS = { x = 1279, y = 808 }, { x = 1035, y = 794 }
 local function BuildAuras(self, uf)
@@ -181,20 +182,20 @@ local function BuildAuras(self, uf)
     local harm = p.targetDebuffs ~= false
     list = {}
     if harm then
-        list[1] = { set = "own", x = 665, y = 772, side = "LEFT", per = 6, size = 30, tooltip = tip }
-        list[2] = { set = "control", x = CONTROL.x, y = CONTROL.y, side = "LEFT", per = 2, size = 42, tooltip = tip }
+        list[1] = { set = "own", x = 665, y = 772, side = "LEFT", low = NUMBERS, gap = 6, per = 6, size = 30, tooltip = tip }
+        list[2] = { set = "control", x = CONTROL.x, y = CONTROL.y, side = "LEFT", low = NUMBERS, per = 2, size = 42, tooltip = tip }
     end
     if p.targetBuffs ~= false then
-        list[#list + 1] = { set = "help", x = HELP.x, y = HELP.y, side = "RIGHT", per = 3, size = 30, tooltip = tip }
+        list[#list + 1] = { set = "help", x = HELP.x, y = HELP.y, side = "RIGHT", low = NUMBERS, gap = 6, per = 3, size = 30, tooltip = tip }
     end
     if #list > 0 then self.auras = Strips(uf.target.button, list, 1 / K) end
     local r, e = self.reserve, C.Get("boss-1-health")
     list = {}
     if r and harm then
-        list[1] = { set = "awayHarm", x = e.x + 14, y = e.y + e.h + 26, side = "LEFT", per = 6, size = 24 }
+        list[1] = { set = "awayHarm", x = e.x + 14, y = e.y + e.h + 26, side = "LEFT", low = NUMBERS, gap = 5, per = 6, size = 24 }
     end
     if r and p.targetBuffs ~= false then
-        list[#list + 1] = { set = "awayHelp", x = e.x - 30, y = e.y + e.h / 2 - 12, side = "RIGHT", down = true, per = 3, size = 24 }
+        list[#list + 1] = { set = "awayHelp", x = e.x - 30, y = e.y + e.h / 2 - 12, side = "RIGHT", down = true, low = NUMBERS, gap = 6, per = 3, size = 24 }
     end
     if #list > 0 then
         local host = CreateFrame("Frame", nil, r.group)

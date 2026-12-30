@@ -12,11 +12,13 @@ local ICON, ICON_GAP = 30, 6
 local FOOT = 40
 local STEP = 48
 local DELAY = 0.05
+local WATCH, HAND_X = 0.05, -20
 local GOLD, READY, FAILED = { 1, 0.8, 0.2 }, { 0.56, 0.88, 0.48 }, { 1, 0.45, 0.4 }
 local READY_TEXT, FAILED_TEXT = "Ready to turn in", "Failed"
 
 local log, pane, list, reader
 local reading, theirs, queued
+local pad, skipped, lit, eye = false, false, nil, nil
 local Update
 
 local function Call(fn, ...)
@@ -123,6 +125,11 @@ local function Scroller(owner)
     s:SetScript("OnMouseWheel", function(_, delta) To(at - delta * STEP) end)
     s.child = child
     s.To = To
+    s.Part = function(v) To(v * max) end
+    s.See = function(y, h)
+        local shown = s:GetHeight()
+        if y < at then To(y) elseif y + h > at + shown then To(y + h - shown) end
+    end
     s.Fit = function(total)
         local shown = s:GetHeight()
         child:SetSize(s:GetWidth(), math.max(shown, total))
@@ -337,6 +344,7 @@ local heads, rows = {}, {}
 local function PutQuest(q, y)
     local b = Take(rows, MakeRow)
     b.quest = q
+    b.top = y
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", list.child, "TOPLEFT", 0, -y)
     b:SetPoint("TOPRIGHT", list.child, "TOPRIGHT", 0, -y)
@@ -387,7 +395,7 @@ local function ShowList(zones)
         if #quests > 0 then
             local open = ask ~= "" or not z.shut
             local b = Take(heads, MakeHead)
-            b.zone = z
+            b.zone, b.top = z, y
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", list.child, "TOPLEFT", 0, -y)
             b:SetPoint("TOPRIGHT", list.child, "TOPRIGHT", 0, -y)
@@ -453,7 +461,7 @@ local function PutGifts(kind, count, get, y)
         local name, icon, amount, quality = Call(get, i)
         if name and name ~= "" then
             local b = Take(gifts, MakeGift)
-            b.kind, b.slot = kind, i
+            b.kind, b.slot, b.top = kind, i, y
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", reader.scroll.child, "TOPLEFT", 2, -y)
             b:SetPoint("TOPRIGHT", reader.scroll.child, "TOPRIGHT", -2, -y)
@@ -689,6 +697,114 @@ local function CoverTheirs(level)
     details:HookScript("OnShow", Raise)
     Raise()
     Quests.theirBack = back
+end
+
+local function Aimed()
+    local nav, scroll = _G.SmartNavigation, _G.QuestScrollFrame
+    local b = nav and nav.currentButton
+    if not (b and scroll) or nav:GetAlpha() == 0 then return end
+    if reader:IsShown() then
+        if b.type ~= "choice" and b.type ~= "reward" then return end
+        for i = 1, gifts.used or 0 do
+            if gifts[i].kind == b.type and gifts[i].slot == b:GetID() then return gifts[i], reader.scroll end
+        end
+    elseif b == scroll.SearchBox then
+        return pane.search
+    elseif b:GetParent() == scroll.Contents then
+        if b.questID then
+            for i = 1, rows.used or 0 do
+                if rows[i].quest.id == b.questID then return rows[i], list end
+            end
+        elseif b.questLogIndex then
+            for i = 1, heads.used or 0 do
+                if heads[i].zone.index == b.questLogIndex then return heads[i], list end
+            end
+        end
+    end
+end
+
+local function Light(f, on)
+    if f.Feel then
+        f.Feel(on)
+    elseif f.kind then
+        if on then f:LockHighlight() else f:UnlockHighlight() end
+    end
+end
+
+local function Point(f)
+    local nav = _G.SmartNavigation
+    local hand = nav and nav.Pointer
+    if not hand then return end
+    hand:ClearAllPoints()
+    if f then hand:SetPoint("LEFT", f, "LEFT", HAND_X, 0) else hand:SetPoint("LEFT", nav, "LEFT") end
+end
+
+local function Aim(f)
+    if f == lit then return end
+    if lit then Light(lit, false) end
+    lit = f
+    if f then Light(f, true) end
+    Point(f)
+end
+
+local function Watch()
+    local scroll = _G.QuestScrollFrame
+    local words = scroll and scroll.SearchBox and scroll.SearchBox:GetText() or ""
+    if (pane.search:GetText() or "") ~= words then pane.search:SetText(words) end
+    local page = log.DetailsFrame and log.DetailsFrame.ScrollFrame
+    if page and reader:IsShown() then
+        local most = page:GetVerticalScrollRange() or 0
+        local part = most > 0 and page:GetVerticalScroll() / most or 0
+        if part ~= eye.part then
+            eye.part = part
+            reader.scroll.Part(part)
+        end
+    end
+    local f, inside = Call(Aimed)
+    local fresh = f ~= lit
+    Aim(f)
+    if fresh and inside then
+        local top = f.top > HEAD_H + ROW_GAP and f.top or 0
+        inside.See(top, f.top - top + f:GetHeight())
+    end
+end
+
+Quests.SetPad = function(on)
+    if not pane then return end
+    pad = on and true or false
+    if pad and not theirs then reading = nil end
+    if pad and not skipped and SmartNavigation_MarkFrameIgnored and not InCombatLockdown() then
+        skipped = true
+        SmartNavigation_MarkFrameIgnored(pane)
+    end
+    if not eye then
+        if not pad then return end
+        eye = CreateFrame("Frame", nil, pane)
+        eye:SetAllPoints(pane)
+        eye:SetFrameLevel(pane:GetFrameLevel() + 80)
+        local rest = 0
+        eye:SetScript("OnUpdate", function(_, elapsed)
+            rest = rest - elapsed
+            if rest > 0 then return end
+            rest = WATCH
+            Watch()
+        end)
+        eye:SetScript("OnHide", function() Aim(nil) end)
+    end
+    eye:EnableMouse(pad)
+    eye:SetShown(pad)
+    local R = reader
+    for _, b in ipairs({ R.back, R.track, R.share, R.drop }) do b:SetShown(not pad) end
+    R.back:SetWidth(pad and 1 or 28)
+    R.scroll:SetPoint("BOTTOMRIGHT", R, "BOTTOMRIGHT", -PAD - BAR, pad and PAD or FOOT + 8)
+    local icon = _G.QuestScrollFrame and _G.QuestScrollFrame.GamepadSearchFocusIcon
+    if icon and pad then
+        icon:SetIgnoreParentAlpha(true)
+        icon:SetFrameLevel(pane:GetFrameLevel() + 90)
+        icon:ClearAllPoints()
+        icon:SetPoint("RIGHT", pane.search, "LEFT", -5, 0)
+    end
+    Quests.Queue()
 end
 
 Quests.Build = function(frame, box, art, mark)

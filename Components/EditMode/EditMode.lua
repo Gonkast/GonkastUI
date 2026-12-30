@@ -35,6 +35,17 @@ local function Cast(key)
         return { cb and cb.db.profile.castStyle == "bar" and cb[key] or nil }
     end
 end
+local function Bars()
+    local ab = Mod("ActionBars")
+    return ab and ab.rows and ab or nil
+end
+local function Row(key, name)
+    return function()
+        local ab = Bars()
+        local s = ab and ab.Shape(key)
+        return { s and s.on and _G[name] or nil }
+    end
+end
 local function PlayerLabel() return C.PieceParent("target") and "You and your target" or "Your frame" end
 
 local PIECES = {
@@ -47,9 +58,20 @@ local PIECES = {
     { key = "targetcast", label = "Target cast bar", frames = Cast("target") },
     { key = "focus", label = "Focus", frames = Named("GonkastUIFocusFrame") },
     { key = "tot", label = "Target of target", frames = Named("GonkastUIToTFrame") },
-    { key = "bars", label = "Action bars", frames = Named("GonkastUIActionBar", "GonkastUIActionBar2", "GonkastUIPetBar", "GonkastUIStanceBar") },
+    { key = "bars", label = function() return C.FreeBars() and "Action bar 1" or "Action bars" end, frames = function()
+        return C.FreeBars() and { _G.GonkastUIActionBar } or { _G.GonkastUIActionBar, _G.GonkastUIPetBar, _G.GonkastUIStanceBar }
+    end },
+    { key = "bar2", label = "Action bar 2", frames = Row("bar2", "GonkastUIActionBar2") },
+    { key = "bar3", label = "Action bar 3", frames = Row("bar3", "GonkastUIActionBar3") },
+    { key = "sidebar", label = function() return C.FreeBars() and "Action bar 4" or "Side bar" end, frames = Row("sidebar", "GonkastUISideBar") },
+    { key = "bar5", label = "Action bar 5", frames = Row("bar5", "GonkastUIActionBar5") },
+    { key = "bar6", label = "Action bar 6", frames = Row("bar6", "GonkastUIActionBar6") },
+    { key = "bar7", label = "Action bar 7", frames = Row("bar7", "GonkastUIActionBar7") },
+    { key = "bar8", label = "Action bar 8", frames = Row("bar8", "GonkastUIActionBar8") },
+    { key = "petbar", label = "Pet bar", frames = Row("petbar", "GonkastUIPetBar") },
+    { key = "stancebar", label = "Stance bar", frames = Row("stancebar", "GonkastUIStanceBar") },
     { key = "pet", label = "Pet", frames = Named("GonkastUIPetFrame") },
-    { key = "extra", label = "Extra button", frames = function()
+    { key = "extra", label = "Extra and zone buttons", frames = function()
         local ab = Mod("ActionBars")
         return { ab and ab.extraAnchor or nil }
     end },
@@ -83,7 +105,6 @@ local PIECES = {
         local right = n and n.x + (n.w or 54) or 320
         return { x = i.x - 6, y = i.y - 8, w = right - i.x + 12, h = 280 }
     end },
-    { key = "sidebar", label = "Side bar", frames = Named("GonkastUISideBar") },
     { key = "xpbar", label = "Experience bar", frames = Named("GonkastUIXPBar") },
     { key = "menu", label = "Menu and bags", frames = function()
         local micro = C.Like() and Mod("MicroMenu")
@@ -232,7 +253,6 @@ local function Inside(d, a, b, size)
 end
 
 local function MoveBy(self, key, dx, dy)
-    if C.Fixed(key) then return end
     local x0, y0, x1, y1 = Bounds(self, key)
     if not x0 then return end
     local root = C.Root()
@@ -332,6 +352,7 @@ local function StartDrag(self, key)
 end
 
 local function Settle()
+    if Bars() then Bars():FlyOut() end
     local uf, tr, test = Mod("UnitFrames"), Mod("Tracker"), Mod("TestMode")
     if uf then uf.LayoutRaid(uf) end
     if tr then tr:Refresh() end
@@ -462,8 +483,7 @@ local function Sample(o, on)
 end
 
 local function Look(self, o)
-    local held = C.Fixed(o.key)
-    local c = C.Color(held and "sub" or "title")
+    local c = C.Color("title")
     local on, hot = self.selected == o.key, o.hover
     local live, lines = on or hot, self.db.profile.lines ~= false
     for _, t in ipairs(o.edges) do
@@ -472,18 +492,18 @@ local function Look(self, o)
     end
     for _, t in ipairs(o.corners) do
         t:SetVertexColor(c[1], c[2], c[3], 0.8)
-        t:SetShown(lines and not live and not held)
+        t:SetShown(lines and not live)
     end
-    o.fill:SetVertexColor(c[1], c[2], c[3], live and 0.1 or lines and not held and 0.04 or 0)
+    o.fill:SetVertexColor(c[1], c[2], c[3], live and 0.1 or lines and 0.04 or 0)
     local full = Scene() == "all"
     local sample = Sample(o, full and o.quiet and true or false)
     o.text:SetShown((lines or full) and not live and not sample and o.quiet and true or false)
     o.tag:SetShown(live and true or false)
     if not live then return end
-    o.tag.text:SetText(held and o.name .. ": doesn't move in this layout" or o.name)
+    o.tag.text:SetText(o.name)
     o.tag:SetWidth((o.tag.text:GetStringWidth() or 60) + 14)
     o.tag.back:SetVertexColor(0.07, 0.05, 0.035, 0.92)
-    C.Paint(o.tag.text, held and "sub" or "title")
+    C.Paint(o.tag.text, "title")
     local l, t = Rect(o)
     local right = l and l + o.tag:GetWidth() > C.Root():GetWidth()
     local side = right and "RIGHT" or "LEFT"
@@ -518,8 +538,35 @@ local function Resize(self, key, step)
     self:Describe()
 end
 
+local function Fit(self, key)
+    PlaceOverlays(self)
+    if key and self.overlays[key] and self.overlays[key]:IsShown() then
+        MoveBy(self, key, 0, 0)
+        PlaceOverlays(self)
+    end
+    Settle()
+    self:Describe()
+end
+
+local function Reshape(self, field, way)
+    local ab, key = Bars(), self.selected
+    if not (ab and key) or self.drag or InCombatLockdown() then return end
+    if field == "tall" then ab:SetShape(key, "tall", not ab.Shape(key).tall) else ab:StepShape(key, field, way) end
+    Fit(self, key)
+end
+
+local function SwitchBar(self, bar)
+    local ab = Bars()
+    if not ab or self.drag or InCombatLockdown() then return end
+    local on = bar.locked or not ab.Shape(bar.key).on
+    if not bar.locked then ab:SetShape(bar.key, "on", on) end
+    self.selected = on and bar.key or nil
+    Fit(self, self.selected)
+end
+
 local function Home(self, key)
     if InCombatLockdown() then return end
+    if Bars() then Bars():ResetShape(key) end
     C.SetPieceSize(key, 1)
     C.SetMove(key, 0, 0)
     Settle()
@@ -538,7 +585,7 @@ local function MakeOverlay(self, def)
     o:SetScript("OnMouseDown", function(_, button)
         if button ~= "LeftButton" then return end
         Select(self, def.key)
-        if not C.Fixed(def.key) then StartDrag(self, def.key) end
+        StartDrag(self, def.key)
     end)
     o:SetScript("OnMouseUp", function(_, button)
         if button == "RightButton" then
@@ -704,26 +751,26 @@ local function Advice(self)
         local x, y = C.Move(key)
         if x ~= 0 or y ~= 0 or C.PieceSize(key) ~= 1 then changed = true break end
     end
+    changed = changed or Bars() and next(Bars():Shapes()) ~= nil or false
     local name = C.LAYOUT_NAMES[now]
-    if not C.Like() and (not changed or self.selected and C.Fixed(self.selected)) then
-        return "Edit Mode is made for Blizzard Modern and Blizzard Classic. "
-            .. (C.FreeLayout() and ("In %s everything moves too."):format(name)
-                or ("In %s, your frame and your target's stay in place."):format(name))
-    end
-    return changed and ("You are leaving the %s design. Reset all brings it back."):format(name) or ""
+    if changed then return ("This is no longer the %s design. Reset all brings it back."):format(name) end
+    return C.Like() and "" or ("You can move everything, but then you leave the %s design. Reset all brings it back."):format(name)
 end
 
 local CARD_W, CARD_H = 272, 146
+local SHAPE_H, SHAPE_ROW, BAND = 132, 32, 36
 local function Shared(x, y, l, t, r, b)
     return math.max(0, math.min(x + CARD_W, r) - math.max(x, l)) * math.max(0, math.min(y + CARD_H, b) - math.max(y, t))
 end
 
 local function PlaceCard(self, o)
     local card, root = self.card, C.Root()
+    CARD_H = card:GetHeight()
     local l, t, r, b = Rect(o)
     if not l then return end
     local W, H = root:GetWidth(), root:GetHeight()
     local bl, bt, br, bb = Rect(self.panel)
+    if bl then bb = bb + (self.panel.band:IsShown() and BAND or 0) + 24 end
     local gap = 26
     local cx, cy = (l + r - CARD_W) / 2, (t + b - CARD_H) / 2
     local near = self.drag and self.drag.near
@@ -755,25 +802,39 @@ M.Describe = function(self)
     local p = self.panel
     if not p then return end
     local o = self.selected and self.overlays[self.selected]
-    local held = o and C.Fixed(self.selected)
     self.card:SetShown(o and true or false)
     if o then
         local x, y = C.Move(self.selected)
         local size = C.PieceSize(self.selected)
         p.title:SetText(o.name)
-        p.info:SetText(held and "doesn't move here" or (x ~= 0 or y ~= 0 or size ~= 1) and "changed" or "in its place")
+        p.info:SetText((x ~= 0 or y ~= 0 or size ~= 1) and "changed" or "in its place")
         for box, v in pairs({ [p.x] = x, [p.y] = -y }) do
             if not box:HasFocus() then box:SetText(("%g"):format(v)) end
-            box:SetEnabled(not held)
-            box.frame:SetAlpha(held and 0.4 or 1)
         end
         p.size:SetText(o.fixed and "-" or ("%d%%"):format(size * 100 + 0.5))
         for _, b in ipairs({ p.less, p.more }) do
             b:SetEnabled(not o.fixed)
             b:SetAlpha(o.fixed and 0.4 or 1)
         end
+        local ab = Bars()
+        local s = ab and ab.Shape(self.selected)
+        p.shape:SetShown(s ~= nil)
+        self.card:SetHeight(146 + (s and SHAPE_H or 0))
+        if s then
+            p.n:SetText(s.n)
+            p.rows:SetText(s.lines)
+            p.gap:SetText(s.gap)
+            p.rows.label:SetText(s.tall and "Columns" or "Rows")
+            p.way.label:SetText(s.tall and "Vertical" or "Horizontal")
+            for _, b in ipairs(p.n.steps) do
+                b:SetEnabled(not s.fixed)
+                b:SetAlpha(s.fixed and 0.4 or 1)
+            end
+            if size == 1 and x == 0 and y == 0 and ab:Reshaped(self.selected) then p.info:SetText("changed") end
+        end
         PlaceCard(self, o)
     end
+    if not self.drag then self:Chips() end
     local advice = Advice(self)
     p.advice:SetText(advice)
     p.hint:SetShown(advice == "")
@@ -784,6 +845,35 @@ M.Describe = function(self)
     end
     p.lines.label:SetText(self.db.profile.lines ~= false and "Hide lines" or "Show lines")
     p.gridButton.label:SetText(self.db.profile.grid and "Hide grid" or "Show grid")
+end
+
+M.Chips = function(self)
+    local ab, band = Bars(), self.panel.band
+    local list = ab and C.FreeBars() and ab:Bars() or {}
+    band:SetShown(#list > 0)
+    self.panel.strip:SetPoint("TOP", self.panel, "BOTTOM", 0, #list > 0 and -BAND or 0)
+    local x = 104
+    for i, bar in ipairs(list) do
+        local chip = band.chips[i] or band.Chip(i)
+        local wide = #bar.name > 1
+        chip.bar = bar
+        chip.text:SetText(bar.name)
+        chip:SetSize(wide and (chip.text:GetStringWidth() or 40) + 22 or 28, 24)
+        chip:ClearAllPoints()
+        chip:SetPoint("LEFT", band, "LEFT", x, 0)
+        x = x + chip:GetWidth() + 5
+        local c = C.Color(bar.on and "title" or "sub")
+        local picked = self.selected == bar.key
+        chip.rim:SetVertexColor(c[1], c[2], c[3], picked and 1 or bar.on and 0.7 or 0.25)
+        chip.back:SetVertexColor(0.045, 0.04, 0.035, bar.on and 1 or 0.6)
+        C.Paint(chip.text, (bar.on or chip.hover) and "title" or "sub")
+        chip.text:SetAlpha((bar.on or chip.hover) and 1 or 0.6)
+        chip:Show()
+    end
+    for i = #list + 1, #band.chips do band.chips[i]:Hide() end
+    band.tip:ClearAllPoints()
+    band.tip:SetPoint("LEFT", band, "LEFT", x + 8, 0)
+    band:SetSize(x + 8 + (band.tip:GetStringWidth() or 200) + 16, BAND)
 end
 
 local TABS = { off = 52, party = 58, boss = 104, raid = 52, arena = 60, all = 94 }
@@ -851,6 +941,37 @@ local function BuildPanel(self)
     strip:SetVertexColor(0.07, 0.05, 0.035, 0.85)
     strip:SetPoint("TOP", p, "BOTTOM", 0, 0)
     strip:SetSize(x - 20, 24)
+    p.strip = strip
+    local band = CreateFrame("Frame", nil, p)
+    band:SetPoint("TOP", p, "BOTTOM", 0, 0)
+    band:SetSize(400, BAND)
+    band:EnableMouse(true)
+    band.back = band:CreateTexture(nil, "BACKGROUND")
+    band.back:SetTexture(WHITE)
+    band.back:SetAllPoints(band)
+    band.back:SetVertexColor(0.07, 0.05, 0.035, 0.92)
+    band.title, band.tip = Text(band, C.TEXT.body, "title"), Text(band, C.TEXT.small, "sub")
+    band.title:SetPoint("LEFT", band, "LEFT", 16, 0)
+    band.title:SetText("Action bars")
+    band.tip:SetText("Click to add a bar or take it away")
+    band.chips = {}
+    band.Chip = function(i)
+        local chip = CreateFrame("Button", nil, band)
+        chip.rim, chip.back = chip:CreateTexture(nil, "BACKGROUND", nil, 1), chip:CreateTexture(nil, "BACKGROUND", nil, 2)
+        chip.rim:SetTexture(WHITE)
+        chip.rim:SetAllPoints(chip)
+        chip.back:SetTexture(WHITE)
+        chip.back:SetPoint("TOPLEFT", 1, -1)
+        chip.back:SetPoint("BOTTOMRIGHT", -1, 1)
+        chip.text = Text(chip, C.TEXT.body, "title")
+        chip.text:SetPoint("CENTER")
+        chip:SetScript("OnEnter", function() chip.hover = true; self:Chips() end)
+        chip:SetScript("OnLeave", function() chip.hover = nil; self:Chips() end)
+        chip:SetScript("OnClick", function() SwitchBar(self, chip.bar) end)
+        band.chips[i] = chip
+        return chip
+    end
+    p.band = band
     p.hint:SetPoint("CENTER", strip, "CENTER", 0, 0)
     p.advice:SetPoint("CENTER", strip, "CENTER", 0, 0)
     p.hint:SetText("Drag to move, with Shift no snapping. Mouse wheel: size. Arrows: 1 px, with Shift 10. Right-click: back to its place.")
@@ -919,6 +1040,31 @@ local function BuildPanel(self)
         btn:SetScript("OnClick", function() Resize(self, self.selected, i == 1 and -1 or 1) end)
         p[b[1]] = btn
     end
+    local shape = CreateFrame("Frame", nil, card)
+    p.shape = shape
+    shape:SetPoint("TOPLEFT", card, "TOPLEFT", 0, -98)
+    shape:SetSize(CARD_W, SHAPE_H)
+    for i, r in ipairs({ { "n", "Buttons" }, { "rows", "Rows", "lines" }, { "gap", "Space" } }) do
+        local at = -16 - (i - 1) * SHAPE_ROW
+        local value, name = Text(shape, C.TEXT.body, "text"), Text(shape, C.TEXT.body, "sub")
+        name:SetPoint("LEFT", shape, "TOPLEFT", 16, at)
+        name:SetText(r[2])
+        value:SetPoint("CENTER", shape, "TOPLEFT", 172, at)
+        value.label, value.steps = name, {}
+        for way, x2 in pairs({ [-1] = 124, [1] = 220 }) do
+            local btn = Button(shape, way < 0 and "-" or "+", false, 44)
+            btn:SetPoint("CENTER", shape, "TOPLEFT", x2, at)
+            btn:SetScript("OnClick", function() Reshape(self, r[3] or r[1], way) end)
+            value.steps[#value.steps + 1] = btn
+        end
+        p[r[1]] = value
+    end
+    local turn = Text(shape, C.TEXT.body, "sub")
+    turn:SetPoint("LEFT", shape, "TOPLEFT", 16, -16 - 3 * SHAPE_ROW)
+    turn:SetText("Direction")
+    p.way = Button(shape, "Horizontal", false, 140)
+    p.way:SetPoint("CENTER", shape, "TOPLEFT", 172, -16 - 3 * SHAPE_ROW)
+    p.way:SetScript("OnClick", function() Reshape(self, "tall") end)
     p.home = Button(card, "Back to its place", false, CARD_W - 32)
     p.home:SetPoint("BOTTOM", card, "BOTTOM", 0, 13)
     p.home:SetScript("OnClick", function() if self.selected then Home(self, self.selected) end end)
@@ -989,6 +1135,8 @@ M.Open = function(self)
     end
     self.hadScene = test and test.scene ~= nil
     self.before, self.chatBefore, self.sizesBefore = Snapshot(), ChatSpot(), C.PieceSizes()
+    self.shapesBefore = Bars() and Bars():Shapes()
+    if Bars() then Bars():Reveal(true) end
     self.selected = nil
     if Mod("PlateHUD") then Mod("PlateHUD"):Check() end
     PlaceOverlays(self)
@@ -1012,6 +1160,7 @@ M.Close = function(self, quiet)
     if not self.active then return end
     self.active = nil
     StopDrag(self)
+    if Bars() then Bars():Reveal(false) end
     self.screen:Hide()
     ChatMover(self, false)
     local fd, test = Mod("Fader"), Mod("TestMode")
@@ -1026,7 +1175,8 @@ end
 
 M.Toggle = function(self) if self.active then self:Close() else self:Open() end end
 
-local function Restore(self, moves, sizes)
+local function Restore(self, moves, sizes, shapes)
+    if Bars() and shapes then Bars():Shapes(shapes) end
     C.PieceSizes(sizes)
     for key in pairs(C.PIECES) do
         local m = moves[key]
@@ -1038,13 +1188,13 @@ local function Restore(self, moves, sizes)
 end
 
 M.Undo = function(self)
-    Restore(self, self.before or {}, self.sizesBefore or {})
+    Restore(self, self.before or {}, self.sizesBefore or {}, self.shapesBefore)
     PlaceChat(self.chatBefore)
 end
 
 M.ResetAll = function(self)
     if InCombatLockdown() then ns:Print("Edit Mode is not available in combat.") return end
-    Restore(self, {}, {})
+    Restore(self, {}, {}, {})
     local core = Glass()
     if core then
         PlaceChat(core.defaults.profile.positionAnchor)

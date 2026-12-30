@@ -320,7 +320,7 @@ local function ReassignBindings(self)
     if self.dynamic then ApplyModKeys(self) end
     ClearOverrideBindings(self.bar)
     for i, btn in ipairs(self.buttons) do
-        for _, key in ipairs({ GetBindingKey(btn.__binding or ("ACTIONBUTTON" .. i)) }) do
+        for _, key in ipairs(btn.off and {} or { GetBindingKey(btn.__binding or ("ACTIONBUTTON" .. i)) }) do
             if key and key ~= "" and not PadKey(self, key) then
                 SetOverrideBindingClick(self.bar, false, key, btn:GetName(), "Keybind")
             end
@@ -416,20 +416,55 @@ local function DimEmpty(self, btn)
     LetThrough(btn, a == 0)
 end
 
-local function FitShade(self)
-    local shade = self.shade
-    if not shade then return end
-    local rows, from, to = 0, shade.n, 1
-    for i, btn in ipairs(self.buttons) do
-        if not btn.side and btn:GetAlpha() > 0 then
-            local at = (i - 1) % shade.n + 1
-            rows, from, to = math.max(rows, math.ceil(i / shade.n)), math.min(from, at), math.max(to, at)
+local function Span(row)
+    local x0, y0, x1, y1
+    for i = 1, row.shape.n do
+        local btn = row.buttons[i]
+        if btn and btn:GetAlpha() > 0 then
+            local b = btn.cell
+            x0, y0 = math.min(x0 or b.x, b.x), math.min(y0 or b.y, b.y)
+            x1, y1 = math.max(x1 or 0, b.x + b.w), math.max(y1 or 0, b.y + b.h)
         end
     end
-    shade.tex:SetShown(rows > 0)
-    if rows > 0 then
-        local h = (rows - 1) * shade.row + shade.size
-        Kit.RowShade(shade.owner, shade.x + (from - 1) * shade.step, shade.y + shade.h - h, (to - from) * shade.step + shade.size, h, shade.tex)
+    return x0 and { x0, y0, x1, y1 } or nil
+end
+
+local BLOCK = 3
+local function Together(self)
+    local k, x, y
+    for i = 1, BLOCK do
+        local row = self.rows[i]
+        if row and row.shape.on then
+            if row.shape.own then return false end
+            local k2, x2, y2 = C.Placed(row.def.key)
+            if k and (k ~= k2 or x ~= x2 or y ~= y2) then return false end
+            k, x, y = k2, x2, y2
+        end
+    end
+    return true
+end
+
+local function FitShade(self)
+    if not self.shaded then return end
+    local spans = {}
+    for i, row in pairs(self.rows) do
+        if row.shade and row.shape.on then spans[i] = Span(row) end
+    end
+    if Together(self) then
+        local all
+        for i = 1, BLOCK do
+            local b = spans[i]
+            if b then
+                all = all and { math.min(all[1], b[1]), math.min(all[2], b[2]), math.max(all[3], b[3]), math.max(all[4], b[4]) } or b
+            end
+            spans[i] = nil
+        end
+        spans[1] = all
+    end
+    for i, row in pairs(self.rows) do
+        local b = spans[i]
+        if row.shade then row.shade:SetShown(b ~= nil) end
+        if b then Kit.RowShade(row.bar, b[1], b[2], b[3] - b[1], b[4] - b[2], row.shade) end
     end
 end
 
@@ -591,7 +626,7 @@ end
 
 M.ApplySameBars = function(self)
     self.pendingSame = nil
-    if not self.bar or self.bar2 then return end
+    if not self.bar or C.FreeBars() then return end
     if InCombatLockdown() then self.pendingSame = true return end
     for i = 1, NUM do
         for page in pairs(SAME) do self.buttons[i]:SetState(page, "action", Slot(self, page, i)) end
@@ -713,6 +748,7 @@ end
 local function NewButton(id, name, parent)
     local btn = LAB:CreateButton(id, name, parent, nil)
     btn.UpdateFlyout, btn.UpdateFlyoutPopup = nil, nil
+    btn:SetAttribute("checkmouseovercast", true)
     return btn
 end
 
@@ -909,28 +945,97 @@ local function BuildPaged(self, g)
     for _, btn in ipairs(self.buttons) do btn:UpdateAction() end
 end
 
-local STACK = {
-    { name = "GonkastUIActionButton", binding = "ACTIONBUTTON", first = 1, paged = true },
-    { name = "GonkastUIBottomLeftButton", binding = "MULTIACTIONBAR1BUTTON", first = 61 },
-    { name = "GonkastUIBottomRightButton", binding = "MULTIACTIONBAR2BUTTON", first = 49 },
+local SLOTS, GRID, SIDE = 12, { size = 42, step = 50, line = 48 }, { x = 1866, y = 190, size = 40, step = 45 }
+local LIKE_GRID, LIKE_SIDE_Y = { x = 674, y = 882, size = 44, step = 48, line = 48 }, 400
+local SPARE_Y, MOST_GAP = 560, 24
+local ROWS = {
+    { key = "bars", name = "GonkastUIActionBar", group = "ActionBarGroup", button = "GonkastUIActionButton", binding = "ACTIONBUTTON", first = 1, paged = true },
+    { key = "bar2", name = "GonkastUIActionBar2", group = "Bar2Group", button = "GonkastUIBottomLeftButton", binding = "MULTIACTIONBAR1BUTTON", first = 61 },
+    { key = "bar3", name = "GonkastUIActionBar3", group = "Bar3Group", button = "GonkastUIBottomRightButton", binding = "MULTIACTIONBAR2BUTTON", first = 49 },
+    { key = "sidebar", name = "GonkastUISideBar", group = "SideBarGroup", button = "GonkastUISideButton", binding = "MULTIACTIONBAR3BUTTON", first = 25, side = 0 },
+    { key = "bar5", name = "GonkastUIActionBar5", group = "Bar5Group", button = "GonkastUIBar5Button", binding = "MULTIACTIONBAR4BUTTON", first = 37, side = 1 },
+    { key = "bar6", name = "GonkastUIActionBar6", group = "Bar6Group", button = "GonkastUIBar6Button", binding = "MULTIACTIONBAR5BUTTON", first = 145, game = "MultiBar5" },
+    { key = "bar7", name = "GonkastUIActionBar7", group = "Bar7Group", button = "GonkastUIBar7Button", binding = "MULTIACTIONBAR6BUTTON", first = 157, game = "MultiBar6" },
+    { key = "bar8", name = "GonkastUIActionBar8", group = "Bar8Group", button = "GonkastUIBar8Button", binding = "MULTIACTIONBAR7BUTTON", first = 169, game = "MultiBar7" },
 }
-local STACK_N, STACK_SIZE, STACK_STEP, STACK_ROW = 12, 42, 50, 48
+local AT = {}
+for i, def in ipairs(ROWS) do AT[def.key] = i end
+local BAR_SHOW = "[petbattle] hide; show"
+local ROW_SHOW = "[petbattle][vehicleui][overridebar][possessbar] hide; show"
 
-local ROWS_LIKE = { x = 674, y = 882, size = 44, step = 48 }
-
-local function StackGeometry()
-    if C.Like() then return ROWS_LIKE.x, ROWS_LIKE.y, (STACK_N - 1) * STACK_STEP + STACK_SIZE end
-    local a1, a8 = C.Get("action-1"), C.Get("action-" .. NUM)
-    local cx = (a1 and a8) and (a1.x + a8.x + a8.w) / 2 or 960
-    local top = a1 and (a1.y - 8) or 938
-    local w = (STACK_N - 1) * STACK_STEP + STACK_SIZE
-    return cx - w / 2, top, w
+local function Offered(at)
+    local def = ROWS[at]
+    if def.game and not _G[def.game] then return false end
+    return C.FreeBars() or def.key == "sidebar" and C.Like() ~= nil
 end
 
-local function StackBox(row, i)
-    local x0, top = StackGeometry()
-    if C.Like() then row = #STACK + 1 - row end
-    return { x = x0 + (i - 1) * STACK_STEP, y = top + (row - 1) * STACK_ROW, w = STACK_SIZE, h = STACK_SIZE }
+local function RowBase(at)
+    local def, like = ROWS[at], C.Like()
+    if def.side then
+        return { x = SIDE.x - def.side * SIDE.step, y = like and LIKE_SIDE_Y or SIDE.y, w = SIDE.size, h = (SLOTS - 1) * SIDE.step + SIDE.size,
+            cw = SIDE.size, ch = SIDE.size, n = SLOTS, tall = true, gap = SIDE.step - SIDE.size, ax = 1, ay = 0,
+            on = at == AT.sidebar and like ~= nil and M.db.profile.sideBar ~= false }
+    end
+    local g = like and LIKE_GRID or GRID
+    local w = (SLOTS - 1) * g.step + g.size
+    local x, y = g.x, g.y
+    if not like then
+        local a1, a8 = C.Get("action-1"), C.Get("action-" .. NUM)
+        x = ((a1 and a8) and (a1.x + a8.x + a8.w) / 2 or 960) - w / 2
+        y = a1 and a1.y - 8 or 938
+    end
+    local line = like and BLOCK - at or at - 1
+    if at > BLOCK then y, line = SPARE_Y, at - AT.bar6 end
+    return { x = x, y = y + line * g.line, w = w, h = g.size, cw = g.size, ch = g.size,
+        n = SLOTS, tall = false, gap = g.step - g.size, ax = 0.5, ay = 1, on = at <= BLOCK }
+end
+
+local function Stored(key, create)
+    local p, layout = M.db.profile, C.Drawn()
+    if create then
+        p.shapes = p.shapes or {}
+        p.shapes[layout] = p.shapes[layout] or {}
+        p.shapes[layout][key] = p.shapes[layout][key] or {}
+    end
+    local all = p.shapes and p.shapes[layout]
+    return all and all[key]
+end
+
+local function Whole(v, low, high, usual)
+    v = tonumber(v) or usual
+    return math.max(low, math.min(high, math.floor(v + 0.5)))
+end
+
+local function BaseOf(key)
+    if AT[key] then return Offered(AT[key]) and RowBase(AT[key]) or nil end
+    return C.FreeBars() and Kit.BaseOf[key] and Kit.BaseOf[key]() or nil
+end
+
+M.Shape = function(key)
+    local s = BaseOf(key)
+    if not s then return end
+    local own = Stored(key) or {}
+    s.key, s.most = key, s.n
+    if not s.fixed then s.n = Whole(own.n, 1, s.most, s.n) end
+    if own.on ~= nil and key ~= "bars" then s.on = own.on end
+    if own.tall ~= nil then s.tall = own.tall end
+    s.own = own.lines ~= nil or own.tall ~= nil or own.gap ~= nil
+    s.gap = Whole(own.gap, 0, MOST_GAP, s.gap)
+    s.per = own.lines and math.ceil(s.n / Whole(own.lines, 1, s.n, 1)) or math.min(s.per or s.n, s.n)
+    s.lines = math.ceil(s.n / s.per)
+    if own.lines or own.tall ~= nil then s.flush = nil end
+    local cols, rows = s.per, s.lines
+    if s.tall then cols, rows = rows, cols end
+    local w, h = cols * (s.cw + s.gap) - s.gap, rows * (s.ch + s.gap) - s.gap
+    s.x, s.y, s.w, s.h = s.x + s.ax * (s.w - w), s.y + s.ay * (s.h - h), w, h
+    return s
+end
+
+Kit.CellBox = function(s, i)
+    local a, b = (i - 1) % s.per, math.floor((i - 1) / s.per)
+    if s.flush then a = a + s.per - math.min(s.per, s.n - b * s.per) end
+    if s.tall then a, b = b, a end
+    return { x = s.x + a * (s.cw + s.gap), y = s.y + b * (s.ch + s.gap), w = s.cw, h = s.ch }
 end
 
 local function SlotButton(parent, id, name, box, setup)
@@ -985,55 +1090,6 @@ local function KeyLabel(btn, over)
     btn.keyText = key
 end
 
-local function MakeStackButton(self, parent, row, i)
-    local def = STACK[row]
-    local btn, over = SlotButton(parent, (row - 1) * STACK_N + i, def.name .. i, StackBox(row, i), function(b)
-        if def.paged then
-            for k = 1, 18 do b:SetState(k, "action", (k - 1) * 12 + i) end
-            b:SetState(0, "action", i)
-            if i == STACK_N then for k = 16, 18 do b:SetState(k, "custom", Kit.EXIT_BUTTON) end end
-        else
-            for k = 0, 18 do b:SetState(k, "action", def.first + i - 1) end
-        end
-        local cfg = ButtonConfig(i)
-        cfg.keyBoundTarget = def.binding .. i
-        b:UpdateConfig(cfg)
-        b.__binding = def.binding .. i
-    end)
-    KeyLabel(btn, over)
-    btn.gkEdge, btn.still = over, not def.paged
-    return btn
-end
-
-local function BuildStacked(self, g)
-    if C.Like() then STACK_SIZE, STACK_STEP, STACK_ROW = ROWS_LIKE.size, ROWS_LIKE.step, ROWS_LIKE.step end
-    local x0, top, w = StackGeometry()
-    local h = (#STACK - 1) * STACK_ROW + STACK_SIZE
-    local bar = CreateFrame("Frame", "GonkastUIActionBar", g, "SecureHandlerStateTemplate")
-    local up = C.Like() and #STACK - 1 or 0
-    C.Place(bar, nil, g, { x = x0, y = top + up * STACK_ROW, w = w, h = STACK_SIZE })
-    bar:SetAttribute("_onstate-page", TURN)
-    local rest = CreateFrame("Frame", "GonkastUIActionBar2", g, "SecureHandlerStateTemplate")
-    C.Place(rest, nil, g, { x = x0, y = top + (up > 0 and 0 or STACK_ROW), w = w, h = h - STACK_ROW })
-    self.shade = up > 0 and { tex = Kit.RowShade(bar, x0, top, w, h), owner = bar, x = x0, y = top, h = h,
-        n = STACK_N, step = STACK_STEP, row = STACK_ROW, size = STACK_SIZE } or nil
-    self.bar, self.bar2 = bar, rest
-    self.buttons, self.dots = {}, {}
-    for row = 1, #STACK do
-        for i = 1, STACK_N do
-            local ok, btn = pcall(MakeStackButton, self, row == 1 and bar or rest, row, i)
-            if ok and btn then
-                btn.below = row ~= (up > 0 and #STACK or 1)
-                self.buttons[#self.buttons + 1] = btn
-            end
-        end
-    end
-    RegisterStateDriver(bar, "page", PageDriver())
-    RegisterStateDriver(bar, "visibility", "[petbattle] hide; show")
-    RegisterStateDriver(rest, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; show")
-    for _, btn in ipairs(self.buttons) do btn:UpdateAction() end
-end
-
 Kit.RowShade = function(owner, x, y, w, h, t)
     if not t then
         t = owner:CreateTexture(nil, "BACKGROUND", nil, -8)
@@ -1047,31 +1103,214 @@ Kit.RowShade = function(owner, x, y, w, h, t)
     return t
 end
 
-local SIDE = { x = 1866, y = 400, size = 40, step = 45, n = 12, first = 25, binding = "MULTIACTIONBAR3BUTTON" }
-M.HasSide = function(self) return C.Like() ~= nil and self.db.profile.sideBar ~= false end
-local function BuildSide(self)
-    if not M.HasSide(self) then return end
-    local g = C.Group("SideBarGroup", "RIGHT")
-    local bar = CreateFrame("Frame", "GonkastUISideBar", g, "SecureHandlerStateTemplate")
-    C.Place(bar, nil, g, { x = SIDE.x, y = SIDE.y, w = SIDE.size, h = (SIDE.n - 1) * SIDE.step + SIDE.size })
-    self.sideBar = bar
-    for i = 1, SIDE.n do
-        local box = { x = SIDE.x, y = SIDE.y + (i - 1) * SIDE.step, w = SIDE.size, h = SIDE.size }
-        local made, btn, over = pcall(SlotButton, bar, #STACK * STACK_N + i, "GonkastUISideButton" .. i, box, function(b)
-            for k = 0, 18 do b:SetState(k, "action", SIDE.first + i - 1) end
-            local cfg = ButtonConfig(i)
-            cfg.keyBoundTarget = SIDE.binding .. i
-            b:UpdateConfig(cfg)
-            b.__binding = SIDE.binding .. i
-        end)
-        if made and btn then
-            btn.side, btn.still, btn.gkEdge = true, true, over
-            KeyLabel(btn, over)
+local function PlaceCell(btn, bar, box)
+    local ib = Kit.IconBox(box, btn.rim)
+    btn.cell = box
+    C.Place(btn, nil, bar, ib)
+    C.Place(btn.slotBg, nil, bar, ib)
+    C.Place(btn.gkEdge, nil, bar, box)
+end
+
+local function LayRow(row)
+    local s = M.Shape(row.def.key)
+    row.shape = s
+    C.Place(row.bar, nil, row.group, s)
+    for i, btn in pairs(row.buttons) do
+        local on = i <= s.n
+        btn.off = not s.on
+        if on then PlaceCell(btn, row.bar, Kit.CellBox(s, i)) end
+        btn:SetShown(on)
+        btn.slotBg:SetShown(on)
+        btn.gkEdge:SetShown(on)
+    end
+    local show = not s.on and "hide" or row.def.paged and BAR_SHOW or ROW_SHOW
+    if show ~= row.show then
+        row.show = show
+        RegisterStateDriver(row.bar, "visibility", show)
+    end
+end
+
+local function MakeCell(row, at, i)
+    local def, frameTex = row.def, (C.Get("action-1-frame") or {}).tex or "skin/04_square_frame"
+    local btn, over = SlotButton(row.bar, (at - 1) * SLOTS + i, def.button .. i, Kit.CellBox(row.whole, i), function(b)
+        if def.paged then
+            for k = 1, 18 do b:SetState(k, "action", (k - 1) * 12 + i) end
+            b:SetState(0, "action", i)
+            if i == SLOTS then for k = 16, 18 do b:SetState(k, "custom", Kit.EXIT_BUTTON) end end
+        else
+            for k = 0, 18 do b:SetState(k, "action", def.first + i - 1) end
+        end
+        local cfg = ButtonConfig(i)
+        cfg.keyBoundTarget = def.binding .. i
+        b:UpdateConfig(cfg)
+        b.__binding = def.binding .. i
+    end)
+    KeyLabel(btn, over)
+    btn.rim, btn.gkEdge, btn.still = frameTex, over, not def.paged
+    btn.side = at > BLOCK or nil
+    btn.below = at ~= (C.Like() and BLOCK or 1)
+    if ns.Pad then ns.Pad.OwnKeys(btn) end
+    return btn
+end
+
+local function BuildRow(self, at)
+    local def, s = ROWS[at], M.Shape(ROWS[at].key)
+    local g = C.Group(def.group, def.side and "RIGHT" or "BOTTOM")
+    local bar = CreateFrame("Frame", def.name, g, "SecureHandlerStateTemplate")
+    C.Place(bar, nil, g, s)
+    local row = { def = def, group = g, bar = bar, shape = s, whole = RowBase(at), buttons = {} }
+    row.whole.per = SLOTS
+    self.rows[at] = row
+    if def.paged then
+        bar:SetAttribute("_onstate-page", TURN)
+        self.bar = bar
+    end
+    if self.shaded and not def.side then
+        row.shade = Kit.RowShade(bar, s.x, s.y, s.w, s.h)
+        row.shade:Hide()
+    end
+    for i = 1, SLOTS do
+        local ok, btn = pcall(MakeCell, row, at, i)
+        if ok and btn then
+            row.buttons[i] = btn
             self.buttons[#self.buttons + 1] = btn
-            btn:UpdateAction()
         end
     end
-    RegisterStateDriver(bar, "visibility", "[petbattle][vehicleui][overridebar][possessbar] hide; show")
+    LayRow(row)
+    if def.paged then RegisterStateDriver(bar, "page", PageDriver()) end
+    for _, btn in pairs(row.buttons) do btn:UpdateAction() end
+    return row
+end
+
+local function BuildRows(self)
+    self.rows, self.buttons = {}, self.buttons or {}
+    self.dots = self.dots or {}
+    if C.FreeBars() then
+        self.shaded = C.Like() ~= nil
+        C.Inherit("rows", "bars", { "rows", "bar2", "bar3", "petbar", "stancebar" })
+    end
+    for at, def in ipairs(ROWS) do
+        local s = M.Shape(def.key)
+        if s and s.on then BuildRow(self, at) end
+    end
+end
+
+M.FlyOut = function(self)
+    self.pendingFly = InCombatLockdown()
+    if self.pendingFly then return end
+    local root = C.Root()
+    local cx, cy = root:GetCenter()
+    if not cx then return end
+    for _, row in pairs(self.rows or {}) do
+        local x, y = row.bar:GetCenter()
+        local k = row.bar:GetEffectiveScale() / root:GetEffectiveScale()
+        local way = "UP"
+        if x and row.shape.tall then way = x * k > cx and "LEFT" or "RIGHT"
+        elseif y and y * k > cy then way = "DOWN" end
+        for _, btn in pairs(row.buttons) do
+            if btn:GetAttribute("flyoutDirection") ~= way then
+                btn:SetAttribute("flyoutDirection", way)
+                if btn.UpdateFlyout then pcall(btn.UpdateFlyout, btn) end
+            end
+        end
+    end
+end
+
+M.ApplyShapes = function(self)
+    if not (self.rows and self.bar) or InCombatLockdown() then return false end
+    for at, def in ipairs(ROWS) do
+        local s, row = M.Shape(def.key), self.rows[at]
+        if row and s then LayRow(row) elseif s and s.on then BuildRow(self, at) end
+    end
+    if C.FreeBars() then
+        Kit.LayPet(self)
+        Kit.LayStances(self)
+    end
+    ReassignBindings(self)
+    DimAll(self)
+    self:FlyOut()
+    return true
+end
+
+M.Reveal = function(self, on)
+    self.revealed = on or nil
+    if not C.FreeBars() then return end
+    self.pendingShapes = InCombatLockdown()
+    if self.pendingShapes then return end
+    Kit.LayPet(self)
+    Kit.LayStances(self)
+end
+
+local NAMES = { petbar = "Pet", stancebar = "Stances" }
+M.Bars = function(self)
+    local list = {}
+    if not self.rows then return list end
+    for at, def in ipairs(ROWS) do
+        local s = M.Shape(def.key)
+        if s then list[#list + 1] = { key = def.key, name = tostring(at), on = s.on, locked = def.paged } end
+    end
+    for _, key in ipairs({ "petbar", "stancebar" }) do
+        local s = self[key == "petbar" and "petBar" or "stanceBar"] and M.Shape(key)
+        if s then list[#list + 1] = { key = key, name = NAMES[key], on = s.on } end
+    end
+    return list
+end
+
+M.SetShape = function(self, key, field, value)
+    local base = not InCombatLockdown() and BaseOf(key)
+    if not base then return false end
+    local own = Stored(key, true)
+    own[field] = value
+    if value == base[field] and field ~= "lines" then own[field] = nil end
+    if next(own) == nil then self.db.profile.shapes[C.Drawn()][key] = nil end
+    return self:ApplyShapes()
+end
+
+M.StepShape = function(self, key, field, way)
+    local s = M.Shape(key)
+    if not s then return false end
+    if field == "lines" then
+        for lines = s.lines + way, way > 0 and s.n or 1, way do
+            if math.ceil(s.n / math.ceil(s.n / lines)) == lines then return self:SetShape(key, field, lines) end
+        end
+        return false
+    end
+    return self:SetShape(key, field, Whole(s[field] + way, field == "n" and 1 or 0, field == "n" and s.most or MOST_GAP))
+end
+
+local FIELDS = { "n", "lines", "tall", "gap" }
+M.Reshaped = function(_, key)
+    local own = Stored(key)
+    for _, field in ipairs(own and FIELDS or {}) do
+        if own[field] ~= nil then return true end
+    end
+    return false
+end
+
+M.ResetShape = function(self, key)
+    local own = Stored(key)
+    if not own or InCombatLockdown() then return end
+    for _, field in ipairs(FIELDS) do own[field] = nil end
+    if next(own) == nil then self.db.profile.shapes[C.Drawn()][key] = nil end
+    self:ApplyShapes()
+end
+
+local function Copies(all)
+    local out = {}
+    for key, own in pairs(all or {}) do
+        out[key] = {}
+        for field, v in pairs(own) do out[key][field] = v end
+    end
+    return out
+end
+M.Shapes = function(self, new)
+    local p, layout = self.db.profile, C.Drawn()
+    if new then
+        p.shapes = p.shapes or {}
+        p.shapes[layout] = Copies(new)
+        self:ApplyShapes()
+    end
+    return Copies(p.shapes and p.shapes[layout])
 end
 
 local PAD_STICKS = {
@@ -1272,15 +1511,15 @@ M.OnEnable = function(self)
         ns:Print("Action bar: secure snippets don't work on this client; Blizzard's bar stays.")
         return
     end
-    local g = C.Group("ActionBarGroup", "BOTTOM")
     local mode = C.BarMode()
+    local g = mode ~= "stacked" and C.Group("ActionBarGroup", "BOTTOM")
     self.dynamic = mode == "dynamic"
     self.direct = mode == "pad" and not _G.ConsolePort
     if C.Layout() == "plates" and mode ~= "stacked" and self.db.profile.comb ~= false then MoveToComb() end
-    if mode == "stacked" then BuildStacked(self, g)
-    else BuildPaged(self, g) end
-    BuildSide(self)
+    if mode ~= "stacked" then BuildPaged(self, g) end
+    BuildRows(self)
 
+    g = g or self.rows[1].group
     StowOldBars()
     WatchConsolePortBar(self)
     Kit.BuildPetBar(self, g)
@@ -1311,6 +1550,9 @@ M.OnEnable = function(self)
             bindings[#bindings + 1] = btn.__binding or ("ACTIONBUTTON" .. i)
             if self.dynamic then bindings[#bindings + 1] = tostring(i) end
         end
+        for at, def in ipairs(ROWS) do
+            for i = 1, Offered(at) and not self.rows[at] and SLOTS or 0 do bindings[#bindings + 1] = def.binding .. i end
+        end
         ns.Pad.WatchDevice(bindings, function()
             UpdateKeys(self)
             Kit.PetKeys(self)
@@ -1330,12 +1572,14 @@ M.OnEnable = function(self)
     LAB.RegisterCallback(self, "OnButtonUpdate", function(_, btn)
         if not (btn.gkEdge and (btn.slotted or btn:GetParent() == self.bar)) then return end
         DimEmpty(self, btn)
-        if self.shade and not late then
+        if self.shaded and not late then
             late = true
             C_Timer.After(0, function() late = nil FitShade(self) end)
         end
     end)
     DimAll(self)
+    self:FlyOut()
+    if self.shaded then C.OnPieceSize("bars", function() FitShade(self) end) end
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "ACTIONBAR_PAGE_CHANGED", "PLAYER_ENTERING_WORLD",
@@ -1352,6 +1596,8 @@ M.OnEnable = function(self)
             if self.pendingSame then self:ApplySameBars() end
             if self.pendingExtra then Kit.PlaceExtra(self) end
             DimAll(self)
+            if self.pendingFly then self:FlyOut() end
+            if self.pendingShapes then self:Reveal(self.revealed) end
             if paged and GetActionBarPage and GetActionBarPage() ~= 1 then
                 local set = (C_ActionBar and C_ActionBar.SetActionBarPage) or ChangeActionBarPage
                 if set then pcall(set, 1) end

@@ -84,7 +84,8 @@ C.Get = function(name)
 end
 C.Override = function(name, box) moved[name] = box end
 
-C.Skins = { { "walnut", "Walnut" }, { "iron", "Black Iron" }, { "dwarf", "Dwarf Mountaineer" }, { "rexxar", "Rexxar Beastmaster" }, { "hunter", "Hunter Survival" }, { "winter", "Winter Veil" }, { "astrolabe", "Astrolabe" } }
+C.Skins = { { "walnut", "Walnut" }, { "iron", "Black Iron" }, { "dwarf", "Dwarf Mountaineer" }, { "astrolabe", "Astrolabe" },
+    { "rexxar", "Rexxar Beastmaster", true }, { "hunter", "Hunter Survival", true }, { "winter", "Winter Veil", true } }
 C.SkinName = function(key)
     for _, s in ipairs(C.Skins) do
         if s[1] == key then return s[2] end

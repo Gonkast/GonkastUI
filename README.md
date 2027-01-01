@@ -35,9 +35,13 @@ It is still a beta: raids, arena and controllers need more testing.
 
 Change it in `/gui`, Look. To move and resize the pieces, type `/gui edit`.
 
-## Six skins
+## Seven skins
 
-![The six skins: Walnut, Black Iron, Dwarf Mountaineer, Rexxar Beastmaster, Hunter Survival and Winter Veil](.github/skins.png)
+![Walnut, Black Iron, Dwarf Mountaineer and Astrolabe](.github/skins.png)
+
+Rexxar, Hunter and Winter are not recommended for now. They still work, but they may be redone.
+
+![Rexxar Beastmaster, Hunter Survival and Winter Veil](.github/skins-more.png)
 
 ## In a fight
 
@@ -46,8 +50,6 @@ Change it in `/gui`, Look. To move and resize the pieces, type `/gui edit`.
 Every button answers when you use it. When the enemy dies, its half of the frame leaves, and with Explorer Mode the whole interface steps aside until you need it again.
 
 ## Everything in `/gui`
-
-![The options panel: layouts, what hides while you travel, nameplates, bars and windows](.github/options.gif)
 
 Point at anything to see a picture of what it does. You can also search an option by name.
 
@@ -63,6 +65,7 @@ Point at anything to see a picture of what it does. You can also search an optio
 
 - **Nameplates:** your debuffs with their time, enemy casts, and in a group a color that tells you who the enemy is after.
 - **Party and raid:** your heals on each member with the time left, the healers' mana and a damage meter.
+- **Cooldowns:** your important spells at both sides of your character, in rings that fill again. Shamans also get a totem bar.
 - **Travel:** Explorer Mode hides the interface until you need it, and a radial menu has your favorites, mounts and emotes.
 - **Stories:** the camera frames your conversations, and the words of the NPCs show in soft, centered text.
 

@@ -257,6 +257,7 @@ local function Cards(self, page, col, grid, list, get, set, needsReload, words)
     local base, rows = get(), {}
     for i, it in ipairs(list) do
         local size = self.GRIDS[grid]
+        if it.before then it.before() end
         local row = Enlist(self, page, P.Card(page, size[2], size[3], it[2], grid == "skin" and 11 or 12), it[2], it[3], needsReload)
         row.grid, row.extra, row.pic, row.v, row.button, row.key = grid, words or "", it[4], it[1], row, needsReload and list or nil
         Hover(self, row, row)
@@ -303,6 +304,7 @@ local function Note(page, col, text, warn)
     col.Add(fs)
     return fs
 end
+Kit.Note = Note
 
 M.GRIDS = { layout = { 2, 176, 98, 127 }, skin = { 3, 115, 51, 80 }, bar = { 2, 176, 64, 93 }, chip = { 4, 85, 74, 81 } }
 

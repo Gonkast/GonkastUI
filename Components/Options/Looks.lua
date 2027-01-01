@@ -126,9 +126,13 @@ local ABOUT = {
 
 local SHORT = { walnut = "Walnut", iron = "Black Iron", dwarf = "Dwarf", rexxar = "Rexxar", hunter = "Hunter", winter = "Winter", astrolabe = "Astrolabe" }
 M.BuildSkin = function(self, page, col)
-    local p, list = Kit.Live(ns.db), {}
+    local p, list, apart = Kit.Live(ns.db), {}, false
     for i, s in ipairs(C.Skins) do
-        list[i] = { s[1], SHORT[s[1]] or s[2], s[2] .. ". " .. (ABOUT[s[1]] or { "", "" })[2], "skin:" .. s[1] }
+        list[i] = { s[1], SHORT[s[1]] or s[2], s[2] .. ". " .. (ABOUT[s[1]] or { "", "" })[2] .. (s[3] and " Not recommended for now." or ""), "skin:" .. s[1] }
+        if s[3] and not apart then
+            apart = true
+            list[i].before = function() Kit.Note(page, col, "Not recommended for now. They still work, but they may be redone.", true) end
+        end
     end
     page.rows = {}
     for _, row in ipairs(Kit.Cards(self, page, col, "skin", list, function() return C.SkinName(p.skin) and p.skin or C.Skins[1][1] end,

@@ -513,13 +513,22 @@ local function BuildTune(w)
     w.skinName = Text(f, 15)
     w.skinName:SetPoint("TOPRIGHT", f, "TOPLEFT", LIST_X + CW, -143)
     w.skins = {}
-    for i, s in ipairs(C.Skins) do
+    local good, apart = 0, 0
+    for _, s in ipairs(C.Skins) do
+        local across, down
+        if s[3] then
+            apart = apart + 1
+            across, down = apart, 1
+        else
+            across, down = good, 0
+            good = good + 1
+        end
         local card = Kit.SkinCard(f, s[1], SKIN_W)
         local k = card:GetScale()
-        card:SetPoint("TOPLEFT", f, "TOPLEFT", (LIST_X + (i - 1) % 4 * (SKIN_W + 9)) / k, -(170 + math.floor((i - 1) / 4) * 54) / k)
+        card:SetPoint("TOPLEFT", f, "TOPLEFT", (LIST_X + across * (SKIN_W + 9)) / k, -(170 + down * 54) / k)
         card.gold = Kit.Gold(card)
         card.gold:SetScale(1 / k)
-        local function Point() Say(w, s[2], "The frames, the bars and the windows, all in the same material.", "skin", { skin = s[1] }) end
+        local function Point() Say(w, s[2], s[3] and "Rexxar, Hunter and Winter are not recommended for now. They still work, but they may be redone." or "The frames, the bars and the windows, all in the same material.", "skin", { skin = s[1] }) end
         card:SetScript("OnEnter", function() Point(); Refresh(w) end)
         card:SetScript("OnClick", function()
             w.skin = s[1]
@@ -529,6 +538,12 @@ local function BuildTune(w)
         end)
         w.skins[s[1]] = card
     end
+    w.apart = Text(f, 12)
+    w.apart:SetPoint("LEFT", f, "TOPLEFT", LIST_X, -247)
+    w.apart:SetWidth(SKIN_W)
+    w.apart:SetJustifyH("LEFT")
+    w.apart:SetTextColor(ns.Panel.WARN[1], ns.Panel.WARN[2], ns.Panel.WARN[3])
+    w.apart:SetText("Not advised for now")
     Head(f, 290, "Action bar")
     w.barRow = ChoiceRow(w, 316, 4, "bars", "bar", function(v)
         w.raw, w.bar = v, v

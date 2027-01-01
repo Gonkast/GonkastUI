@@ -11,6 +11,7 @@ local DEF = { panelW = 243, panelH = 446, btnW = 190, btnH = 39, first = 70, ste
 local CAP_TOP, CAP_BOTTOM = 126, 110
 local DIM_ALPHA = 0.53
 local PANEL_PAD = 0
+local function Crown() return C.Art("menuTop") or 0 end
 local PLAQUE = { cx = 229, cy = 31, w = 210, h = 28 }
 
 local function Geo()
@@ -100,7 +101,7 @@ local function BuildPanel(f)
     local path, l, r, t, b, info = C.Texture("skin/menu_panel_main")
     p.parts = {}
     if path and info then
-        local vTop = CAP_TOP / info.ch
+        local vTop = (CAP_TOP + Crown()) / info.ch
         local vBot = (info.h - CAP_BOTTOM) / info.ch
         for i, v in ipairs({ { t, vTop }, { vTop, vBot }, { vBot, b } }) do
             local tex = p:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -194,6 +195,7 @@ local function Arrange(self)
 
     local p = self.panel
     local ps = g.panelW / (p.spriteW or 458)
+    g.first = g.first + Crown() * ps
     local rows = #ordered
     local h = g.first + (rows - 1) * g.step + g.btnH + g.bottom
     if secondFrom > 1 and secondFrom <= rows then h = h + g.section end
@@ -216,7 +218,7 @@ local function Arrange(self)
     if not InCombatLockdown() then f:SetSize(g.panelW * k, h * k) end
 
     if p.parts[1] then
-        local top, bot = CAP_TOP * ps * k, CAP_BOTTOM * ps * k
+        local top, bot = (CAP_TOP + Crown()) * ps * k, CAP_BOTTOM * ps * k
         local a, m, z = p.parts[1], p.parts[2], p.parts[3]
         a:ClearAllPoints(); a:SetPoint("TOPLEFT", p, "TOPLEFT"); a:SetPoint("TOPRIGHT", p, "TOPRIGHT"); a:SetHeight(top)
         z:ClearAllPoints(); z:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT"); z:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT"); z:SetHeight(bot)

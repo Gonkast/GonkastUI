@@ -94,7 +94,7 @@ If you prefer another addon for a part, ours steps aside: Sorted or W2UI for the
 |---|---|
 | `/gui` | Opens the options |
 | `/gui welcome` | Opens the welcome window again |
-| `/gui edit` | Edit Mode: drag the pieces, and resize them with the mouse wheel |
+| `/gui edit` | Edit Mode: drag the pieces, resize them, choose when each one shows, and keep or share your own layouts |
 | `/gui test party` | Made-up units to see the interface; also `raid`, `arena`, `boss` and `off` |
 | `/gui explorer on` | Hides the interface while you travel; `off` keeps it in view |
 | `/gui report` | A text to copy when something does not work |
@@ -121,6 +121,7 @@ GonkastUI would not exist without the work of other authors. Thank you all.
 | Addon | Authors | What GonkastUI takes from it |
 |---|---|---|
 | [Glass](https://github.com/mixxorz/Glass) and Glass Forever | Mitchel Cabuloy (mixxorz) and Nelson Abrantes (Rethz) | The chat engine, adapted. MIT: `Components/Chat/Glass/LICENSE` |
+| [Plumber](https://github.com/Peterodox/Plumber) | Peterodox and Raenore | The look and the feel of the options panel and Edit Mode: its artwork (`Media/Plumber`) and how its settings move. GPL-3.0 |
 | MyCustomFrames | Gonkast | The previous addon: secret values, nameplates, cast bars and experience wheel |
 
 ### Ideas and techniques

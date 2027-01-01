@@ -94,7 +94,7 @@ local function SkinCard(page, skin, width)
     return card
 end
 
-local THUMB_H, PITCH = 60, 75
+local THUMB_H = 60
 local function ThumbRow(page, x, y, thumb, name, desc)
     local row = CreateFrame("Button", nil, page)
     row:SetSize(Kit.CW, THUMB_H + 10)
@@ -121,44 +121,23 @@ local ABOUT = {
     rexxar = { "For the Beastmaster", "Rexxar's own, for those who fight beside their beast." },
     hunter = { "Deep in the woods", "The green of the woods, for hunters." },
     winter = { "For the holidays", "Winter Veil, all year if you like." },
+    astrolabe = { "By the stars", "Plain bronze and dark slate, with an astrolabe on your portrait." },
 }
 
+local SHORT = { walnut = "Walnut", iron = "Black Iron", dwarf = "Dwarf", rexxar = "Rexxar", hunter = "Hunter", winter = "Winter", astrolabe = "Astrolabe" }
 M.BuildSkin = function(self, page, col)
-    local p = Kit.Live(ns.db)
-    local rows, group = {}, CreateFrame("Frame", nil, page)
-    local mark = Kit.Watch(self, group, function() return p.skin end, true)
-    local function Chosen() return C.SkinName(p.skin) and p.skin or C.Skins[1][1] end
-    group.Refresh = function()
-        local chosen = Chosen()
-        for key, row in pairs(rows) do
-            local soon = key == chosen and key ~= C.Skin()
-            row.Mark(key == chosen)
-            row.under:SetText(soon and "After a reload" or row.short)
-            C.Paint(row.under, soon and "title" or "sub")
-        end
-    end
+    local p, list = Kit.Live(ns.db), {}
     for i, s in ipairs(C.Skins) do
-        local about = ABOUT[s[1]] or { "", "" }
-        local row = ThumbRow(page, 0, (i - 1) * PITCH, 154, s[2], about[1])
-        row.short, row.desc, row.pic, row.sec, row.reload = about[1], about[2], "skin:" .. s[1], page.sec, true
-        local card = SkinCard(row, s[1], 154)
-        card:SetPoint("LEFT", row, "LEFT", 0, 0)
-        card:EnableMouse(false)
-        row.gold = Gold(card)
-        row:SetScript("OnEnter", function() self:Point(row) end)
-        row:SetScript("OnClick", function()
-            if p.skin == s[1] then return end
-            p.skin = s[1]
-            mark()
-            group.Refresh()
-            Kit.Click()
-        end)
-        rows[s[1]] = row
+        list[i] = { s[1], SHORT[s[1]] or s[2], s[2] .. ". " .. (ABOUT[s[1]] or { "", "" })[2], "skin:" .. s[1] }
     end
-    page.rows = rows
-    page.Start = function() return rows[Chosen()] end
-    col.y = col.y + #C.Skins * PITCH
-    tinsert(self.controls, group)
+    page.rows = {}
+    for _, row in ipairs(Kit.Cards(self, page, col, "skin", list, function() return C.SkinName(p.skin) and p.skin or C.Skins[1][1] end,
+        function(v) p.skin = v end, true, "theme style")) do
+        local card = SkinCard(row.view, row.v, 189)
+        card:SetPoint("TOPLEFT", row.view, "TOPLEFT", -14, 24)
+        card:EnableMouse(false)
+        page.rows[row.v] = row
+    end
 end
 
 local LAYOUTS = {
@@ -173,11 +152,10 @@ local MARKS = { ["Your frame"] = "You", ["Your target"] = "Your target", ["You a
 
 local FOE = { 1, 0.46, 0.36 }
 
-local function Marks(over, zones, k, size)
+local function Marks(over, zones, k, size, w, h)
     for _, z in ipairs(zones) do
         local label = MARKS[z[3]]
         if label then
-            local w, h = over:GetWidth(), over:GetHeight()
             local x0, y0 = math.max(1, z[4] * k), math.max(1, z[5] * k)
             local x1, y1 = math.min(w - 1, (z[4] + z[6]) * k), math.min(h - 1, (z[5] + z[7]) * k)
             local f = CreateFrame("Frame", nil, over)
@@ -187,7 +165,8 @@ local function Marks(over, zones, k, size)
             for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT", true }, { "TOPRIGHT", "BOTTOMRIGHT", true } }) do
                 local t = f:CreateTexture(nil, "OVERLAY")
                 t:SetPoint(e[1]); t:SetPoint(e[2])
-                if e[3] then t:SetWidth(1) else t:SetHeight(1) end
+                local thin = size > 0 and 1.4 or 1
+                if e[3] then t:SetWidth(thin) else t:SetHeight(thin) end
                 t:SetColorTexture(c[1], c[2], c[3], 0.95)
             end
             if size > 0 then
@@ -230,7 +209,7 @@ local function Scene(owner, layout, w, h, size)
     local over = CreateFrame("Frame", nil, holder)
     over:SetAllPoints(holder)
     over:SetFrameLevel(holder:GetFrameLevel() + 20)
-    Marks(over, zones, PX * k, size)
+    Marks(over, zones, PX * k, size, w, h)
     return holder
 end
 
@@ -261,11 +240,15 @@ local function Arrows(parent, size)
     return f
 end
 
+local function About(it)
+    return it[4] .. (it[5] and " Made to be arranged your way in Edit Mode." or " Edit Mode moves everything, but that takes you out of this design.")
+end
+
 local function LayoutRows(page, x, y, pitch, enter, click)
     local rows = {}
     for i, it in ipairs(LAYOUTS) do
         local row = ThumbRow(page, x, y + (i - 1) * pitch, 108, it[2], it[3])
-        row.v, row.desc, row.pic = it[1], it[4] .. (it[5] and " Made to be arranged your way in Edit Mode." or " Edit Mode moves everything, but that takes you out of this design."), "layout:" .. it[1]
+        row.v, row.desc, row.pic = it[1], About(it), "layout:" .. it[1]
         local thumb = CreateFrame("Frame", nil, row)
         thumb:SetSize(108, THUMB_H)
         thumb:SetPoint("LEFT", row, "LEFT", 0, 0)
@@ -285,23 +268,23 @@ local function LayoutRows(page, x, y, pitch, enter, click)
     return rows
 end
 
+local ORDER = { "plates", "split", "classic", "corners", "modern", "legacy" }
 M.BuildLayout = function(self, page, col)
-    local group, rows = CreateFrame("Frame", nil, page), nil
-    local mark = Kit.Watch(self, group, C.Layout, true)
-    rows = LayoutRows(page, 0, 0, PITCH, function(row) self:Point(row) end, function(row)
-        if C.Layout() == row.v then return end
-        C.ChooseLayout(row.v)
-        mark()
-        self:Refresh()
-    end)
-    for _, row in ipairs(rows) do row.sec, row.reload = page.sec, true end
-    group.Refresh = function() rows.Refresh(C.Layout()) end
-    page.cards = rows
-    page.Start = function()
-        for _, row in ipairs(rows) do if row.v == C.Layout() then return row end end
+    local by, list = {}, {}
+    for _, it in ipairs(LAYOUTS) do by[it[1]] = it end
+    for i, v in ipairs(ORDER) do list[i] = { v, by[v][2], About(by[v]), "layout:" .. v } end
+    for _, row in ipairs(Kit.Cards(self, page, col, "layout", list, function() return C.Layout() end, C.ChooseLayout, true, "hud layout position")) do
+        local refresh = row.Refresh
+        row.Refresh = function()
+            refresh()
+            Show(row.view, row.v, 170, 96, 0)
+        end
     end
-    tinsert(self.controls, group)
-    col.y = col.y + #LAYOUTS * PITCH
+    col.Add(Kit.ButtonRow(self, page, "Move things around", "Every piece can be moved, in every layout", "Edit Mode", function() ns:SlashCommand("edit") end))
 end
 
+Kit.LAYOUTS = {}
+for i, v in ipairs(ORDER) do
+    for _, it in ipairs(LAYOUTS) do if it[1] == v then Kit.LAYOUTS[i] = { v, it[2], it[3] } end end
+end
 Kit.ShowScene, Kit.Rim, Kit.Gold, Kit.SkinCard, Kit.LayoutRows = Show, Rim, Gold, SkinCard, LayoutRows

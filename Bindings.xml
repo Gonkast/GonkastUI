@@ -8,4 +8,10 @@
     <Binding name="GONKASTUI_PEEK" runOnUp="true" category="ADDONS">
         GonkastUI_Peek(keystate)
     </Binding>
+    <Binding name="CLICK GonkastUITotemButton1:Keybind" category="ADDONS"/>
+    <Binding name="CLICK GonkastUITotemButton2:Keybind" category="ADDONS"/>
+    <Binding name="CLICK GonkastUITotemButton3:Keybind" category="ADDONS"/>
+    <Binding name="CLICK GonkastUITotemButton4:Keybind" category="ADDONS"/>
+    <Binding name="CLICK GonkastUITotemButton5:Keybind" category="ADDONS"/>
+    <Binding name="CLICK GonkastUITotemButton6:Keybind" category="ADDONS"/>
 </Bindings>

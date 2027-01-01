@@ -84,7 +84,7 @@ C.Get = function(name)
 end
 C.Override = function(name, box) moved[name] = box end
 
-C.Skins = { { "walnut", "Walnut" }, { "iron", "Black Iron" }, { "dwarf", "Dwarf Mountaineer" }, { "rexxar", "Rexxar Beastmaster" }, { "hunter", "Hunter Survival" }, { "winter", "Winter Veil" } }
+C.Skins = { { "walnut", "Walnut" }, { "iron", "Black Iron" }, { "dwarf", "Dwarf Mountaineer" }, { "rexxar", "Rexxar Beastmaster" }, { "hunter", "Hunter Survival" }, { "winter", "Winter Veil" }, { "astrolabe", "Astrolabe" } }
 C.SkinName = function(key)
     for _, s in ipairs(C.Skins) do
         if s[1] == key then return s[2] end
@@ -211,6 +211,23 @@ C.SetBar = function(m)
 end
 C.BarFor = function(layout, m) return LIKE[layout] and m ~= "pad" and "stacked" or m end
 C.BarMode = function() return C.BarFor(C.Layout(), C.BarChoice()) end
+C.LayoutBar = function(layout)
+    local p = ns.db.profile
+    if p.layoutBars then return p.layoutBars[layout] end
+    local m = layout == C.Layout() and p.barMode
+    return m ~= "pad" and m or nil
+end
+C.SetLayoutBar = function(layout, m)
+    local p = ns.db.profile
+    KeepBar(p)
+    p.layoutBars[layout] = m
+    if layout == C.Layout() and p.barMode ~= "pad" then p.barMode = m end
+end
+local drawnBar
+C.DrawnBar = function()
+    drawnBar = drawnBar or ns.db and C.BarMode()
+    return drawnBar or C.BarMode()
+end
 
 C.Texture = function(key, skin)
     local tex = skin and ns.GetConfig("Textures", skin) or Textures()
@@ -472,6 +489,7 @@ C.PIECES = {
     bar8 = { groups = { "Bar8Group" } },
     petbar = { groups = { "PetBarGroup" } },
     stancebar = { groups = { "StanceBarGroup" } },
+    totembar = { groups = { "TotemBarGroup" } },
     pet = { groups = { "PetGroup" }, with = { classic = "bars", split = "bars", corners = "bars", plates = "bars", modern = "player", legacy = "player" } },
     extra = { groups = { "ExtraAbilityGroup" } },
     dismount = { groups = { "DismountGroup" } },
@@ -489,6 +507,8 @@ C.PIECES = {
     timeline = { groups = { "BossTimelineGroup" } },
     warnings = { groups = { "BossWarningGroup" } },
     meter = { groups = { "DamageMeterGroup" } },
+    cooldowns = { groups = { "CooldownGroup" } },
+    cooldownbars = { groups = { "CooldownBarGroup" } },
     buffs = { groups = { "AurasGroup" } },
     tooltip = { groups = { "TooltipGroup" } },
     mirror = { groups = { "MirrorGroup" } },
@@ -543,10 +563,18 @@ C.Inherit = function(mark, from, keys)
         for _, key in ipairs(old and keys or {}) do all[key] = all[key] or { unpack(old) } end
     end
 end
-C.PieceParent = function(key)
+C.PieceFrom = function(key)
     local w = C.PIECES[key] and C.PIECES[key].with
     if type(w) == "table" then return w[liveLayout or C.Layout()] end
     return w
+end
+C.PieceLoose = function(key)
+    local l = key ~= "target" and Saved("loose")
+    return l and l[key] and true or false
+end
+C.PieceParent = function(key)
+    if C.PieceLoose(key) then return end
+    return C.PieceFrom(key)
 end
 C.Move = function(key)
     local m = Moves()
@@ -628,6 +656,7 @@ end
 local function ApplyMove(g)
     if g.place then return g.place() end
     local k, tx, ty = Change(g.piece)
+    if g.drift then k, tx, ty = g.drift[1], g.drift[2], g.drift[3] end
     local b = g.base
     if not b then
         if k == 1 and tx == 0 and ty == 0 then return end
@@ -672,12 +701,52 @@ C.ApplyMoves = function()
     for key, fn in pairs(sizeHooks) do fn(Size(key)) end
 end
 C.MovesAfterCombat = function() if movesPending then C.ApplyMoves() end end
+
+local GLIDE = "pieces"
+C.LandPieces = function()
+    if not (ns.Panel and ns.Panel.Moving(GLIDE)) then return end
+    ns.Panel.Stop(GLIDE)
+    for _, g in pairs(liveGroups) do g.drift = nil end
+    C.ApplyMoves()
+end
+C.GlidePieces = function(fn, done)
+    C.LandPieces()
+    if ns.Panel.still or InCombatLockdown() then
+        fn()
+        if done then done() end
+        return
+    end
+    local from, any = {}, false
+    for _, g in pairs(liveGroups) do
+        if not g.place then from[g] = { Change(g.piece) } end
+    end
+    fn()
+    for g, a in pairs(from) do
+        local k, x, y = Change(g.piece)
+        if k == a[1] and x == a[2] and y == a[3] then from[g] = nil else a.to, any = { k, x, y }, true end
+    end
+    if not any then
+        if done then done() end
+        return
+    end
+    ns.Panel.Tween(GLIDE, 0.28, function(t)
+        for g, a in pairs(from) do
+            g.drift = nil
+            if t < 1 then
+                local way = {}
+                for i = 1, 3 do way[i] = a[i] + (a.to[i] - a[i]) * t end
+                g.drift = way
+            end
+            ApplyMove(g)
+        end
+    end, done)
+end
 C.OnRescale(C.ApplyMoves)
-C.SetMove = function(key, x, y)
+C.SetMove = function(key, x, y, later)
     local m = Moves(true)
     if not m then return end
     m[KeyOf(key)] = (x ~= 0 or y ~= 0) and { x, y } or nil
-    C.ApplyMoves()
+    if not later then C.ApplyMoves() end
 end
 C.SetPieceSize = function(key, k, cx, cy)
     local all, g = Saved("sizes", true), C.PieceGroup(key)
@@ -707,17 +776,60 @@ C.ChooseLayout = function(name)
     if p.sizes then p.sizes[name] = nil end
     if name == liveLayout then C.ApplyMoves() end
 end
-C.PieceSizes = function(new)
-    local all, out = Saved("sizes", new ~= nil), {}
-    if new then
-        for key in pairs(C.PIECES) do
-            key = KeyOf(key)
-            all[key] = new[key] and { unpack(new[key]) } or nil
-        end
-        C.ApplyMoves()
+C.UseLayout = function(name)
+    local p = ns.db.profile
+    KeepBar(p)
+    p.layout = name
+end
+
+local MIN_OPACITY = 20
+C.SEEN = { "always", "combat", "target", "mouse", "never" }
+local SEEN = {}
+for _, v in ipairs(C.SEEN) do SEEN[v] = v ~= "always" end
+C.PieceOpacity = function(key)
+    local t = Saved("opacity")
+    local v = t and tonumber(t[KeyOf(key)])
+    return v and math.min(100, math.max(MIN_OPACITY, v)) or 100
+end
+C.PieceSeen = function(key)
+    local t = Saved("seen")
+    local v = t and t[KeyOf(key)]
+    return SEEN[v] and v or "always"
+end
+local function Shade(kind, key, v)
+    local t = Saved(kind, true)
+    if not t then return end
+    t[KeyOf(key)] = v
+    if ns.Seen then ns.Seen.Refresh() end
+end
+C.SetPieceOpacity = function(key, v)
+    v = math.floor(math.min(100, math.max(MIN_OPACITY, v)) + 0.5)
+    Shade("opacity", key, v < 100 and v or nil)
+end
+C.SetPieceSeen = function(key, v) Shade("seen", key, SEEN[v] and v or nil) end
+C.SetPieceLoose = function(key, on)
+    local t = Saved("loose", true)
+    if not t then return end
+    t[key] = on and true or nil
+    C.ApplyMoves()
+end
+
+C.PIECE_KINDS = { "moves", "sizes", "opacity", "seen", "loose" }
+C.PieceChanged = function(key)
+    for _, kind in ipairs(C.PIECE_KINDS) do
+        local t = Saved(kind)
+        if t and t[kind == "loose" and key or KeyOf(key)] ~= nil then return true end
     end
-    for key, t in pairs(all or {}) do out[key] = { unpack(t) } end
-    return out
+    return false
+end
+C.ClearPiece = function(key, later)
+    for _, kind in ipairs(C.PIECE_KINDS) do
+        local t = Saved(kind)
+        if t then t[kind == "loose" and key or KeyOf(key)] = nil end
+    end
+    if later then return end
+    C.ApplyMoves()
+    if ns.Seen then ns.Seen.Refresh() end
 end
 C.Rebase = function(key, dx, dy)
     local p = ns.db and ns.db.profile
@@ -1062,20 +1174,6 @@ C.BarShadow = function(owner, bar)
     return tex
 end
 
-C.BarShade = function(owner, bar, strength)
-    local art = (ns.GetConfig("OptionsArt") or {}).xp_track
-    if not (art and art.inner_shadow and C.InnerShadowOn()) then return end
-    local base, e = art.base, art.inner_shadow
-    local k = bar:GetHeight() / e.h
-    local tw, th = base.w / (base.r - base.l) * k, base.h / (base.b - base.t) * k
-    local ghost = CreateFrame("Frame", nil, owner)
-    ghost:SetPoint("TOPLEFT", bar, "TOPLEFT", (base.l - e.l) * tw, (e.t - base.t) * th)
-    ghost:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", (base.r - e.r) * tw, (e.b - base.b) * th)
-    local tex = C.Long(owner, ghost, "xp_track", "inner_shadow", "ARTWORK", 0)
-    if tex then tex:SetAlpha((strength or 1) * C.ShadowAlpha()) end
-    return tex
-end
-
 C.GemShadow = function(gem, size)
     local owner = CreateFrame("Frame", nil, gem)
     owner:SetFrameLevel(math.max(0, gem:GetFrameLevel() - 1))
@@ -1132,10 +1230,10 @@ C.Select = function(owner, region, key, grow)
 end
 
 C.THREAT_COLOR = { 1, 0.16, 0.08 }
-C.Threat = function(owner, region, key)
+C.Threat = function(owner, region, key, color)
     local a, b = C.Select(owner, region, key, 2.5), C.Select(owner, region, key, 4)
     if not (a and b) then return end
-    for _, t in ipairs({ a, b }) do t:SetVertexColor(unpack(C.THREAT_COLOR)) end
+    for _, t in ipairs({ a, b }) do t:SetVertexColor(unpack(color or C.THREAT_COLOR)) end
     b:SetAlpha(0.55)
     local on = false
     return function(show)

@@ -378,6 +378,7 @@ local function ColorPlayerHealth(p)
 end
 
 local function UpdatePlayerHealth(p)
+    M.Fall(p)
     local own = p.corner and { p.healthR } or p.split and { p.healthL } or { p.healthL, p.healthR }
     for _, bar in ipairs(own) do
         if bar and M.testHealth then
@@ -711,6 +712,7 @@ end
 local function UpdateCombo(p)
     if p.gems then
         local cur, max = ComboCount()
+        if p.down then cur, max = 0, 0 end
         SpaceCombo(p, max)
         local _, class = UnitClass("player")
         local col = GEM_COLOR[CLASS_POWER[class] or ""] or GEM_COLOR.ComboPoints
@@ -728,6 +730,7 @@ local function UpdateCombo(p)
         return
     end
     local cur, max = ComboCount()
+    if p.down then cur, max = 0, 0 end
     SpaceCombo(p, max)
     for i, t in ipairs(p.combo) do
         local shown = i <= max
@@ -740,6 +743,25 @@ local function UpdateCombo(p)
         end
     end
     PopCombo(p, cur, max)
+end
+
+M.Down = function()
+    local test, edit = ns:GetModule("TestMode", true), ns:GetModule("EditMode", true)
+    if M.testHealth or test and test.scene or edit and edit.active then return false end
+    if UnitIsFeignDeath and API.SafeBool(UnitIsFeignDeath, "player") then return false end
+    return API.SafeBool(UnitIsDeadOrGhost, "player") or false
+end
+M.Fall = function(p)
+    local down = M.Down()
+    if (p.down or false) == down then return end
+    p.down = down
+    for _, side in ipairs(p.corner and { "R" } or p.split and { "L" } or { "L", "R" }) do
+        for _, bar in ipairs({ p["health" .. side] or false, p["power" .. side] or false }) do
+            if bar then bar:SetAlpha(down and 0 or 1) end
+        end
+        if p["name" .. side] then p["name" .. side]:SetShown(not down) end
+    end
+    UpdateCombo(p)
 end
 
 local function ScaleAround(group, box, k)
@@ -2322,6 +2344,7 @@ M.OnEnable = function(self)
     end
     C_Timer.NewTicker(1, function()
         local p = self.player
+        if p then M.Fall(p) end
         if p and p.model and not p.corner and p.sight ~= nil and UnitExists("target") and InSight() ~= p.sight then
             UpdatePortrait(p, true)
         end
@@ -2333,12 +2356,15 @@ M.OnEnable = function(self)
                           "PARTY_LEADER_CHANGED", "PLAYER_ROLES_ASSIGNED", "UPDATE_SHAPESHIFT_FORM",
                           "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
                           "PLAYER_UPDATE_RESTING", "PLAYER_FLAGS_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_PET",
-                          "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "UNIT_TARGETABLE_CHANGED" }) do
+                          "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "UNIT_TARGETABLE_CHANGED",
+                          "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
         pcall(f.RegisterEvent, f, ev)
     end
     f:SetScript("OnEvent", function(_, event, unit)
         if event == "PLAYER_ENTERING_WORLD" then
             self:Refresh()
+        elseif event == "PLAYER_DEAD" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+            UpdatePlayerHealth(self.player)
         elseif event == "RAID_TARGET_UPDATE" then
             UpdateTargetMark(self.target)
         elseif event == "PLAYER_TARGET_CHANGED" then

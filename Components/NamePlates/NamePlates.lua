@@ -123,7 +123,7 @@ local function Build(nameplate)
     local fe = C.Get("nameplate-health-frame")
     f.outline = f.health.frameTex and fe and C.Select(f.health, f.health.frameTex, fe.tex)
         or C.Image(f, "nameplate-selected (outline)", "BACKGROUND", 0, true)
-    if f.health.frameTex and fe then f.threat = C.Threat(f.health, f.health.frameTex, fe.tex) end
+    if f.health.frameTex and fe then f.threat = C.Threat(f.health, f.health.frameTex, fe.tex, M.THREAT_EDGE) end
     f.name = C.Text(f, "nameplate-name")
     C.StyleText(f.name, NAME_FONT)
     f.name:ClearAllPoints()
@@ -482,7 +482,8 @@ local function UpdateAuras(f)
     PadAuras(f)
 end
 
-local SHADE = { good = { 0.2, 0.6, 0.16 }, warn = { 0.95, 0.55, 0.06 }, bad = { 0.86, 0.12, 0.07 } }
+local SHADE = { good = { 0.2, 0.6, 0.16 }, warn = { 0.55, 0.72, 0.08 }, bad = { 1, 0.80, 0.05 } }
+M.THREAT_EDGE = { 1, 0.90, 0.15 }
 M.SHADE = SHADE
 local threatOn, shadeOn, fighting, grouped = true, true, false, false
 local isTank, otherTank = false, false

@@ -8,7 +8,7 @@ local Text, STAGE, CW = Kit.Text, Kit.STAGE, Kit.CW
 local W, H = 1000, 680
 local MAP = STAGE.w / Kit.MAP_W
 local LIST_X, STAGE_Y = 612, 144
-local SKIN_W = 114
+local SKIN_W = 83
 local LAYOUT, DETAILS, READY = 1, 2, 3
 local STEPS = { "Layout", "Details", "Ready" }
 local ASKS = { "Where do you want everything?", "Now the details", "That's it" }
@@ -160,12 +160,7 @@ local function DrawRest(root, layout, parts, marks)
         local b = meter.Spot(layout)
         area = Part("meter", b.x - 8, b.y - 8, b.w + 16, b.h + 16)
         Line(area, b.x, b.y + 6, 96, { 0.95, 0.78, 0.4 })
-        for i, c in ipairs({ { 1, 0.53, 0.53, 0.93 }, { 0.86, 0.67, 0.83, 0.45 }, { 0.7, 0.78, 0.61, 0.43 }, { 0.42, 1, 0.49, 0.04 }, { 0.12, 1, 1, 1 } }) do
-            local y = b.y + 46 + (i - 1) * 30
-            Line(area, b.x, y, 70, { 0.9, 0.85, 0.75 })
-            Line(area, b.x + b.w - 46, y, 46, { 0.9, 0.85, 0.75 })
-            Line(area, b.x, y + 14, b.w * c[1], { c[2], c[3], c[4] })
-        end
+        for i = 0, 2 do Line(area, b.x, b.y + 28 + i * 9, b.w * 0.86, { 0.67, 0.83, 0.45 }) end
     end
     if timers and timers.Spot then
         local b = timers.Spot(layout)
@@ -521,7 +516,7 @@ local function BuildTune(w)
     for i, s in ipairs(C.Skins) do
         local card = Kit.SkinCard(f, s[1], SKIN_W)
         local k = card:GetScale()
-        card:SetPoint("TOPLEFT", f, "TOPLEFT", (LIST_X + (i - 1) % 3 * (SKIN_W + 9)) / k, -(170 + math.floor((i - 1) / 3) * 54) / k)
+        card:SetPoint("TOPLEFT", f, "TOPLEFT", (LIST_X + (i - 1) % 4 * (SKIN_W + 9)) / k, -(170 + math.floor((i - 1) / 4) * 54) / k)
         card.gold = Kit.Gold(card)
         card.gold:SetScale(1 / k)
         local function Point() Say(w, s[2], "The frames, the bars and the windows, all in the same material.", "skin", { skin = s[1] }) end

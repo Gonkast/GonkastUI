@@ -8,7 +8,7 @@ M.defaults = { profile = {
     modGems = true,
     mouseHold = true,
     comb = true,
-    sameBars = false, hideEmpty = false,
+    sameBars = false, hideEmpty = false, totems = true,
 } }
 
 local C = ns.Canvas
@@ -155,21 +155,23 @@ local function StowButton(b)
     put(b, "statehidden", true)
 end
 
-local function StowOldBars()
-    for _, old in ipairs(OLD_BARS) do
-        local bar, name = _G[old[1]], old[2] or old[1] .. "Button"
-        if bar then
-            for _, event in ipairs(old.events or {}) do pcall(bar.UnregisterEvent, bar, event) end
-            if not old.events then bar:UnregisterAllEvents() end
-            if bar.system then ns.Blizzard.Purge(bar, "isShownExternal") end
-            local Hide = bar.HideBase or bar.Hide
-            Hide(bar)
-            bar:SetParent(attic)
-        end
-        for i = 1, 12 do
-            if _G[name .. i] then StowButton(_G[name .. i]) end
-        end
+Kit.Stow = function(bar, name, events)
+    name, bar = name or bar .. "Button", _G[bar]
+    if bar then
+        for _, event in ipairs(events or {}) do pcall(bar.UnregisterEvent, bar, event) end
+        if not events then bar:UnregisterAllEvents() end
+        if bar.system then ns.Blizzard.Purge(bar, "isShownExternal") end
+        local Hide = bar.HideBase or bar.Hide
+        Hide(bar)
+        bar:SetParent(attic)
     end
+    for i = 1, 12 do
+        if _G[name .. i] then StowButton(_G[name .. i]) end
+    end
+end
+
+local function StowOldBars()
+    for _, old in ipairs(OLD_BARS) do Kit.Stow(old[1], old[2], old.events) end
 end
 
 local function CountPos()
@@ -367,6 +369,7 @@ local function ReassignBindings(self)
     UpdateKeys(self)
     Kit.PetKeys(self)
     Kit.StanceKeys(self)
+    Kit.TotemKeys(self)
 end
 
 local NUM_PAGES = 6
@@ -1038,8 +1041,8 @@ Kit.CellBox = function(s, i)
     return { x = s.x + a * (s.cw + s.gap), y = s.y + b * (s.ch + s.gap), w = s.cw, h = s.ch }
 end
 
-local function SlotButton(parent, id, name, box, setup)
-    local frameTex = (C.Get("action-1-frame") or {}).tex or "skin/04_square_frame"
+local function SlotButton(parent, id, name, box, setup, rim)
+    local frameTex = rim or (C.Get("action-1-frame") or {}).tex or "skin/04_square_frame"
     local ib = Kit.IconBox(box, frameTex)
     local bg = parent:CreateTexture(nil, "BACKGROUND", nil, 1)
     C.Place(bg, nil, parent, ib)
@@ -1089,6 +1092,8 @@ local function KeyLabel(btn, over)
     key:SetJustifyH("RIGHT")
     btn.keyText = key
 end
+
+Kit.SlotButton, Kit.ButtonConfig, Kit.KeyLabel = SlotButton, ButtonConfig, KeyLabel
 
 Kit.RowShade = function(owner, x, y, w, h, t)
     if not t then
@@ -1187,7 +1192,7 @@ local function BuildRows(self)
     self.dots = self.dots or {}
     if C.FreeBars() then
         self.shaded = C.Like() ~= nil
-        C.Inherit("rows", "bars", { "rows", "bar2", "bar3", "petbar", "stancebar" })
+        C.Inherit("rows", "bars", { "rows", "bar2", "bar3", "petbar", "stancebar", "totembar" })
     end
     for at, def in ipairs(ROWS) do
         local s = M.Shape(def.key)
@@ -1201,6 +1206,7 @@ M.FlyOut = function(self)
     local root = C.Root()
     local cx, cy = root:GetCenter()
     if not cx then return end
+    Kit.TotemWay()
     for _, row in pairs(self.rows or {}) do
         local x, y = row.bar:GetCenter()
         local k = row.bar:GetEffectiveScale() / root:GetEffectiveScale()
@@ -1225,6 +1231,7 @@ M.ApplyShapes = function(self)
     if C.FreeBars() then
         Kit.LayPet(self)
         Kit.LayStances(self)
+        Kit.LayTotems(self)
     end
     ReassignBindings(self)
     DimAll(self)
@@ -1239,9 +1246,10 @@ M.Reveal = function(self, on)
     if self.pendingShapes then return end
     Kit.LayPet(self)
     Kit.LayStances(self)
+    Kit.LayTotems(self)
 end
 
-local NAMES = { petbar = "Pet", stancebar = "Stances" }
+local SMALL = { { "petbar", "Pet", "petBar" }, { "stancebar", "Stances", "stanceBar" }, { "totembar", "Totems", "totemBar" } }
 M.Bars = function(self)
     local list = {}
     if not self.rows then return list end
@@ -1249,9 +1257,9 @@ M.Bars = function(self)
         local s = M.Shape(def.key)
         if s then list[#list + 1] = { key = def.key, name = tostring(at), on = s.on, locked = def.paged } end
     end
-    for _, key in ipairs({ "petbar", "stancebar" }) do
-        local s = self[key == "petbar" and "petBar" or "stanceBar"] and M.Shape(key)
-        if s then list[#list + 1] = { key = key, name = NAMES[key], on = s.on } end
+    for _, small in ipairs(SMALL) do
+        local s = self[small[3]] and M.Shape(small[1])
+        if s then list[#list + 1] = { key = small[1], name = small[2], on = s.on } end
     end
     return list
 end
@@ -1264,18 +1272,6 @@ M.SetShape = function(self, key, field, value)
     if value == base[field] and field ~= "lines" then own[field] = nil end
     if next(own) == nil then self.db.profile.shapes[C.Drawn()][key] = nil end
     return self:ApplyShapes()
-end
-
-M.StepShape = function(self, key, field, way)
-    local s = M.Shape(key)
-    if not s then return false end
-    if field == "lines" then
-        for lines = s.lines + way, way > 0 and s.n or 1, way do
-            if math.ceil(s.n / math.ceil(s.n / lines)) == lines then return self:SetShape(key, field, lines) end
-        end
-        return false
-    end
-    return self:SetShape(key, field, Whole(s[field] + way, field == "n" and 1 or 0, field == "n" and s.most or MOST_GAP))
 end
 
 local FIELDS = { "n", "lines", "tall", "gap" }
@@ -1524,6 +1520,7 @@ M.OnEnable = function(self)
     WatchConsolePortBar(self)
     Kit.BuildPetBar(self, g)
     Kit.BuildStanceBar(self, g)
+    Kit.BuildTotemBar(self, g)
     Kit.SetupExtra(self)
     Kit.BuildDismount(self)
     if ns.Pad then
@@ -1536,7 +1533,7 @@ M.OnEnable = function(self)
                 self.padNative = native
                 ReassignBindings(self)
             end
-            UpdateKeys(self); Kit.PetKeys(self); Kit.StanceKeys(self)
+            UpdateKeys(self); Kit.PetKeys(self); Kit.StanceKeys(self); Kit.TotemKeys(self)
         end)
     end
     if ns.Pad then
@@ -1557,6 +1554,7 @@ M.OnEnable = function(self)
             UpdateKeys(self)
             Kit.PetKeys(self)
             Kit.StanceKeys(self)
+            Kit.TotemKeys(self)
             PageGlyphs(self)
         end)
     end

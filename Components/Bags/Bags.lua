@@ -1437,7 +1437,7 @@ M.kit = setmetatable({
     W = W, FOOT = FOOT, BAG = BAG, GOLD = GOLD, QUALITY = QUALITY,
     Call = Call, ItemInfo = ItemInfo, ItemInstant = ItemInstant, Width = Width, Money = Money, CoinFile = CoinFile,
     IsFavorite = IsFavorite, TipBeside = TipBeside,
-    Beside = Beside, ApplyScale = ApplyScale,
+    Beside = Beside, ApplyScale = ApplyScale, JunkList = JunkList, SellJunk = SellJunk,
     Collect = Collect, Blocks = Blocks, Flow = Flow, FillCell = FillCell, Lock = Lock, Cooldown = Cooldown,
     BagList = BagList, KEYS = KEYS, SLOTS = SLOTS, LinkLevel = LinkLevel,
     Refresh = function() if F and F:IsShown() then Refresh(true) end end,

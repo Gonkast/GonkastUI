@@ -49,7 +49,6 @@ local TEXT_EMOTES = { "SPIT", "INSULT", "MOCK", "TAUNT", "RASP", "GLOAT", "SNUB"
     "BURP", "GOLFCLAP", "PITY", "VIOLIN", "SNIFF", "GLARE", "SMIRK", "SNICKER", "AGREE", "AMAZE", "APOLOGIZE", "BLUSH",
     "BORED", "CONGRATULATE", "GRIN", "HUG", "HUNGRY", "LOST", "PAT", "PEER", "SIGH", "SMILE", "SORRY", "WINK" }
 
-
 local MARKS = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
 local FAVORITES = { "hearth", "mount:0", "ready", "mark:8", "micro:Talents", "micro:Quest log", "micro:Professions", "micro:Group finder" }
 
@@ -386,7 +385,7 @@ M.Build = function(self)
     end
 end
 
-local BARS = { "GonkastUIActionBar", "GonkastUIActionBar2", "GonkastUIActionBar3", "GonkastUIPetBar", "GonkastUIStanceBar" }
+local BARS = { "GonkastUIActionBar", "GonkastUIActionBar2", "GonkastUIActionBar3", "GonkastUIPetBar", "GonkastUIStanceBar", "GonkastUITotemBar" }
 
 local function ArcY(f)
     local y, scale, top = ARC_LOWEST, f:GetEffectiveScale(), f:GetTop()

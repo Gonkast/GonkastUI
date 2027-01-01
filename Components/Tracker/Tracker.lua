@@ -9,6 +9,7 @@ M.defaults = { profile = {
     blizzardInInstances = false,
     questie = true,
     nearest = false,
+    mates = true,
     background = 0,
 } }
 
@@ -699,6 +700,8 @@ local function OnRowClick(btn, mouse)
     local q = not e.task and Questie()
     if IsShiftKeyDown() then
         Untrack(e)
+    elseif IsAltKeyDown() and M.CanShare(e) then
+        Call(QuestUtil.ShareQuest, e.id)
     elseif IsControlKeyDown() and M.CanPoint(e.task) then
         M.Point(e.id, e.title, e.task)
     elseif mouse == "RightButton" then
@@ -731,7 +734,7 @@ local function RowMenu(b)
             local text = point ~= "TomTom arrow" and M.Pointed(e.id, e.task) and "Clear " .. point or point
             root:CreateButton((text:gsub("^%l", string.upper)), function() M.Point(e.id, e.title, e.task) end)
         end
-        if Call(C_QuestLog.IsPushableQuest, e.id) and IsInGroup() and QuestUtil and QuestUtil.ShareQuest then
+        if M.CanShare(e) then
             root:CreateButton("Share quest", function() Call(QuestUtil.ShareQuest, e.id) end)
         end
         local link = Str(Call(GetQuestLink, e.id))
@@ -792,6 +795,7 @@ local function OnRowEnter(btn)
     end
     if e.failed then GameTooltip:AddLine(FAILED_TEXT, FAILED[1], FAILED[2], FAILED[3]) end
     if e.scenario then GameTooltip:Show() return end
+    M.MatesTip(e)
     local left = e.task and Num(Call((C_TaskQuest or NOOP).GetQuestTimeLeftMinutes, e.id))
     if left and left > 0 then
         local text = left >= 1440 and ("%dd %dh"):format(left / 1440, left / 60 % 24)
@@ -807,7 +811,7 @@ local function OnRowEnter(btn)
     local point = M.CanPoint(e.task)
     GameTooltip:AddLine((q and "Click: show on map  -  Right-click: Questie menu  -  " or "Click: open quest  -  Right-click: focus  -  ")
         .. (point and "Ctrl+click: " .. (point ~= "TomTom arrow" and M.Pointed(e.id, e.task) and "clear " .. point or point) .. "  -  " or "")
-        .. "Shift+click: untrack  -  Wheel: next quests", 0.6, 0.6, 0.6, true)
+        .. (M.CanShare(e) and "Alt+click: share with your group  -  " or "") .. "Shift+click: untrack  -  Wheel: next quests", 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
 end
 
@@ -1269,6 +1273,7 @@ local function Build(self)
                 r.count:SetPoint("TOPRIGHT", f, "TOPLEFT", right, -(ce.y - q1.y + (ce.font or 11) * 0.1))
             end
             r.objective = Text(f, "tracker-quest1-objective", 0, "muted", right - textX)
+            r.dots = M.MakeDots(f, right, (q1.font or 13) * 0.65)
             r.button = HitBox(f, self.list.x0, q1.y - 4, right + 4, q1.y + step - 4)
             r.button:SetScript("OnClick", OnRowClick)
             r.button:SetScript("OnEnter", OnRowEnter)
@@ -1518,6 +1523,13 @@ local function Update(self)
             end
         end
     end
+    for _, m in ipairs(not focus.scenario and M.Mates(focus.id) or NOOP) do
+        if m.on and n < #lines then
+            line(m.name, m.left, "text")
+            lines[n].text:SetTextColor(m.color[1], m.color[2], m.color[3])
+            if m.done then Green(lines[n].count) end
+        end
+    end
     for i, l in ipairs(lines) do
         l.text:SetShown(i <= n)
         l.count:SetShown(i <= n)
@@ -1611,6 +1623,7 @@ local function Update(self)
                 r.button.entry = e
                 SetSeal(r.icon, e.kind, e.key)
                 r.title:SetText((e.level or "") .. e.title)
+                r.title:SetWidth(L.right - C.Get("tracker-quest1").x - M.PaintDots(r.dots, e.id))
                 C.Paint(r.title, "text")
                 if e.ready then Green(r.title) elseif e.failed then Red(r.title) end
                 local ob = not e.ready and not e.failed and (e.next or e.objectives[1]) or nil
@@ -1856,6 +1869,7 @@ M.OnEnable = function(self)
             Queue(self)
         end
     end)
+    self:WatchMates()
     ChooseTracker(self)
     if self.Questie then self.Questie.Setup() end
     local otf = _G.ObjectiveTrackerFrame

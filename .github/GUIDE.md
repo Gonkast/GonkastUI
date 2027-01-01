@@ -5,6 +5,8 @@ Everything GonkastUI does, part by part. To install it, see the [front page](htt
 - [Commands](#commands)
 - [With a controller (WoW Forever)](#with-a-controller-wow-forever)
 - [With a controller (ConsolePort)](#with-a-controller-consoleport)
+- [Edit Mode](#edit-mode)
+- [Cooldowns and totems](#cooldowns-and-totems)
 - [Damage meter and raids](#damage-meter-and-raids)
 - [Your health and mana text](#your-health-and-mana-text)
 - [Your party's buffs and debuffs](#your-partys-buffs-and-debuffs)
@@ -29,9 +31,9 @@ Everything GonkastUI does, part by part. To install it, see the [front page](htt
 
 | Command | What it does |
 |---|---|
-| `/gui` or `/gui options` | Opens the options panel: eight topics at the top, each with its tabs. On the left, a big picture of what you point at, with what it does; on the right, its settings. *Look* has the six layouts and the six skins. You can also search an option by name. Edit Mode, Test mode and Profiles are the icons at the bottom. It also has a key binding in Options > Keybindings > AddOns, and an entry in the addon compartment by the minimap (click: options, right-click: Edit Mode) |
+| `/gui` or `/gui options` | Opens the options panel: eight topics on the left, their settings in one list in the middle, and on the right a picture of what you point at, with what it does. *Look* has the six layouts and the seven skins. You can also search an option by name. Edit Mode and Test mode are the buttons at the bottom left; Profiles and Help, the tabs below. It also has a key binding in Options > Keybindings > AddOns, and an entry in the addon compartment by the minimap (click: options, right-click: Edit Mode) |
 | `/gui welcome` | The welcome window, in three steps: pick a layout; then the skin, the bars, the casts and what hides while you travel; then the extras, and try it with Edit Mode or a made-up raid. A picture of the screen shows each choice. Nothing changes until the end. It opens on its own the first time; also in Options, Profiles, Help |
-| `/gui edit` | Edit Mode: drag the HUD pieces and resize them with the mouse wheel. `/gui edit reset` puts them back in place and size. Everything moves in every layout. Blizzard Modern and Blizzard Classic are made for it; in the others, moving pieces takes you out of the layout's design, and *Reset all* brings it back. Pick what to see (Solo, Party, Dungeon boss, Raid, Arena, or Everything for the busiest screen, with samples of what is usually empty), hide the lines or show a grid; pieces snap to each other and to the grid. Also in Options > Layout |
+| `/gui edit` | Edit Mode: drag the HUD pieces and resize them with the mouse wheel. Click one to see its card: position, size, opacity and when it shows. `/gui edit reset` puts them all back. See [Edit Mode](#edit-mode). Everything moves in every layout. Blizzard Modern and Blizzard Classic are made for it; in the others, moving pieces takes you out of the layout's design, and *Reset all* brings it back. Pick what to see (Solo, Party, Dungeon boss, Raid, Arena, or Everything for the busiest screen, with samples of what is usually empty) and show a grid if you want; pieces snap to each other and to the grid |
 | `/gui report` | Opens a text to copy when something does not work (see Report a problem) |
 | `/gui status` | Client, secure snippets and the state of each module, with the reason |
 | `/gui on <module>` / `/gui off <module>` | Turns a module on or off (then `/reload`) |
@@ -39,7 +41,7 @@ Everything GonkastUI does, part by part. To install it, see the [front page](htt
 | `/gui reset` | Clears the settings of the current profile (then `/reload`) |
 | `/gui scale 60-120` | Size of the whole HUD in % (90 by default), applied at once. Also in Options, Look, Size & shadows |
 | `/gui font` | Live text style: `outline` or `soft`; font `friz`, `morpheus`, `arial`, `skurri`; color `parchment`, `gold`, `bone`, `white`; `bigger` / `smaller` / `default` (or `+` / `-`); opacity with a number from 60 to 100 (`/gui font 90`); `s` cycles the styles and `p` the colors. `/gui color` does the same |
-| `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster), `hunter` (Hunter Survival) or `winter` (Winter Veil). Also in Options, Look, Skin. Needs `/reload` |
+| `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster), `hunter` (Hunter Survival), `winter` (Winter Veil) or `astrolabe` (Astrolabe). Also in Options, Look, Skin. Needs `/reload` |
 | `/gui layout` | HUD layout: `classic` (target at the top, default), `split` (the right side of your frame is the target), `plates` (your frame follows your character and the target's sits on its nameplate; right-click the frame for the menu, Alt + right-click in combat; shoulder camera that follows the enemy) or `corners` (you at the bottom left, the target mirrored at the top right with its portrait; shoulder camera). Two more place everything where the game does, with our art: `modern` (your frame and your target's on each side of the bars) and `legacy` (both at the top left). They have three bars, a side bar, a long experience bar and the menu, bags and gold in the corner. Needs `/reload` |
 | `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (the game's bars, each one your way: up to eight, plus pet and stances), `dynamic` (hold Shift, Ctrl or mouse button 4 or 5 to show another bar; with a controller, hold LT, LB, RT or RB) or `pad` (like `paged`, played with a controller; for ConsolePort, not for the game's own controller interface). Needs `/reload` |
 | `/gui radial` | Radial menu shape: `arc` (default, above your bars) or `crown` (a small circle in the center) |
@@ -119,7 +121,7 @@ Classes that use extra bars for their forms or stances have fewer free bars: the
 
 Each layout brings its own action bar, one row of 8 or three bars in the two Blizzard layouts, and remembers the one you choose. Controller is kept in all of them.
 
-In Stacked, each bar is on its own. In Edit Mode, click the numbers under the panel to add a bar or take it away; click a bar to change its buttons, rows, space, direction and size, and drag it where you want it. The pet and stance bars work the same way.
+In Stacked, each bar is on its own. In Edit Mode, open *Pieces* and click the eye of a bar to add it or take it away; click a bar to change its buttons, rows, space, direction and size, and drag it where you want it. The pet and stance bars work the same way.
 
 The first bar has the same spells in every style. Bars 2 and 3 do not: Stacked shows the game's own bars 2 and 3, and the others show pages 2 and 3 of your main bar. To see the same three bars everywhere, turn on *Same three bars* in `/gui`, Action bars. Your spells on those pages are kept: turn it off and they are back.
 
@@ -131,9 +133,28 @@ If your mouse has no side buttons, use Alt for bar 4 instead (Options, Action Ba
 
 You can keep every ConsolePort module enabled. The GonkastUI bar stays and ConsolePort's own bar is hidden; to use ConsolePort's bar instead, turn off the Action bars module in Options.
 
+## Edit Mode
+
+Type `/gui edit`, or press *Edit Mode* in the options.
+
+- **Move:** drag a piece. It snaps to the others; hold Shift to move it freely. The arrow keys move it 1 pixel, with Shift 10. Right-click puts it back.
+- **Its card:** click a piece for its position, size, opacity and when it is seen: always, in combat, with a target, with the mouse, or never. A piece that moves with another, like your cast bar, can be let go there.
+- **Several at once:** Ctrl+click them, or draw a box around them. They move together, and you can line them up, space them out or hide them.
+- **Pieces:** the whole list. The eye hides a piece or brings it back; click a name to go to it.
+- **Undo and Redo:** step by step, also with Ctrl+Z and Ctrl+Y.
+- **Just look:** hold Alt, or press the button, to see the screen without the boxes.
+- **Your own layouts:** open the layout list and press *Save a copy*, up to four. *Share* gives you a text for a friend, who opens it with *Paste*. Another layout takes its place after a reload.
+
+Edit Mode closes when a fight starts. Your changes are already saved.
+
+## Cooldowns and totems
+
+- **Cooldown wings**: your important spells at both sides of your character, each in a ring that fills again. They take the list from the game's own Cooldown Manager, which has to be on. Choose the abilities and when they show in `/gui`, Combat, Cooldowns.
+- **Totem bar**, for shamans: the totems you have out, with the time each one has left. In WoW Forever it has earth, fire, water and air: click to plant one, right-click to dismiss it, and point at it to choose another. Turn it off in `/gui`, Action bars.
+
 ## Damage meter and raids
 
-- **Damage meter**: who does how much in this fight, with the game's own numbers. Click its title for damage, healing, damage taken or interrupts; right-click for this fight or all of them. It only shows if you have the game's own damage meter turned on; switch ours off to see the game's.
+- **Damage meter**: your place, your damage per second and your total in one bar, with the game's own numbers. Point at it and the whole list opens. Click it for damage, healing, damage taken or interrupts; right-click for this fight or all of them, Shift+click to start from zero. It only shows if you have the game's own damage meter turned on; switch ours off to see the game's.
 - **Healers' mana**: a thin mana bar in the healers' raid frames. It has its own switch under *Unit frames > Group*.
 
 ## Your health and mana text
@@ -166,7 +187,7 @@ All of it is in `/gui`, Nameplates. The buffs and debuffs next to your frame and
 
 - **Bags**: all together, with your favorites in their own row and the free slots at the end; by type, in groups you fold with a click on their title and drag to another place (right-click a title to move it or put them all back); as a list, with levels and prices; or with a column of categories, a quality filter and your free slots below. Items that bind when equipped say so (BoE, or WuE for warbound until equipped), and in Retail a small seal marks an appearance you have not collected. The currencies you track are below your gold.
 - **Bank**: opens next to your bags with the same look. Right-click moves an item to the other side, Deposit matching stores what already has a stack there (never your favorites) and the + buys the next slot. The Warband tab shows only where the game has it. In Retail, right-click a bank tab to change its name, its icon and what it stores, with a Deposit all button.
-- **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. You can also drag an item to your bags. Show filters by class or specialization. The round button repairs everything; right-click it to repair a single item, or Shift-click to pay with guild funds. What you sell shows beside it and one click gets it back.
+- **Merchants**: everything for sale in two columns, with a search. Click to buy, Shift-click to buy several; expensive items and special currencies ask first. You can also drag an item to your bags. Show filters by class or specialization. The round button repairs everything; right-click it to repair a single item, or Shift-click to pay with guild funds. What you sell shows beside it and one click gets it back. When you open a merchant, your gear is repaired with your own gold and your gray items are sold, never your favorites; the chat tells you how much. Both can be turned off in Options, Windows, Bags.
 - **Mail**: your letters on the left, the one you are reading on the right. Click a small item to take it without opening the letter, right-click a letter to take everything in it. The medallion takes all mail, except letters you have to pay for. In Send, right-click items in your bags to attach them; your characters, friends and recent names are one click away. Steps aside if Postal or TradeSkillMaster is on.
 - **Character**: your gear in a circle around your character. Turn the mouse wheel over the character to zoom in on the face, drag to rotate. The ring behind fills with your experience, in your class color. Click a piece and what else fits there fans out beside it, the best first: hover one to see what you gain and lose, click it to put it on, right-click it to try it on. Right-click on the piece itself still uses it. In the classic style, Details opens the sheet with its stats. You can also drag an item from your bags: the slots where it fits light up, and dropping it on your character puts it in the right one. Show all lists every attribute. Point at an attribute and the pieces that give it light up. A green arrow marks a slot with something better in your bags, a small bar shows wear, a purple rune means it is enchanted and small gems show what is in its sockets, in their color; in red and empty, what is missing (enchants only at max level). In Retail the piece also says its upgrade track. Titles & sets changes your equipment set or title (so does a click on your name) and opens the game's own panel. Needs Bags. There are three more looks: Classic, a narrow window with your gear in two columns and a sheet that slides out at the side; Honeycomb, a framed hall with your attributes on the left and the chosen piece on the right, and Hexagon ring, with your gear in hexagons around you and a tall card. Choose one in `/gui`, Character.
 
@@ -207,6 +228,8 @@ When the game shows its exit button for an event, such as *Leave Catch Up*, it b
 Quests of the zone you are in come first, even the ones you do not track, and the nearest becomes your main quest. A quest you focus yourself stays on top until you have been to its zone and left, and one you untrack does not come back by itself. To see only the quests you track, turn off *Quests of your zone first* in `/gui`, World, Quests.
 
 The list shows two quests under your main one, and the mouse wheel moves through the rest. For a longer list, raise *Quests in the list* in `/gui`, World, Quests: up to twelve, as many as fit above your chat.
+
+In a party, a dot for each friend who has the quest shows beside it, in the color of their class; your main quest also says what they have left. Point at a quest to see it all, and Alt+click it to share it. Turn the dots off with *Your group's progress*, on the same page.
 
 ## Minimap
 

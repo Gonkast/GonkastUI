@@ -288,6 +288,21 @@ Kit.StanceKeys = function(self)
     end
 end
 
+Kit.GoldEdge = function(over, b)
+    local on = CreateFrame("Frame", nil, over)
+    on:SetAllPoints(over)
+    local c = C.SELECT_COLOR
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local t = on:CreateTexture(nil, "OVERLAY")
+        t:SetColorTexture(c[1], c[2], c[3], 0.95)
+        t:SetPoint(e[1], b, e[1])
+        t:SetPoint(e[2], b, e[2])
+        if e[1]:sub(1, 3) == e[2]:sub(1, 3) then t:SetHeight(2) else t:SetWidth(2) end
+    end
+    on:Hide()
+    return on
+end
+
 local function MakeStanceButton(bar, i)
     local bg = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
     bg:SetColorTexture(0.06, 0.06, 0.06, 0.9)
@@ -320,17 +335,7 @@ local function MakeStanceButton(bar, i)
     C.ApplyTexture(ft, PET_FRAME)
     C.Shadow(over, over, PET_FRAME)
     C.InnerShadow(over, ft, PET_FRAME, "ARTWORK", -1)
-    local on = CreateFrame("Frame", nil, over)
-    on:SetAllPoints(over)
-    local c = C.SELECT_COLOR
-    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-        local t = on:CreateTexture(nil, "OVERLAY")
-        t:SetColorTexture(c[1], c[2], c[3], 0.95)
-        t:SetPoint(e[1], b, e[1])
-        t:SetPoint(e[2], b, e[2])
-        if e[1]:sub(1, 3) == e[2]:sub(1, 3) then t:SetHeight(2) else t:SetWidth(2) end
-    end
-    on:Hide()
+    local on = Kit.GoldEdge(over, b)
     local key = over:CreateFontString(nil, "OVERLAY")
     C.StyleText(key, C.TEXT.small)
     C.Paint(key, "text")
@@ -351,6 +356,8 @@ local function MakeStanceButton(bar, i)
 end
 
 local STANCE_SHOW = "[petbattle][vehicleui][overridebar][possessbar] hide; [@pet,dead] show; [pet] hide; show"
+
+Kit.PetBox, Kit.Forms, Kit.Drive, Kit.OwnGroup, Kit.STANCE_SHOW = PetBox, Forms, Drive, OwnGroup, STANCE_SHOW
 
 local function StanceLayout(self)
     if InCombatLockdown() then self.pendingStances = true return end

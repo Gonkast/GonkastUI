@@ -87,12 +87,24 @@ M.ClearBelow = function(right)
     return need
 end
 
-local function Spot(self)
-    local h = C.Root():GetHeight()
+local function Near()
     local ok, zoom = pcall(GetCameraZoom)
     zoom = ok and API.IsSafeNumber(zoom) and math.max(zoom, 0.5) or ZOOM
-    local near = ZOOM / zoom
-    return Travel(near, tall, shoulder / reach, h, self.floor)
+    return ZOOM / zoom
+end
+
+local function Spot(self)
+    return Travel(Near(), tall, shoulder / reach, C.Root():GetHeight(), self.floor)
+end
+
+local PIVOT, HALF = 0.1625, 0.127
+M.ReadBody = function() ReadBody(); ReadShoulder() end
+M.ReadShoulder = ReadShoulder
+M.Body = function()
+    local h, near = C.Root():GetHeight(), math.min(Near(), FAR_SIDE)
+    local x, feet = Travel(near, tall, shoulder / reach, h, -h)
+    if C.Drawn() ~= "plates" then feet = PIVOT * near * tall * h end
+    return x, feet, HALF * near * tall * h
 end
 
 local K = 1
@@ -767,8 +779,12 @@ M.OnEnable = function(self)
     tg:SetClampRectInsets(0, 0, -36, 0)
     ReadBody(); ReadShoulder()
     self.x, self.y = Spot(self)
+    local face = C.Get("player-portrait")
+    face = face and face.x + face.w / 2 or ME_X
+    local function Middle() return uf.player.down and face or ME_X end
+    self.middle = Middle()
     local placeMe = C.Attach(pg, function()
-        return "TOPLEFT", C.Root(), "CENTER", self.x / K - ME_X, ME_TOP - self.y / K
+        return "TOPLEFT", C.Root(), "CENTER", self.x / K - self.middle, ME_TOP - self.y / K
     end)
     self.placeTarget = C.Attach(tg, function()
         if self.np then return "TOPLEFT", self.np, "BOTTOM", -IT_X, IT_BOTTOM end
@@ -832,12 +848,12 @@ M.OnEnable = function(self)
         end
         local x, y = Spot(self)
         local k = 1 - math.exp(-el * SMOOTH)
-        local nx, ny = self.x + (x - self.x) * k, self.y + (y - self.y) * k
-        if math.abs(nx - self.x) < 0.02 and math.abs(ny - self.y) < 0.02 then return end
-        self.x, self.y = nx, ny
+        local nx, ny, nm = self.x + (x - self.x) * k, self.y + (y - self.y) * k, self.middle + (Middle() - self.middle) * k
+        if math.abs(nx - self.x) < 0.02 and math.abs(ny - self.y) < 0.02 and math.abs(nm - self.middle) < 0.02 then return end
+        self.x, self.y, self.middle = nx, ny, nm
         placeMe()
     end)
-    C.OnRescale(function() self.x, self.y = Spot(self); placeMe() end)
+    C.OnRescale(function() self.x, self.y = Spot(self); self.middle = Middle(); placeMe() end)
     Hover(uf.player.button, "player")
     Hover(uf.target.button, "target", true)
     if self.reserve then Hover(self.reserve.button, "target") end

@@ -51,13 +51,14 @@ local function Spot(f)
     return x * k, y * k, f:GetWidth() * k / 2, f:GetHeight() * k / 2
 end
 
-local function InView(f, scroll)
-    local x, y = Spot(f)
+local function InView(f, scroll, whole)
+    local x, y, _, tall = Spot(f)
     if not x then return false end
     if not scroll then return true end
     local sx, sy, w, h = Spot(scroll)
     if not sx then return false end
-    if y > sy + h then return false, 1 elseif y < sy - h then return false, -1 end
+    local edge = whole and h > tall and h - tall or h
+    if y > sy + edge then return false, 1 elseif y < sy - edge then return false, -1 end
     return math.abs(x - sx) <= w
 end
 
@@ -174,7 +175,8 @@ local function Seek(list, dx, dy, same)
     local best, score
     for _, e in ipairs(list) do
         local ex, ey, ew, eh = Spot(e.f)
-        if ex and e.f ~= node.f and (same and e.scroll == node.scroll or not same and InView(e.f, e.scroll)) then
+        local beside = dx ~= 0 and node.f.padRow and e.f.padRow and node.f.padRow ~= e.f.padRow
+        if ex and e.f ~= node.f and not beside and (same and e.scroll == node.scroll or not same and InView(e.f, e.scroll)) then
             local ahead = (ex - x) * dx + (ey - y) * dy
             local aside = dx ~= 0 and math.abs(ey - y) - (h + eh) or math.abs(ex - x) - (w + ew)
             aside = math.max(0, aside)
@@ -728,7 +730,7 @@ cursor:SetScript("OnUpdate", function(self, el)
         self.wait = 0
         Check()
         if node and node.scroll then
-            local ok, way = InView(node.f, node.scroll)
+            local ok, way = InView(node.f, node.scroll, true)
             if not ok and way and stuck < 40 and stickY == 0 then
                 stuck = stuck + 1
                 Wheel(way)

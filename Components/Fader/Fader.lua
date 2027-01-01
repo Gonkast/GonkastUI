@@ -19,10 +19,10 @@ local CONTEXT = {
     GonkastUIActionBarGroup = "bars", GonkastUIPlayerGroup = "player", GonkastUIPlayerAurasGroup = "player",
     GonkastUIAurasGroup = "buffs", GonkastUIPetGroup = "pet", GonkastUITrackerGroup = "tracker",
     GonkastUISideBarGroup = "bars", GonkastUIXPBarGroup = "bars",
-    GonkastUIPetBarGroup = "bars", GonkastUIStanceBarGroup = "bars",
+    GonkastUIPetBarGroup = "bars", GonkastUIStanceBarGroup = "bars", GonkastUITotemBarGroup = "bars",
 }
 local HOVER = {
-    GonkastUIActionBar = "bars", GonkastUIActionBar2 = "bars", GonkastUIPetBar = "bars", GonkastUIStanceBar = "bars", GonkastUIPlayerFrame = "player",
+    GonkastUIActionBar = "bars", GonkastUIActionBar2 = "bars", GonkastUIPetBar = "bars", GonkastUIStanceBar = "bars", GonkastUITotemBar = "bars", GonkastUIPlayerFrame = "player",
     GonkastUIPetFrame = "pet", GonkastUIAurasHot = "buffs", GonkastUITrackerHot = "tracker", GonkGlassFrame = "chat",
     GonkastUISideBar = "bars", GonkastUIXPBar = "bars", GonkastUIBagRow = "micro",
 }
@@ -37,8 +37,9 @@ local UNITS = {
     GonkastUIPlayerGroup = true, GonkastUIPlayerAurasGroup = true, GonkastUIPlayerCastGroup = true, GonkastUIPetGroup = true,
     GonkastUITargetGroup = true, GonkastUICornerTargetGroup = true, GonkastUITargetAurasGroup = true,
     GonkastUITargetCastGroup = true, GonkastUITargetReserveGroup = true, GonkastUITotGroup = true,
+    GonkastUICooldownGroup = true, GonkastUICooldownBarGroup = true,
 }
-local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true, GonkastUIStanceBar = true, GonkastUISideBar = true, GonkastUIXPBar = true }
+local BARS = { GonkastUIActionBar = true, GonkastUIActionBar2 = true, GonkastUIPetBar = true, GonkastUIStanceBar = true, GonkastUITotemBar = true, GonkastUISideBar = true, GonkastUIXPBar = true }
 local TICK = 0.1
 local FREE = { 2, 3, 5, 6, 7, 8 }
 
@@ -53,7 +54,8 @@ for _, i in ipairs(FREE) do
     CONTEXT["GonkastUIBar" .. i .. "Group"], HOUSE["GonkastUIBar" .. i .. "Group"] = "bars", true
     HOVER["GonkastUIActionBar" .. i], BARS["GonkastUIActionBar" .. i] = "bars", true
 end
-HOUSE.GonkastUIPetBarGroup, HOUSE.GonkastUIStanceBarGroup = true, true
+HOUSE.GonkastUIPetBarGroup, HOUSE.GonkastUIStanceBarGroup, HOUSE.GonkastUITotemBarGroup = true, true, true
+HOUSE.GonkastUICooldownGroup, HOUSE.GonkastUICooldownBarGroup = true, true
 local HOUSE_HOVER = { bars = true, player = true, pet = true, buffs = true, tracker = true }
 local HOUSE_HOLD = 0.5
 local MAP_REACH = 20
@@ -537,8 +539,28 @@ local function Mute(g, on)
     muted[g] = list
 end
 
+local function Gone(g) return g.piece and ns.Seen and ns.Seen.Gone(g.piece) or false end
 local function Unmute()
-    for g in pairs(muted) do Mute(g) end
+    for g in pairs(muted) do
+        if not Gone(g) then Mute(g) end
+    end
+end
+
+M.Unmute = Unmute
+
+local function Worn(key) return ns.Seen and key and ns.Seen.Alpha(key) or 1 end
+local function Deaf(g) return g.piece and ns.Seen and ns.Seen.Deaf(g.piece) or false end
+
+local function FadeModel(m, a)
+    if not m then return end
+    m:SetAlpha(a)
+    if a <= 0.01 and m:IsShown() then
+        m.__gonkWorn = true
+        m:Hide()
+    elseif a > 0.01 and m.__gonkWorn then
+        m.__gonkWorn = nil
+        if not m.__gonkFlat then m:Show() end
+    end
 end
 
 local function Apply(self, a)
@@ -564,12 +586,15 @@ local function Apply(self, a)
             if HOUSE[n] then ctx = ctx * out end
             if MAP[n] then ctx = math.max(PartOn(self, MAP[n]) and Share(self, MAP[n], a) or 1, MAP[n] == "minimap" and home or 0) * (self.corner or 1) end
             if kept and not LOOTING[n] then ctx = ctx * clear end
-            if n == "GonkastUIMinimapGroup" then ShowMap(ctx > 0.01) end
-            if part ~= "" or MAP[n] == "micro" then
-                Mute(g, deaf and math.max(ctx, shown) <= 0.01)
+            local worn = Worn(g.piece)
+            if n == "GonkastUIMinimapGroup" then ShowMap(ctx * worn > 0.01) end
+            if Deaf(g) then
+                Mute(g, true)
+            elseif part ~= "" or MAP[n] == "micro" or muted[g] then
+                Mute(g, (part ~= "" or MAP[n] == "micro") and deaf and math.max(ctx, shown) <= 0.01)
             end
             ctx = math.max(ctx * (kept and 1 or d), shown)
-            g:SetAlpha(ctx * (UNITS[n] and u or 1))
+            g:SetAlpha(ctx * (UNITS[n] and u or 1) * worn)
         end
     end
     for id, bar in pairs(Guests()) do
@@ -585,7 +610,7 @@ local function Apply(self, a)
     for _, set in ipairs(hud and hud.mine and { "buffs", "debuffs" } or {}) do
         local row = hud.mine[set]
         if row then
-            local fa = parts.feet ~= false and math.max(Share(self, "feet", a), self.feetAlpha or 1) or 1
+            local fa = (parts.feet ~= false and math.max(Share(self, "feet", a), self.feetAlpha or 1) or 1) * Worn("player")
             if fa >= 1 and a >= 1 and d >= 1 and u >= 1 and out >= 1 then
                 if row.SetIgnoreParentAlpha then pcall(row.SetIgnoreParentAlpha, row, false) end
                 pcall(row.SetAlpha, row, 1)
@@ -602,6 +627,8 @@ local function Apply(self, a)
     end
     a = math.max((parts.player and Share(self, "player", a) or 1) * d * out, ally) * u
     FadeBird((self.birdBusy or parts.birdy == false) and 1 or a)
+    local pet = a * Worn("pet")
+    a = a * Worn("player")
     local m = PlayerModel()
     if m then
         m:SetAlpha(a)
@@ -613,7 +640,7 @@ local function Apply(self, a)
     end
     local tm = TargetModel()
     if tm then
-        local ta = (plates and clear or d) * u
+        local ta = (plates and clear or d) * u * Worn("target")
         tm:SetAlpha(ta)
         if ta <= 0.01 and tm:IsShown() then
             tm.__gonkFaded = true
@@ -625,8 +652,8 @@ local function Apply(self, a)
     end
     local pm = PetModel()
     if pm then
-        pm:SetAlpha(a)
-        pm.__gonkFaded = a <= 0.01 or nil
+        pm:SetAlpha(pet)
+        pm.__gonkFaded = pet <= 0.01 or nil
         if pm.__gonkFaded then
             if pm:IsShown() then pm:Hide() end
         elseif not pm:IsShown() and not pm.__gonkFlat and UnitExists("pet") then
@@ -811,6 +838,7 @@ M.OnEnable = function(self)
     pcall(f.RegisterEvent, f, "ACTIONBAR_HIDEGRID")
     f:SetScript("OnEvent", function(_, event, arg)
         if event == "PLAYER_REGEN_DISABLED" then
+            if ns.Seen then ns.Seen.Fight(true) end
             Unmute()
             late = true
         end
@@ -877,6 +905,20 @@ end
 
 M.Reapply = function(self)
     if self.alpha then Apply(self, self.alpha) end
+end
+
+M.Bare = function()
+    for _, g in ipairs({ ns.Canvas.Root():GetChildren() }) do
+        if g.piece then
+            local worn = Worn(g.piece)
+            if g:GetName() == "GonkastUIMinimapGroup" then ShowMap(worn > 0.01) end
+            g:SetAlpha(worn)
+            Mute(g, Deaf(g))
+        end
+    end
+    FadeModel(PlayerModel(), Worn("player"))
+    FadeModel(TargetModel(), Worn("target"))
+    FadeModel(PetModel(), Worn("pet"))
 end
 
 M.SetExplorer = function(self, on)

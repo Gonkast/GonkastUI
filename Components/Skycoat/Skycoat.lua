@@ -156,7 +156,7 @@ local function Look(self)
     if not done.player and uf and uf.player then
         done.player = true
         local p = uf.player
-        DressUnit(self, "player", p, p.corner and { "right" } or p.split and { "left" } or { "left", "right" }, p)
+        DressUnit(self, "player", p, p.corner and { "right" } or p.split and { "left" } or { "left", "right" }, p, p.corner and p.healthR or p.healthL)
     end
     if not done.target and uf and uf.target then
         done.target = true

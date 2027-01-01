@@ -32,6 +32,24 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
+Plumber (Media/Plumber)
+-----------------------
+
+Copyright (c) Peterodox and Raenore
+https://github.com/Peterodox/Plumber
+
+Licensed under the GNU General Public License v3.0, the same license as
+GonkastUI: see LICENSE. These files are used as they come in Plumber:
+
+    ChecklistButton.tga, EditModeHighlighted.blp, EditModeSelected.blp,
+    EditModeSlider.png, ExpansionBorder_TWW.tga, SettingsPanel.png,
+    SettingsPanelBackground.jpg, SettingsPanelWidget.png
+
+The options panel and Edit Mode (Core/Panel.lua, Components/Options and
+Components/EditMode) follow the design and the animations of its settings
+panel.
+
+
 Ace3 (Libs/Ace*-3.0 and Libs/CallbackHandler-1.0)
 -------------------------------------------------
 

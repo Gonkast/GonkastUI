@@ -6,13 +6,13 @@ local NUM = Kit.NUM
 
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
 local HOLDS = { { "PADLTRIGGER", "GAMEPADLEFTMOD", "IsLeftModifierDown" }, { "PADRTRIGGER", "GAMEPADRIGHTMOD", "IsRightModifierDown" } }
-local EMPTY_DIM, FADE, EVERY = 0.3, 0.12, 0.03
+local FADE, EVERY = 0.12, 0.03
 local REST, BUSY = 0.45, 0.3
 local BADGE, HOLD_BADGE, BADGE_OUT = 26, 24, 7
 local FIXED, FRONT = "gamepad-actionbar-circleslot-permabound", "DIALOG"
 local BOARD = { x = 729, y = 806, w = 46, step = 59.3, gap = 6, head = 16, line = 54, label = 42, hub = 107, medal = 38, rim = 1.5, dim = 0.6 }
 local ROWS = { { "TopCenteredAnchor" }, { "LeftCenteredAnchor", 1 }, { "RightCenteredAnchor", 2 }, { "BottomCenteredAnchor", 1, 2 } }
-local BEHIND = { "GonkastUIPetBar", "GonkastUIStanceBar", "GonkastUIDismount" }
+local BEHIND = { "GonkastUIPetBar", "GonkastUIStanceBar", "GonkastUITotemBar", "GonkastUIDismount" }
 local PAGE_ON, PAGE_OFF = "|cffffd15c%s|r", "|cff968a74%s|r"
 
 local function Native()

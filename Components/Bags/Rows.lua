@@ -23,16 +23,166 @@ local function Owner(o)
     return row and row.win or B.F
 end
 
+local TIPS = { "GameTooltip", "ShoppingTooltip1", "ShoppingTooltip2" }
+local TIP_GAP, TIP_EDGE, TIP_LOOK = 12, 6, 0.15
+local PACKS = {
+    { { { 1 } } },
+    { { { 1 }, { 2 } }, { { 1, 2 } } },
+    { { { 1 }, { 2 }, { 3 } }, { { 1 }, { 2, 3 } }, { { 1, 2 }, { 3 } }, { { 1, 2, 3 } } },
+}
+local near, watcher = {}, CreateFrame("Frame")
+watcher:Hide()
+
+local function Shown()
+    local list = {}
+    for _, name in ipairs(TIPS) do
+        local tt = _G[name]
+        if tt and tt:IsShown() then
+            local s, w, h = tt:GetEffectiveScale(), tt:GetWidth(), tt:GetHeight()
+            if not (ns.API.IsSafeNumber(w) and ns.API.IsSafeNumber(h)) then return nil end
+            local head = tt.CompareHeader
+            list[#list + 1] = { tt = tt, s = s, w = w * s, h = h * s, up = head and head:IsShown() and head:GetHeight() * head:GetEffectiveScale() or 0 }
+        elseif name == "GameTooltip" then
+            return nil
+        end
+    end
+    return list
+end
+
+local function Strips(home, wide)
+    local taken, strips = {}, {}
+    local function Take(win)
+        local s, l, r = win:GetEffectiveScale(), win:GetLeft(), win:GetRight()
+        if l and r then taken[#taken + 1] = { l * s, r * s } end
+    end
+    Take(home)
+    for _, win in ipairs(Kit.windows) do
+        if win ~= home and win:IsVisible() then Take(win) end
+    end
+    local hl, hr = (taken[1] or { 0, 0 })[1], (taken[1] or { 0, 0 })[2]
+    table.sort(taken, function(a, b) return a[1] < b[1] end)
+    local at = 0
+    taken[#taken + 1] = { wide, wide }
+    for _, t in ipairs(taken) do
+        if t[1] > at then
+            local left = t[1] <= hl + 1
+            strips[#strips + 1] = { l = at, r = t[1], left = left, far = left and hl - t[1] or at - hr }
+        end
+        at = math.max(at, t[2])
+    end
+    table.sort(strips, function(a, b)
+        if math.abs(a.far - b.far) > 1 then return a.far < b.far end
+        return a.left and not b.left
+    end)
+    return strips
+end
+
+local function Measure(pack, list, gap)
+    local wide, tall = 0, 0
+    for c, col in ipairs(pack) do
+        local w, h = 0, 0
+        for i, n in ipairs(col) do
+            w = math.max(w, list[n].w)
+            h = h + list[n].h + list[n].up + (i > 1 and gap or 0)
+        end
+        wide, tall = wide + w + (c > 1 and gap or 0), math.max(tall, h)
+    end
+    return wide, tall
+end
+
+local function Choose(list, strips, high, gap)
+    for _, strip in ipairs(strips) do
+        for _, pack in ipairs(PACKS[#list]) do
+            local w, h = Measure(pack, list, gap)
+            if w <= strip.r - strip.l - 2 * gap and h <= high - 2 * gap then return pack, strip, w end
+        end
+    end
+    local best, thin, wide
+    for _, strip in ipairs(strips) do
+        if not best or strip.r - strip.l > best.r - best.l then best = strip end
+    end
+    for _, pack in ipairs(PACKS[#list]) do
+        local w, h = Measure(pack, list, gap)
+        if not thin or h <= high - 2 * gap and w < wide then thin, wide = pack, w end
+    end
+    return thin, best, wide
+end
+
+local function Put(tt, x, y)
+    local _, rel, _, ax, ay = tt:GetPoint(1)
+    if rel == UIParent and tt:GetNumPoints() == 1 and math.abs(ax - x) < 0.5 and math.abs(ay - y) < 0.5 then return end
+    tt:ClearAllPoints()
+    tt:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+end
+
+local function Settle()
+    local btn, home = near.btn, near.home
+    if not (btn and GameTooltip:IsShown() and GameTooltip:GetOwner() == btn and btn:GetTop() and home:GetLeft()) then
+        watcher:Hide()
+        return
+    end
+    local list = Shown()
+    if not list then return end
+    local k = UIParent:GetEffectiveScale()
+    local wide, high, gap = UIParent:GetWidth() * k, UIParent:GetHeight() * k, TIP_GAP * k
+    local pack, strip, total = Choose(list, Strips(home, wide), high, gap)
+    local edge = gap
+    if strip and strip.left then
+        edge = math.max(strip.r - gap, strip.l + gap + total)
+    elseif strip then
+        edge = math.min(strip.l + gap, strip.r - gap - total)
+    end
+    local from = btn:GetTop() * btn:GetEffectiveScale() + TIP_EDGE * k
+    for _, col in ipairs(pack) do
+        local w, h = 0, 0
+        for i, n in ipairs(col) do
+            w, h = math.max(w, list[n].w), h + list[n].h + list[n].up + (i > 1 and gap or 0)
+        end
+        local y = math.min(math.max(from + list[col[1]].up, h + gap), high - gap)
+        for _, n in ipairs(col) do
+            local t = list[n]
+            y = y - t.up
+            Put(t.tt, (strip and strip.left and edge - t.w or edge) / t.s, y / t.s)
+            y = y - t.h - gap
+        end
+        edge = strip and strip.left and edge - w - gap or edge + w + gap
+    end
+end
+
+local last = {}
+local function Same()
+    local same = true
+    for i, name in ipairs(TIPS) do
+        local tt = _G[name]
+        local w, h = 0, 0
+        if tt and tt:IsShown() then w, h = tt:GetWidth(), tt:GetHeight() end
+        if not (ns.API.IsSafeNumber(w) and ns.API.IsSafeNumber(h)) then return false end
+        if last[i] ~= w or last[-i] ~= h then last[i], last[-i], same = w, h, false end
+    end
+    return same
+end
+
+local wait = 0
+watcher:SetScript("OnUpdate", function(_, elapsed)
+    wait = wait + elapsed
+    if Same() and wait < TIP_LOOK then return end
+    wait = 0
+    Settle()
+end)
+if TooltipComparisonManager and TooltipComparisonManager.AnchorShoppingTooltips then
+    hooksecurefunc(TooltipComparisonManager, "AnchorShoppingTooltips", function()
+        if watcher:IsShown() then Settle() end
+    end)
+end
+
 local function TipBeside(btn, win)
     local home = win or Owner(btn)
     GameTooltip:SetOwner(btn, "ANCHOR_NONE")
     GameTooltip:ClearAllPoints()
-    local k = btn:GetEffectiveScale() / GameTooltip:GetEffectiveScale()
-    if (home:GetLeft() or 0) * home:GetEffectiveScale() > 340 * UIParent:GetEffectiveScale() then
-        GameTooltip:SetPoint("TOPRIGHT", btn, "TOPLEFT", ((home:GetLeft() or 0) - (btn:GetLeft() or 0)) * k - 8, 6)
-    else
-        GameTooltip:SetPoint("TOPLEFT", btn, "TOPRIGHT", ((home:GetRight() or 0) - (btn:GetRight() or 0)) * k + 8, 6)
-    end
+    GameTooltip:SetPoint("TOPRIGHT", home, "TOPLEFT", -TIP_GAP, 0)
+    near.btn, near.home = btn, home
+    wait = TIP_LOOK
+    watcher:Show()
 end
 
 local function RowTooltip(btn)
@@ -57,6 +207,7 @@ local function RowTooltip(btn)
     elseif AtMerchant() and MerchantFrame.selectedTab == 1 and it.bag ~= KEYS and not (CursorHasItem and CursorHasItem()) then
         Call(C_Container.ShowContainerSellCursor, it.bag, it.slot)
     end
+    Settle()
 end
 
 local BINDS = { BoE = { 0.47, 0.78, 1 }, WuE = { 0.42, 0.92, 0.82 } }

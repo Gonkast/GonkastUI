@@ -3,7 +3,7 @@ local _, ns = ...
 local M = ns:NewModule("Merchant")
 M.label = "Merchant"
 M.standDowns = { "CompactVendor", "Krowi_ExtendedVendorUI" }
-M.defaults = { profile = { point = false, show = "all" } }
+M.defaults = { profile = { point = false, show = "all", repair = true, junk = true } }
 
 local C = ns.Canvas
 local Pad = ns.Pad
@@ -384,6 +384,27 @@ local function Repair(r, mouse)
     Queue()
 end
 
+local function Errands()
+    if not (V:IsShown() and MerchantFrame:IsShown()) or InCombatLockdown() then return end
+    local p = M.db.profile
+    if p.junk then
+        local list, total = K.JunkList()
+        if #list > 0 then
+            K.SellJunk()
+            ns:Print("Junk sold for " .. K.Money(total, 3) .. ".")
+        end
+    end
+    if p.repair and CanMerchantRepair() then
+        local cost, needs = GetRepairAllCost()
+        if needs and (cost or 0) > 0 then
+            if cost > (GetMoney() or 0) then return Say("You can't afford the repair.") end
+            RepairAllItems(false)
+            ns:Print("Repaired for " .. K.Money(cost, 3) .. ".")
+        end
+    end
+    Queue()
+end
+
 local function RepairTip(r)
     GameTooltip:SetOwner(r, "ANCHOR_TOP")
     if r.fixing then
@@ -594,6 +615,7 @@ M.OnEnable = function()
     K.Banish(MerchantFrame)
     MerchantFrame:HookScript("OnShow", function()
         V:Show()
+        C_Timer.After(0.2, Errands)
     end)
     MerchantFrame:HookScript("OnHide", function() V:Hide() end)
     C.OnRestyle(Queue)

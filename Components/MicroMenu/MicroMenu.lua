@@ -14,6 +14,7 @@ local TINT = {
     rexxar = { 0.97, 0.88, 0.69 },
     hunter = { 0.70, 0.84, 0.52 },
     winter = { 0.72, 0.90, 0.97 },
+    astrolabe = { 0.93, 0.79, 0.64 },
 }
 
 M.Tint = function() return TINT[C.Skin()] or TINT.walnut end

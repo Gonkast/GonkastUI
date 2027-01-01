@@ -41,6 +41,9 @@ local PLATE_CVARS = {
     { "test_cameraTargetFocusEnemyStrengthPitch", "0" },
 }
 local function Plates() return ns.Canvas.Drawn() == "plates" end
+local filming = false
+local function Framed() return filming or Plates() end
+local framer = { IsShown = function() return false end, Hide = function() end }
 local function Shared(name)
     if not (name:find("^test_camera") or name == "CameraKeepCharacterCentered") then return false end
     local ac = ns:GetModule("ActionCombat", true)
@@ -61,8 +64,8 @@ local function Apply()
     Silence()
     local function Set(e)
         local name, val = e[1], e[2]
-        if Plates() then val = ON_PLATES[name] or val end
-        if Shared(name) then return end
+        if Framed() then val = ON_PLATES[name] or val end
+        if Shared(name) or ON_PLATES[name] and framer:IsShown() then return end
         if Held(name) then return Put(name, val) end
         local cur = GetCVar(name)
         if cur ~= nil then
@@ -115,8 +118,8 @@ local function Talking()
 end
 
 local function Resting(self)
+    if Framed() then return SHOULDER_PLATES end
     if Corners() then return SHOULDER_CORNERS end
-    if Plates() then return SHOULDER_PLATES end
     if self.db.profile.on and ns.Canvas.Drawn() == "split" and not UnitExists("target") then return SHOULDER end
     return 0
 end
@@ -135,7 +138,7 @@ end
 local function Posing() return _G.Narci ~= nil and _G.Narci.isActive == true end
 
 local function Shoulder(self, now)
-    if Shared("test_cameraOverShoulder") or Talking() or Posing() then return end
+    if framer.side or Shared("test_cameraOverShoulder") or Talking() or Posing() then return end
     local want = Resting(self)
     local cur = tonumber(GetCVar("test_cameraOverShoulder")) or 0
     local moving = glider:IsShown()
@@ -447,6 +450,94 @@ local function WatchPose(self)
     Start()
 end
 
+local function KeepPose(self)
+    local db = _G.NarcissusDB
+    if self.eased or type(db) ~= "table" or db.CameraSafeMode ~= true or not self:Running() then return end
+    self.eased = true
+    db.CameraSafeMode = false
+    self.EndPose = function()
+        self.EndPose = nil
+        db.CameraSafeMode = true
+    end
+end
+
+local WATCH = 0.5
+local WATCHED = { "test_cameraDynamicPitch", "test_cameraDynamicPitchBaseFovPad", "test_cameraDynamicPitchBaseFovPadDownScale" }
+local function Moved(self)
+    if math.abs((tonumber(GetCVar("test_cameraOverShoulder")) or 0) - Resting(self)) > 0.01 then return true end
+    for _, name in ipairs(WATCHED) do
+        local want, cur = self:Normal(name), tonumber(GetCVar(name))
+        if want and cur and math.abs(cur - want) > 0.001 then return true end
+    end
+    return false
+end
+
+local function Guard(self)
+    if self.guard then return end
+    local wait, off = 0, 0
+    self.guard = CreateFrame("Frame")
+    self.guard:SetScript("OnUpdate", function(_, el)
+        wait = wait + el
+        if wait < WATCH then return end
+        wait = 0
+        if not self:Running() or talk or framer:IsShown() or glider:IsShown() or Talking() or Posing()
+            or Shared("test_cameraOverShoulder") or not Moved(self) then off = 0 return end
+        off = off + 1
+        if off < 2 then return end
+        off = 0
+        Apply()
+        Shoulder(self)
+    end)
+end
+
+M.Running = function(self) return self:IsEnabled() and CameraOn(self) or false end
+
+M.Normal = function(self, name)
+    if not self:Running() or Shared(name) then return end
+    if name == "test_cameraOverShoulder" then return Resting(self) end
+    for _, e in ipairs(CVARS) do
+        if e[1] == name then return tonumber(Framed() and ON_PLATES[name] or e[2]) end
+    end
+end
+
+local FRAME_TIME = 1.2
+local SIDE = "test_cameraOverShoulder"
+local function Frame(self)
+    if not framer.Show then
+        framer = CreateFrame("Frame")
+        framer:Hide()
+    end
+    local from, t = {}, 0
+    for name in pairs(ON_PLATES) do from[name] = tonumber(GetCVar(name)) end
+    from[SIDE] = tonumber(GetCVar(SIDE))
+    framer.side = not (talk or Talking() or Posing())
+    if framer.side then glider:Hide() end
+    Silence()
+    framer:SetScript("OnUpdate", function(f, el)
+        if not self:Running() or Shared(SIDE) then f.side = nil f:Hide() return end
+        if talk or Talking() or Posing() then f.side = nil end
+        t = math.min(1, t + math.min(el, FRAME_MAX) / FRAME_TIME)
+        local k = t * t * (3 - 2 * t)
+        for name, was in pairs(from) do
+            local want = self:Normal(name)
+            if want and (name ~= SIDE or f.side) then SetCVar(name, string.format("%.3f", was + (want - was) * k)) end
+        end
+        if t < 1 then return end
+        local side = f.side
+        f.side = nil
+        f:Hide()
+        if not side then Shoulder(self) end
+    end)
+    framer:Show()
+end
+
+M.SetFilming = function(self, on)
+    on = on and true or false
+    if on == filming then return end
+    filming = on
+    if self:Running() and not Plates() and not Shared(SIDE) then Frame(self) end
+end
+
 M.SetTalk = function(self, on)
     self.db.profile.talk = on and true or false
     if not on then EndTalk(self) end
@@ -454,13 +545,15 @@ end
 
 M.SetOn = function(self, on)
     self.db.profile.on = on and true or false
-    if CameraOn(self) then Apply(); Shoulder(self) else EndTalk(self, true); glider:Hide(); Restore() end
+    if CameraOn(self) then Apply(); Shoulder(self) else EndTalk(self, true); glider:Hide(); framer.side = nil; framer:Hide(); Restore() end
 end
 
 M.OnEnable = function(self)
     if CameraOn(self) then Apply(); Shoulder(self)
     elseif ns.db.global.cameraOrig then Restore() end
     WatchTalk(self)
+    KeepPose(self)
+    Guard(self)
     if ns.Pad and not self.padded then
         self.padded = true
         ns.Pad.OnChange(function()
@@ -475,7 +568,12 @@ M.OnEnable = function(self)
         self.ev:RegisterEvent("PLAYER_TARGET_CHANGED")
         self.ev:RegisterEvent("PLAYER_LOGOUT")
         self.ev:SetScript("OnEvent", function(_, event)
-            if event == "PLAYER_LOGOUT" then EndTalk(self, true) return end
+            if event == "PLAYER_LOGOUT" then
+                if self.EndPose then self.EndPose() end
+                EndTalk(self, true)
+                return
+            end
+            if event == "PLAYER_ENTERING_WORLD" and self.EndPose then C_Timer.After(0, function() if self.EndPose then self.EndPose() end end) end
             if not (self:IsEnabled() and CameraOn(self)) then return end
             if event == "PLAYER_ENTERING_WORLD" then
                 EndTalk(self, true)
@@ -497,11 +595,15 @@ end
 M.GiveBack = function(self, leaving)
     EndTalk(self, true)
     glider:Hide()
+    framer.side = nil
+    framer:Hide()
     Restore(leaving)
 end
 
 M.OnDisable = function(self)
     EndTalk(self, true)
     glider:Hide()
+    framer.side = nil
+    framer:Hide()
     Restore()
 end

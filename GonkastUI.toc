@@ -120,6 +120,10 @@ Components\PlateHUD\PlateHUD.lua
 Components\PlateHUD\CombatText.lua
 Components\Fader\Fader.lua
 Components\Camera\Camera.lua
+Components\Scenes\Scenes.lua
+Components\Scenes\Look.lua
+Components\Scenes\Camp.lua
+Components\Scenes\Entry.lua
 Components\TestMode\TestMode.lua
 Components\EditMode\Pieces.lua
 Components\EditMode\Seen.lua

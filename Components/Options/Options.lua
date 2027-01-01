@@ -1401,6 +1401,7 @@ local THEMES = {
         { "map", "Minimap", Modules({
             ClockRow,
             { "MicroMenu", "Menu buttons", "Character, talents, map and the rest" },
+            { "Entry", "Sit and fish buttons", "Beside you near a campfire or the water. Never in combat" },
             BagRowRow,
             { "Housing", "House layout", "On your own plot: just the map, with the house buttons around it" },
             { "StatusBars", "Experience", "Your level, reputation and honor" } }), part = "Minimap", loose = true, icon = "tracking", sub = "The map and what is around it.", pic = "at:Minimap" },

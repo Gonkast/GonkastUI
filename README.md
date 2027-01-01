@@ -87,6 +87,7 @@ In WoW Forever, turn on the game's own controller interface and GonkastUI joins 
 | DialogueUI, Spoken and Birdy | Same camera, same style for what they say |
 | Waypoint UI, Pathlab and TomTom | Ctrl-click a quest to set the way there (in Forever, with Questie) |
 | Skycoat, OpenMap Minimap and Titanview | Snow on our frames, and their map inside our ring |
+| Improved Forever: Fishing and Camp | The rest of our interface steps back while you fish or sit by the fire |
 | Need and Plumber | You choose who shows the loot |
 
 If you prefer another addon for a part, ours steps aside: Sorted or W2UI for the bags, W2UI for the character window, Postal or TradeSkillMaster for the mail, Glass or Glassy for the chat.

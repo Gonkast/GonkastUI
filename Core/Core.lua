@@ -6,6 +6,7 @@ ns.Hider = CreateFrame("Frame"); ns.Hider:Hide()
 ns.Noop = function() end
 
 local escWaiting = {}
+ns.EscFrames = {}
 local escEvents = CreateFrame("Frame")
 local function EscReady(f)
     f:EnableKeyboard(true)
@@ -24,6 +25,7 @@ ns.EscClose = function(f)
     if type(f) == "string" then f = _G[f] end
     if not f or f.escClose then return end
     f.escClose = true
+    ns.EscFrames[f] = true
     f:HookScript("OnKeyDown", function(self, key)
         if key ~= "ESCAPE" or not self:IsShown() then return end
         if not InCombatLockdown() then

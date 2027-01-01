@@ -23,6 +23,7 @@ Everything GonkastUI does, part by part. To install it, see the [front page](htt
 - [World map](#world-map)
 - [Map addons (Forever)](#map-addons-forever)
 - [Bartender4 and Masque](#bartender4-and-masque)
+- [Improved Forever: Fishing and Camp (Forever)](#improved-forever-fishing-and-camp-forever)
 - [Questie (Forever)](#questie-forever)
 - [Action Combat Mode](#action-combat-mode)
 - [Report a problem](#report-a-problem)
@@ -271,6 +272,12 @@ Turn it off in `/gui`, Windows, to get the game's own map window back.
 
 - **Bartender4**: with it on, its bars take the place of the GonkastUI ones. They fade with Explorer Mode and in dialogs like the rest, and keep the opacity you gave them. Its own menu and bag bars repeat the GonkastUI buttons: turn off either one, Bartender's in `/bt`.
 - **Masque**: type `/msq` and choose the *GonkastUI* skin. Bartender's buttons, and those of any other addon that uses Masque, wear the frames of the theme you picked in `/gui`. After changing the theme, reload.
+
+## Improved Forever: Fishing and Camp (Forever)
+
+- **Fishing**: while you fish, the GonkastUI interface goes away and the minimap stays. Your catches hang clear of the minimap in every layout. Our chat stays in place of the fishing one. The camera eases to the Nameplates framing and back, and never changes your distance. A fight brings everything back at once.
+- **Camp**: in the campfire and logout scenes everything goes away, minimap and chat included, and comes back when you get up. It starts only once you sit, and shows the time left for the camp benefits. The black bars are thinner and the camera stays yours, with no cuts. Two buttons at the top right stand you up or exit the game.
+- **Sit and fish buttons**: near a campfire, a button beside your character sits you down and starts the camp scene. Near water, with a fishing pole in your bags, another one equips it and starts fishing. It knows water by the name of the place and by where you have already swum or fished. Never in combat. Turn them off in `/gui`, World > Minimap.
 
 ## Questie (Forever)
 

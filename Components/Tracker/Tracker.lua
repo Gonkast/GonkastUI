@@ -1084,11 +1084,15 @@ local function Folded(self, on)
     return at ~= nil
 end
 
-local SHADE = { path = "Interface\\AddOns\\GonkastUI\\Media\\FX\\dialogue_shade.tga", slice = 48, x = 44, y = 40 }
+local BAND = { x = 44, y = 12, left = 0.2, right = 0.5 }
 
 M.SetBackground = function(self, v)
     if v then self.db.profile.background = v end
-    if self.shade then self.shade:SetAlpha(self.db.profile.background or 0) end
+    local a = self.db.profile.background or 0
+    for i, t in ipairs(self.shade or {}) do
+        t:SetShown(a > 0)
+        t:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, i == 1 and 0 or a), CreateColor(0, 0, 0, i == 3 and 0 or a))
+    end
 end
 
 local function Build(self)
@@ -1297,12 +1301,19 @@ local function Build(self)
         C.StyleText(self.more, C.TEXT.small)
         C.Paint(self.more, "muted")
         self.hot = CreateFrame("Frame", "GonkastUITrackerHot", holder)
-        local shade = holder:CreateTexture(nil, "BACKGROUND", nil, -8)
-        shade:SetTexture(SHADE.path)
-        if shade.SetTextureSliceMargins then shade:SetTextureSliceMargins(SHADE.slice, SHADE.slice, SHADE.slice, SHADE.slice) end
-        shade:SetPoint("TOPLEFT", self.hot, "TOPLEFT", -SHADE.x, SHADE.y)
-        shade:SetPoint("BOTTOMRIGHT", self.hot, "BOTTOMRIGHT", SHADE.x, -SHADE.y)
-        self.shade = shade
+        self.shade = {}
+        for i = 1, 3 do
+            local t = holder:CreateTexture(nil, "BACKGROUND", nil, -8)
+            t:SetColorTexture(1, 1, 1, 1)
+            self.shade[i] = t
+        end
+        local a, b, c = unpack(self.shade)
+        a:SetPoint("TOPLEFT", self.hot, "TOPLEFT", -BAND.x, BAND.y)
+        a:SetPoint("BOTTOMLEFT", self.hot, "BOTTOMLEFT", -BAND.x, -BAND.y)
+        c:SetPoint("TOPRIGHT", self.hot, "TOPRIGHT", BAND.x, BAND.y)
+        c:SetPoint("BOTTOMRIGHT", self.hot, "BOTTOMRIGHT", BAND.x, -BAND.y)
+        b:SetPoint("TOPLEFT", a, "TOPRIGHT")
+        b:SetPoint("BOTTOMRIGHT", c, "BOTTOMLEFT")
         self:SetBackground()
         self.hot:EnableMouseWheel(true)
         self.hot:SetScript("OnMouseWheel", OnWheel)
@@ -1648,6 +1659,9 @@ local function Update(self)
         self.hot:ClearAllPoints()
         self.hot:SetPoint("TOPLEFT", self.holder, "TOPLEFT", L.x0, -40)
         self.hot:SetSize(L.right - L.x0, math.max(1, y + shift - 40))
+        local wide = L.right - L.x0 + 2 * BAND.x
+        self.shade[1]:SetWidth(wide * BAND.left)
+        self.shade[3]:SetWidth(wide * BAND.right)
     end
 
     UpdateItems(self, not (folded and self.unfolded) and slots or nil, self.shift or 0)

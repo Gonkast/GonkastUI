@@ -58,7 +58,7 @@ M.INFO = {
     ["part:Tracker"] = { "at:Quests" }, ["part:WorldMap"] = { "icon:questlog" }, ["part:GameMenu"] = { "icon:menu" },
     ["part:Bags"] = { "rest:bags" }, ["part:Bank"] = { "icon:bank" }, ["part:Merchant"] = { "icon:merchant" }, ["part:Mail"] = { "icon:mailbox" },
     ["part:Character"] = { "icon:equipment" }, ["part:Loot"] = { "icon:money" }, ["part:Dialogue"] = { "icon:letter" }, ["part:Chat"] = { "at:Chat" },
-    ["part:Tooltip"] = { "icon:tracking" }, ["part:GroupAlerts"] = { "icon:ready" }, ["part:MirrorTimers"] = { "icon:resting" }, ["part:PadAlert"] = { "icon:controller" },
+    ["part:Tooltip"] = { "icon:tracking" }, ["part:GroupAlerts"] = { "icon:ready" }, ["part:MirrorTimers"] = { "icon:resting" }, ["part:PadAlert"] = { "icon:controller" }, ["part:Entry"] = { "icon:resting" },
     ["HUD scale"] = { "layout", "The size of the whole interface. It changes at once on your screen." },
     ["Shadows"] = { "at:you", "How dark the shadows under every piece are. 0% leaves none." },
     ["Shadow size"] = { "at:you", "How far the shadow spreads around each piece." },

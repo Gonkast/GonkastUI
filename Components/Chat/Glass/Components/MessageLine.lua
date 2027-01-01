@@ -157,9 +157,9 @@ end
 
 function MessageLineMixin:ApplyBackground()
   local width = Core.db.profile.frameWidth
-  local left, right = 50, math.min(250, width - 50)
+  local left, right = 50, math.min(width * 0.5, width - 50)
   if Core.db.profile.messageBackgroundFull then left, right = FULL_BG_EDGE, FULL_BG_EDGE end
-  self:SetGradientBackground(left, right, Colors.codGray, Core.db.profile.chatBackgroundOpacity)
+  self:SetGradientBackground(left, right, Colors.black, Core.db.profile.chatBackgroundOpacity)
 end
 
 function MessageLineMixin:SetTopAlpha(alpha)

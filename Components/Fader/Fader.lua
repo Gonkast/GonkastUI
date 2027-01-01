@@ -56,6 +56,10 @@ for _, i in ipairs(FREE) do
 end
 HOUSE.GonkastUIPetBarGroup, HOUSE.GonkastUIStanceBarGroup, HOUSE.GonkastUITotemBarGroup = true, true, true
 HOUSE.GonkastUICooldownGroup, HOUSE.GonkastUICooldownBarGroup = true, true
+local FISH_AWAY = {
+    GonkastUIMicroMenuGroup = true, GonkastUIMenuRowGroup = true, GonkastUIDamageMeterGroup = true,
+    GonkastUILootFeedGroup = true, GonkastUIPlayerCastGroup = true,
+}
 local HOUSE_HOVER = { bars = true, player = true, pet = true, buffs = true, tracker = true }
 local HOUSE_HOLD = 0.5
 local MAP_REACH = 20
@@ -430,7 +434,7 @@ end
 local mapHidden
 local function ShowMap(on)
     local map = _G.Minimap
-    if not map or on == not mapHidden or (InCombatLockdown() and map:IsProtected()) then return end
+    if not map or on == not mapHidden and (on or not map:IsShown()) or (InCombatLockdown() and map:IsProtected()) then return end
     if on then
         mapHidden = nil
         map:Show()
@@ -516,6 +520,7 @@ local muted, late = {}, false
 local function Collect(f, list)
     if f.IsForbidden and f:IsForbidden() or not f.IsMouseClickEnabled then return end
     local click, motion = f:IsMouseClickEnabled(), f:IsMouseMotionEnabled()
+    if not (ns.API.IsSafeBool(click) and ns.API.IsSafeBool(motion)) then click, motion = false, false end
     if click or motion then list[#list + 1] = { f, click, motion } end
     for _, child in ipairs({ f:GetChildren() }) do Collect(child, list) end
 end
@@ -565,11 +570,13 @@ end
 
 local function Apply(self, a)
     self.alpha = a
-    local clear = 1 - (self.loot or 0)
+    local clear = (1 - (self.loot or 0)) * (1 - (self.camp or 0))
     local d = (self.dlg or 1) * clear
     local u = 1 - (self.radial or 0)
-    local home = self.home or 0
+    local fish = self.fish or 0
+    local home = math.max(self.home or 0, fish)
     local out = 1 - home
+    local asleep = fish >= 1 or (self.camp or 0) >= 1
     local parts = self.db.profile.parts
     local root = ns.Canvas.Root()
     local layout = ns.Canvas.Drawn()
@@ -590,9 +597,12 @@ local function Apply(self, a)
             if n == "GonkastUIMinimapGroup" then ShowMap(ctx * worn > 0.01) end
             if Deaf(g) then
                 Mute(g, true)
+            elseif asleep and (HOUSE[n] or FISH_AWAY[n]) and shown <= 0.01 then
+                Mute(g, true)
             elseif part ~= "" or MAP[n] == "micro" or muted[g] then
                 Mute(g, (part ~= "" or MAP[n] == "micro") and deaf and math.max(ctx, shown) <= 0.01)
             end
+            if FISH_AWAY[n] then ctx = ctx * (1 - fish) * (1 - (self.camp or 0)) end
             ctx = math.max(ctx * (kept and 1 or d), shown)
             g:SetAlpha(ctx * (UNITS[n] and u or 1) * worn)
         end
@@ -602,7 +612,7 @@ local function Apply(self, a)
         if part then
             local k = PartOn(self, part) and Share(self, part, a) or 1
             k = k * (part == "bars" and out * d or clear * (self.corner or 1))
-            Mute(bar, deaf and k <= 0.01)
+            Mute(bar, (deaf or asleep) and k <= 0.01)
             FadeGuest(bar, k)
         end
     end
@@ -805,6 +815,14 @@ M.OnEnable = function(self)
             dirty = dirty or h or t
             dMoving = dMoving or hMoving or tMoving
         end
+        local scenes = ns:GetModule("Scenes", true)
+        local camp, cMoving = Slide(self, "camp", scenes and scenes.Camping() and 1 or 0, dt)
+        dirty = dirty or camp
+        dMoving = dMoving or cMoving
+        local cast = scenes and scenes.Framing() and not self.peek and self.forced ~= true or false
+        local fish, fMoving = Slide(self, "fish", cast and 1 or 0, dt)
+        dirty = dirty or fish
+        dMoving = dMoving or fMoving
         local target = show and 1 or low
         local a = self.alpha
         if a ~= target then
@@ -839,6 +857,10 @@ M.OnEnable = function(self)
     f:SetScript("OnEvent", function(_, event, arg)
         if event == "PLAYER_REGEN_DISABLED" then
             if ns.Seen then ns.Seen.Fight(true) end
+            if (self.fish or 0) > 0 or (self.camp or 0) > 0 then
+                self.fish, self.camp = 0, 0
+                Apply(self, self.alpha)
+            end
             Unmute()
             late = true
         end
